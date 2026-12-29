@@ -26,6 +26,7 @@
 #include "sim/Fetched.h"
 #include "sim/FrameFit.h"
 #include "Render.h"
+#include "EchoWalls.h"
 #include "Scenery.h"
 #include "es/PresetIO.h"
 #include "imgui.h"
@@ -46,7 +47,9 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <chrono>
 #include <functional>
+#include <future>
 #include <map>
 #include <cstring>
 #include <optional>
@@ -99,7 +102,10 @@ constexpr float kKeysFor = 10.f;  // the keys are listed for so long after the m
 
 // the control scheme in use, and the fine keys seen held this frame (for the
 // overlay that shows what the keyboard reports: some cannot see every chord)
-int gControls = 0;  // 0 arrows, 1 fine keys (FineKeys.h), 2 a mouse (MouseSteer.h) and the arrows'
+int gControls = 0;  // 0 arrows, 1 fine keys (FineKeys.h), 2 a mouse (MouseSteer.h), its buttons or up and down for the pedals, 3 a mouse to steer and the fine keys' pedals
+constexpr int kControls = 4;
+bool finePedals() { return gControls == 1 || gControls == 3; }
+bool mouseSteers() { return gControls >= 2; }
 MouseSteer gMouse;
 bool gTouch = false;  // driven with the thumbs (Touch.h)
 int gLine = 0, gSteerHelp = 0, gAutoGears = 0;  // help (Guide.h): the line on the road, a hand on the steering; with keys or a gamepad, gears that change by themselves
@@ -146,7 +152,7 @@ void details(const Game& g, const es::Meters& m, const Hud& h) {
   if (car.electric())
     ImGui::Text("battery %.0f%%  %.0f C   motors %.0f C   %+.0f kW", 100.f * car.battery().soc(), car.battery().tempC(), car.driveUnits().tempC(), car.battery().powerW() / 1000.f);
   if (m.state.turboRpm > 0.f) ImGui::Text("boost %+.2f bar", m.state.boostPa / 1e5f);
-  ImGui::Text("traction control %s%s (%s)", g.traction() ? "on" : "off", car.tractionCutting() ? ", cutting" : "", gControls == 1 ? "U" : "T");
+  ImGui::Text("traction control %s%s (%s)", g.traction() ? "on" : "off", car.tractionCutting() ? ", cutting" : "", finePedals() ? "U" : "T");
   if (car.spec().esc)
     ImGui::Text("stability control %s%s (Y)   %s", g.stability() ? "on" : "off", car.stabilityActive() ? ", acting" : "", car.spec().absFitted ? "ABS on" : "no ABS");
   else
@@ -212,15 +218,16 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   ImGui::SetNextWindowPos({12, io.DisplaySize.y - 12}, 0, {0, 1});
   ImGui::SetNextWindowBgAlpha(0.45f);
   ImGui::Begin("##keys", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-  if (gControls == 1) {
-    ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer  F1 details  Esc");
+  if (gControls == 3) ImGui::TextUnformatted("mouse steers   throttle QWER   brake ASDF   (two keys: between)   left / right button, wheel or T/G gear   middle button or space handbrake   left Shift clutch   U traction   Y stability   C view   Tab look back");
+  if (finePedals()) {
+    if (gControls == 1) ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer  F1 details  Esc");
     // the keys the keyboard reports held, and where the pedals and wheel are
     const char* names[3][4] = {{"Q", "W", "E", "R"}, {"A", "S", "D", "F"}, {"M", ",", ".", "/"}};
     const bool* held[3] = {gFineSeen.throttle, gFineSeen.brake, gFineSeen.steer};
     ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y - 70.f), ImGuiCond_Always, ImVec2(0.5f, 1.f));
     ImGui::SetNextWindowBgAlpha(0.35f);
     ImGui::Begin("keys", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-    for (int r = 0; r < 3; ++r) {
+    for (int r = 0; r < (mouseSteers() ? 2 : 3); ++r) {
       for (int i = 0; i < 4; ++i) {
         if (i) ImGui::SameLine();
         ImGui::TextColored(held[r][i] ? ImVec4(1, 0.85f, 0.2f, 1) : ImVec4(0.45f, 0.45f, 0.45f, 1), "[%s]", names[r][i]);
@@ -231,7 +238,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
     }
     ImGui::End();
   } else if (gControls == 2) {
-    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: arrows, W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
+    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
   } else {
     ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F1 details   Esc menu");
   }
@@ -243,17 +250,8 @@ void keysLine(const Game& g, const Hud& h, float shown) {
 
 // everything over the picture while driving; `since`: seconds since they left the menu
 void hud(Hud& h, const Game& g, const es::Meters& m, bool showMixer, bool showDetails, float since, AudioShared& audio, bool audioOk) {
+  h.setWheel(mouseSteers() && !gTouch, gMouse.at());
   h.draw(g, m);
-  if (gControls == 2) {
-    // where the mouse holds the steering: there is no wheel in the hand to tell
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    const float u = h.scale(), half = 70.f * u, x = 0.5f * size.x, y = size.y - 58.f * u;
-    ImDrawList* d = ImGui::GetForegroundDrawList();
-    d->AddLine({x - half, y}, {x + half, y}, IM_COL32(0, 0, 0, 110), 5.f * u);
-    d->AddLine({x - half, y}, {x + half, y}, IM_COL32(255, 255, 255, 120), 1.5f * u);
-    d->AddLine({x, y - 5.f * u}, {x, y + 5.f * u}, IM_COL32(255, 255, 255, 160), 1.5f * u);
-    d->AddCircleFilled({x + half * gMouse.at(), y}, 5.f * u, IM_COL32(255, 176, 46, 255));
-  }
   if (showDetails) details(g, m, h);
   const float shown = showDetails ? 1.f : std::clamp((kKeysFor - since) / 1.5f, 0.f, 1.f);
   if (shown > 0.01f && !gTouch) keysLine(g, h, shown);
@@ -676,7 +674,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
       {"RACE", {{"P", "Race", race}, {"I", "Drivers", drivers}, {"D", "Damage", gDamage == 1 ? "Off" : "On"},
                 {"G", "Line", gLine ? "On the road: green go, amber lift, red brake" : "None"}, {"T", "Steering", gSteerHelp ? "Helped along the road" : "Yours alone"},
                 {"J", "Gears", (gTouch ? gGears == 0 : gAutoGears == 1) ? "Change by themselves" : "Yours to change"}}},
-      {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : gControls == 2 ? "Mouse: buttons go and stop, wheel for gears" : "Arrows (W / S too)"},
+      {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : gControls == 2 ? "Mouse: buttons go and stop, wheel for gears" : gControls == 3 ? "Mouse, pedals on QWER and ASDF" : "Arrows (W / S too)"},
                     {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", gBlur ? "On" : "Off"},
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
                     {"C", "Co-driver", gVoice == 1 ? "Shown only" : "Reads the stage out"},
@@ -756,7 +754,7 @@ int main(int argc, char** argv) {
   if (const char* v = std::getenv("ES_HOUR")) choices.hour = float(std::atof(v));
   if (const char* v = std::getenv("ES_WEATHER")) choices.weather = std::clamp(std::atoi(v), 0, 3);
   if (const char* v = std::getenv("ES_OIL")) choices.oil = std::clamp(std::atoi(v), 0, 3);
-  if (const char* v = std::getenv("ES_CONTROLS")) choices.controls = std::clamp(std::atoi(v), 0, 2);
+  if (const char* v = std::getenv("ES_CONTROLS")) choices.controls = std::clamp(std::atoi(v), 0, kControls - 1);
   if (const char* v = std::getenv("ES_RACE")) choices.race = std::clamp(std::atoi(v), 0, kRaceKinds - 1);
   if (const char* v = std::getenv("ES_LEVEL")) choices.level = std::clamp(std::atoi(v), 0, kFieldLevels - 1);
   if (const char* v = std::getenv("ES_RACE")) choices.trailRace = std::atoi(v) > 0 ? 1 : 0;
@@ -783,7 +781,7 @@ int main(int argc, char** argv) {
   }
   gPressF = choices.pressF; gPressR = choices.pressR;
   gDamage = choices.damage = std::clamp(choices.damage, 0, 1);
-  gControls = std::clamp(choices.controls, 0, 2);
+  gControls = std::clamp(choices.controls, 0, kControls - 1);
   gGears = choices.gears = std::clamp(choices.gears, 0, 1);
   if (const char* v = std::getenv("ES_HELP")) std::sscanf(v, "%d,%d,%d", &choices.line, &choices.steerHelp, &choices.autoGears);  // (checks)
   gLine = choices.line = std::clamp(choices.line, 0, 1);
@@ -955,11 +953,54 @@ int main(int argc, char** argv) {
   bool audioOk = ES_WEB || SDL_getenv("ES_VIDEO") || audioStart(audio, &aerr);
   if (!audioOk) std::fprintf(stderr, "audio: %s\n", aerr ? aerr : "?");
 
+  // while a circuit is made ready: the last picture, a little darker, what is coming, and a bar that keeps moving; the work goes on on
+  // another thread. (A browser has none: its page shows the bar, web/race.html.) Nothing is drawn in a check's run, or for what is ready at once
+  GLuint behind = 0;
+  bool loading = false, elsewhere = false;  // elsewhere: another circuit
+  uint64_t loadingSince = 0;
+  auto loadingFrame = [&]() {
+    const float t = float(SDL_GetTicksNS() - loadingSince) * 1e-9f;
+    if (!elsewhere && t < 0.3f) return;
+    SDL_PumpEvents();
+    ImGui_ImplSDL3_NewFrame();
+    display.fit();
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui::NewFrame();
+    display.loading(behind, Track::layoutName(choices.track), t);
+    ImGui::Render();
+    int w, h;
+    SDL_GetWindowSizeInPixels(win, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, w, h);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    static const char* look = std::getenv("ES_LOADING_SHOT");  // (checks: "file.ppm", a picture of it)
+    static int drawnSo = 0;
+    if (look && ++drawnSo == 30) writePpm(look, w, h);
+    SDL_GL_SwapWindow(win);
+  };
+  const std::function<void(const std::function<void()>&)> meanwhile = [&](const std::function<void()>& work) {
+#if !ES_WEB
+    if (loading) {
+      auto done = std::async(std::launch::async, work);
+      while (done.wait_for(std::chrono::milliseconds(8)) != std::future_status::ready) loadingFrame();
+      done.get();
+      return;
+    }
+#endif
+    work();
+  };
+
   int savedBest = 0;
   // a fresh session in the chosen car, with its best lap from disk
   auto newGame = [&](int i) {
     sendSound();
-    auto g = std::make_unique<Game>(*cfg, cars[size_t(i)].stem, choices.track, Setup(choices.setup), 0.1f * choices.pressF, 0.1f * choices.pressR);
+    std::unique_ptr<Game> g;
+    meanwhile([&]() {
+      g = std::make_unique<Game>(*cfg, cars[size_t(i)].stem, choices.track, Setup(choices.setup), 0.1f * choices.pressF, 0.1f * choices.pressR);
+      // (and what the first picture and sound would stop to work out)
+      EchoWalls::of(choices.track);
+      if (g->track().kind() == TrackKind::Rally) stagePosts(choices.track);
+    });
     if (!recordsDir.empty()) g->loadBest(recordPath(recordsDir, cars[size_t(i)].stem, choices.track));
     savedBest = g->lap().bestVersion();
     g->setRegen(choices.regen);
@@ -996,6 +1037,21 @@ int main(int argc, char** argv) {
   renderer.setPaint(paintOf(sel));
   auto paintZones = [&]() { renderer.setZones(gamePtr->zones() ? gamePtr->zones()->paint() : std::vector<float>{}); };
   paintZones();
+  renderer.meanwhile = meanwhile;
+  // a fresh session with all that is chosen, on the circuit chosen; car: with its model too
+  int drawnTrack = choices.track;
+  auto renew = [&](bool car) {
+    elsewhere = choices.track != drawnTrack;
+    if (elsewhere) renderer.expect(Track::layoutKind(choices.track), Track::layoutCover(choices.track));
+    gamePtr = newGame(sel);
+    paintZones();
+    if (car) { renderer.setCar(gamePtr->style()); renderer.setPaint(paintOf(sel)); }
+    if (elsewhere) { renderer.setTrack(gamePtr->track(), &laidOut(choices.track)); drawnTrack = choices.track; loadBests(); }
+  };
+  // what may take seconds waits for the end of the frame, whose picture then stays up meanwhile. (The last thing asked for is what is done)
+  std::function<void()> later;
+  int laterFor = 0;
+  auto soon = [&](std::function<void()> f) { later = std::move(f); laterFor = 0; };
   auto nextView = [&]() { gamePtr->toggleCamera(); choices.view = int(gamePtr->cameraMode()); keep(); };
   // pick another car: its sound, its model, a fresh session
   auto selectCar = [&](int i) {
@@ -1016,18 +1072,18 @@ int main(int argc, char** argv) {
     renderer.setPaint(paintOf(sel));
     keep();
   };
-  auto selectTrack = [&](int step) {
-    const int n = Track::layouts();
-    choices.track = (choices.track + step + n) % n;
-    gRace = raceHere();
-    gamePtr = newGame(sel);
-    paintZones();
-    renderer.setTrack(gamePtr->track(), &laidOut(choices.track));
-    loadBests();
+  auto bringTrack = [&]() {
+    renew(false);
     if (gRace == 3) refs.want(choices.track, cars);
     keep();
   };
-  if (const char* v = std::getenv("ES_THEN_TRACK")) selectTrack(std::atoi(v) - choices.track);  // checks: this track after ES_TRACK, in one sitting
+  auto selectTrack = [&](int step) {  // (pressed again before it is brought: only the last is)
+    const int n = Track::layouts();
+    choices.track = (choices.track + step + n) % n;
+    gRace = raceHere();
+    soon(bringTrack);
+  };
+  if (const char* v = std::getenv("ES_THEN_TRACK")) { selectTrack(std::atoi(v) - choices.track); later = nullptr; bringTrack(); }  // checks: this track after ES_TRACK, in one sitting
 
   auto switchBlur = [&]() {
     gBlur = choices.blur = 1 - choices.blur;
@@ -1037,7 +1093,7 @@ int main(int argc, char** argv) {
 
   // the menu: where the player is in it, and what a choice does when changed (d: on or back)
   MenuWalk walk;
-  if (const char* v = std::getenv("ES_MENU_AT")) { int page = 0, row = 0; std::sscanf(v, "%d,%d", &page, &row); walk.open(page, row); }  // checks
+  if (const char* v = std::getenv("ES_MENU_AT")) { int page = 0, row = 0; std::sscanf(v, "%d,%d", &page, &row); walk.open(page, row); }  // checks (row -1: the names)
   auto groupsNow = [&](std::string& note) { return menuGroups(cars, sel, choices.track, paintOf(sel), choices.hour, choices.weather, choices.oil, note); };
   auto rowsNow = [&]() {
     std::string note;
@@ -1090,7 +1146,7 @@ int main(int argc, char** argv) {
       case 'T': step(choices.steerHelp, 2); break;
       case 'J': step(gTouch ? choices.gears : choices.autoGears, 2); break;
       case 'I': step(choices.level, kFieldLevels); break;
-      case 'L': if (gTouch) step(choices.gears, 2); else step(choices.controls, 3); break;
+      case 'L': if (gTouch) step(choices.gears, 2); else step(choices.controls, kControls); break;
       case 'V': step(choices.quality, int(qualities().size())); renderer.setQuality(choices.quality); break;
       case 'K': step(choices.weather, 4); break;
       case 'H': choices.hour = nextHour(choices.hour, d); break;
@@ -1106,12 +1162,7 @@ int main(int argc, char** argv) {
     gSetup = choices.setup;
     gRace = raceHere();
     inForce();
-    const int was = gamePtr->trackIndex();
-    gamePtr = newGame(sel);
-    paintZones();
-    renderer.setCar(gamePtr->style());
-    renderer.setPaint(paintOf(sel));
-    if (choices.track != was) { renderer.setTrack(gamePtr->track(), &laidOut(choices.track)); loadBests(); }
+    renew(true);
   };
   auto quick = [&](uint32_t seed) {
     const QuickPlay q = quickPlay(seed);
@@ -1124,7 +1175,7 @@ int main(int argc, char** argv) {
     settle();
   };
   // left alone at the menu: computer drivers, seen by the trackside cameras, one track after another until a key is pressed
-  static constexpr float kAlone = 60.f, kShow = 150.f;  // s at the menu before; and of each (priors)
+  static constexpr float kAlone = 15.f, kShow = 150.f;  // s at the menu before; and of each (priors)
   const bool checking = std::getenv("ES_SCREENSHOT") || std::getenv("ES_VIDEO") || std::getenv("ES_CAR_SHOW") || std::getenv("ES_FPS") || std::getenv("ES_AUTODRIVE");
   // (ES_ALONE=seconds[,seed]: checks. Not on a telephone: its battery, and a minute to load each track)
   const char* aloneSet = std::getenv("ES_ALONE");
@@ -1382,6 +1433,23 @@ int main(int argc, char** argv) {
     gamePtr->throwOff(turn * 0.0174533f, speed);
   }
 
+  auto startDriving = [&](bool any) {
+    if (any) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else renew(false);
+    inMenu = paused = false;
+    touch.letGo();
+    beginRace();
+  };
+  auto toMenu = [&]() {
+    paused = false;
+    pauseRow = 0;
+    touch.letGo();
+    inMenu = true;
+    if (ownChoices) {
+      ownChoices->view = choices.view;  // (changed on the way: theirs)
+      ownChoices->regen = choices.regen;
+      choices = *ownChoices; settle(); ownChoices.reset();
+    } else renew(false);
+  };
   auto frame = [&]() {
 #if ES_WEB
     static int framesDrawn = 0;
@@ -1393,10 +1461,9 @@ int main(int argc, char** argv) {
     SDL_Event ev;
     bool go = false, goQuick = false;  // out of the menu, to drive
     auto drive = [&]() {
-      if (goQuick) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else { gamePtr = newGame(sel); paintZones(); }
-      go = goQuick = inMenu = paused = false;
-      touch.letGo();
-      beginRace();
+      const bool q = goQuick;
+      go = goQuick = false;
+      soon([&startDriving, q]() { startDriving(q); });
     };
     auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
     auto photoSees = [&]() {
@@ -1439,17 +1506,9 @@ int main(int argc, char** argv) {
       if (what == "sitting") { watchSitting(); return; }
       const LapTimer& lt = gamePtr->lap();
       if (what != "resume" && lt.bestLap() > 0.f) { cars[size_t(sel)].best = lt.bestLap(); cars[size_t(sel)].help = lt.ghost().day.help; }  // (already saved)
-      pause(false);
-      if (what == "restart") { gamePtr = newGame(sel); paintZones(); beginRace(); }
-      if (what == "menu") {
-        inMenu = true;
-        if (ownChoices) {
-          ownChoices->view = choices.view;  // (changed on the way: theirs)
-          ownChoices->regen = choices.regen;
-          choices = *ownChoices; settle(); ownChoices.reset();
-        }
-        else { gamePtr = newGame(sel); paintZones(); }
-      }
+      if (what == "restart") soon([&startDriving]() { startDriving(false); });
+      else if (what == "menu") soon(toMenu);
+      else pause(false);
     };
     auto menuTap = [&](const MenuTap& t) {
       if (t.page >= 0) walk.open(t.page);
@@ -1479,6 +1538,7 @@ int main(int argc, char** argv) {
       const auto shift = [&](int way) { if (way > 0) game.shiftUp(); else game.shiftDown(); if (gAutoGears) game.holdGear(4.f); };  // (chosen by hand: kept for 4 s)
       if (ev.type == SDL_EVENT_QUIT) quit = true;
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
+      if (later && !inMenu) continue;  // (about to go elsewhere)
       if (watching && heldChoices && !photo) {
         if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) { photograph(true); continue; }
         if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_C) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
@@ -1488,7 +1548,7 @@ int main(int argc, char** argv) {
           continue;
         }
         if ((ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) { endReplay(); continue; }
-      } else if (watching && !photo && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { endShow(); continue; }
+      } else if (watching && !photo && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { soon(endShow); continue; }
       if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
       const bool finger = ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED;
       if (finger && SDL_GetTouchDeviceType(ev.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
@@ -1529,7 +1589,8 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) touch.letGo();
       if (inMenu) {
         const auto rows = rowsNow();
-        auto here = [&]() { std::string note; return groupsNow(note)[size_t(walk.page())].rows[size_t(walk.row())].key; };
+        auto here = [&]() { std::string note; return groupsNow(note)[size_t(walk.page())].rows[size_t(walk.row())].key; };  // (not on the names)
+        auto across = [&](int d) { if (walk.onNames()) walk.turn(d, rows); else change(here(), d); };
         // (held down, only what is quick to change and has far to go runs on)
         auto runsOn = [](const std::string& k) { return k == "B" || k == "H" || k == "12" || k == "34" || k == "Paint"; };
         if (ev.type == SDL_EVENT_KEY_DOWN) {
@@ -1540,7 +1601,7 @@ int main(int argc, char** argv) {
           else if (key == SDLK_DOWN) walk.move(1, rows);
           else if (key == SDLK_PAGEUP) walk.turn(-1, rows);
           else if (key == SDLK_PAGEDOWN) walk.turn(1, rows);
-          else if (key == SDLK_LEFT || key == SDLK_RIGHT) { if (!held || runsOn(here())) change(here(), key == SDLK_LEFT ? -1 : 1); }
+          else if (key == SDLK_LEFT || key == SDLK_RIGHT) { if (!held || (!walk.onNames() && runsOn(here()))) across(key == SDLK_LEFT ? -1 : 1); }
           else if (key == SDLK_TAB) { if (!held) change("Tab", d); }
           else if (key >= SDLK_1 && key <= SDLK_4) change(key <= SDLK_2 ? "12" : "34", key == SDLK_1 || key == SDLK_3 ? -1 : 1);
           else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) { if (!held) go = true; }
@@ -1552,8 +1613,8 @@ int main(int argc, char** argv) {
         if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
           case SDL_GAMEPAD_BUTTON_DPAD_UP: walk.move(-1, rows); break;
           case SDL_GAMEPAD_BUTTON_DPAD_DOWN: walk.move(1, rows); break;
-          case SDL_GAMEPAD_BUTTON_DPAD_LEFT: change(here(), -1); break;
-          case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: change(here(), 1); break;
+          case SDL_GAMEPAD_BUTTON_DPAD_LEFT: across(-1); break;
+          case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: across(1); break;
           case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: walk.turn(-1, rows); break;
           case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: walk.turn(1, rows); break;
           case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: go = true; break;
@@ -1631,7 +1692,7 @@ int main(int argc, char** argv) {
         continue;
       }
       if (watching) continue;
-      if (gControls == 2 && !showMixer) {
+      if (mouseSteers() && !showMixer) {
         if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
           int pw = 1, ph = 1;
           SDL_GetWindowSize(win, &pw, &ph);
@@ -1639,8 +1700,13 @@ int main(int argc, char** argv) {
         }
         if ((ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) && ev.button.which != SDL_TOUCH_MOUSEID) {
           const bool down = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-          if (ev.button.button == SDL_BUTTON_LEFT) mouseGo = down;
-          if (ev.button.button == SDL_BUTTON_RIGHT) mouseStop = down;
+          if (gControls == 3) {  // (the pedals are the other hand's: the buttons are the gears)
+            if (down && ev.button.button == SDL_BUTTON_LEFT) shift(1);
+            if (down && ev.button.button == SDL_BUTTON_RIGHT) shift(-1);
+          } else {
+            if (ev.button.button == SDL_BUTTON_LEFT) mouseGo = down;
+            if (ev.button.button == SDL_BUTTON_RIGHT) mouseStop = down;
+          }
           if (ev.button.button == SDL_BUTTON_MIDDLE) mouseHand = down;
         }
         if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0.f) shift(ev.wheel.y > 0.f ? 1 : -1);
@@ -1649,13 +1715,13 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
         switch (ev.key.key) {
           case SDLK_ESCAPE: case SDLK_P: pause(true); break;
-          case SDLK_A: case SDLK_E: if (gControls != 1) shift(1); break;
-          case SDLK_Z: case SDLK_Q: if (gControls != 1) shift(-1); break;
-          case SDLK_BACKSPACE: if (gControls == 1) game.resetToTrack(); break;
+          case SDLK_A: case SDLK_E: if (!finePedals()) shift(1); break;
+          case SDLK_Z: case SDLK_Q: if (!finePedals()) shift(-1); break;
+          case SDLK_BACKSPACE: if (finePedals()) game.resetToTrack(); break;
           case SDLK_F1: showDetails = !showDetails; break;
-          case SDLK_F2: if (gControls == 1) showMixer = !showMixer; break;
+          case SDLK_F2: if (finePedals()) showMixer = !showMixer; break;
           case SDLK_C: nextView(); break;
-          case SDLK_F: if (gControls != 1) photograph(true); break;
+          case SDLK_F: if (!finePedals()) photograph(true); break;
           case SDLK_O:
             choices.oil = (choices.oil + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
             keep();
@@ -1668,11 +1734,11 @@ int main(int argc, char** argv) {
             choices.hour = nextHour(choices.hour, (ev.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
             keep();
             break;
-          case SDLK_R: if (gControls != 1) game.resetToTrack(); break;
-          case SDLK_G: if (gControls == 1) { shift(-1); break; } [[fallthrough]];  // (fine keys: beside the brake's)
+          case SDLK_R: if (!finePedals()) game.resetToTrack(); break;
+          case SDLK_G: if (finePedals()) { shift(-1); break; } [[fallthrough]];  // (fine keys: beside the brake's)
           case SDLK_RETURN: game.standingStart(uint32_t(SDL_GetTicksNS() >> 10)); break;
-          case SDLK_M: if (gControls != 1) showMixer = !showMixer; break;
-          case SDLK_T: if (gControls == 1) { shift(1); break; } [[fallthrough]];  // (beside the throttle's)
+          case SDLK_M: if (!finePedals()) showMixer = !showMixer; break;
+          case SDLK_T: if (finePedals()) { shift(1); break; } [[fallthrough]];  // (beside the throttle's)
           case SDLK_U: game.toggleTraction(); break;
           case SDLK_Y: game.toggleStability(); break;
           case SDLK_J: dipped = !dipped; break;
@@ -1704,9 +1770,10 @@ int main(int argc, char** argv) {
       }
     }
     // (only in a window somebody could be looking at)
-    if (inMenu && mayShow && choices.alone < 2 && alone > aloneAfter && (aloneSet || (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) show();
+    if (later) {}
+    else if (inMenu && mayShow && choices.alone < 2 && alone > aloneAfter && (aloneSet || (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) soon(show);
     else if (watching && heldChoices) { if (gamePtr->replaying()->over()) endReplay(); }
-    else if (watching && (shown > kShow || stopped > 8.f)) show();  // the next
+    else if (watching && (shown > kShow || stopped > 8.f)) soon(show);  // the next
     Game& game = *gamePtr;
     // (a screenshot run keeps its own clock, 1/60 s a frame: the same picture
     // whatever the frame rate, in a window or offscreen without vsync)
@@ -1741,7 +1808,7 @@ int main(int argc, char** argv) {
 
     // a mouse that steers gives up its pointer while it does
     {
-      const bool want = gControls == 2 && !gTouch && !inMenu && !paused && !watching && !carShow && !showMixer && !autodrive;
+      const bool want = mouseSteers() && !gTouch && !inMenu && !paused && !watching && !carShow && !showMixer && !autodrive;
       if (want != mouseHeld) {
         mouseHeld = want;
         SDL_SetWindowRelativeMouseMode(win, want);
@@ -1771,7 +1838,7 @@ int main(int argc, char** argv) {
     }
     else {
     const bool* ks = SDL_GetKeyboardState(nullptr);
-    if (gControls == 1) {
+    if (finePedals()) {
       // fine keys, by position on the keyboard (scancodes, whatever the layout)
       static const SDL_Scancode th[4] = {SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R};
       static const SDL_Scancode br[4] = {SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F};
@@ -1783,12 +1850,13 @@ int main(int argc, char** argv) {
         k.fineKeys.steer[i] = ks[st[i]];
       }
       gFineSeen = k.fineKeys;
-      k.handbrake = ks[SDL_SCANCODE_B] || ks[SDL_SCANCODE_SPACE];
+      k.handbrake = ks[SDL_SCANCODE_B] || ks[SDL_SCANCODE_SPACE] || mouseHand;
+      if (gControls == 3) { k.mouse = true; k.mouseSteer = -gMouse.steer(); }
     } else {
       k.up = ks[SDL_SCANCODE_UP] || ks[SDL_SCANCODE_W];
       k.down = ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S];
-      k.left = ks[SDL_SCANCODE_LEFT];
-      k.right = ks[SDL_SCANCODE_RIGHT];
+      k.left = ks[SDL_SCANCODE_LEFT] && gControls != 2;  // (the mouse alone steers: two hands on one wheel pull against each other)
+      k.right = ks[SDL_SCANCODE_RIGHT] && gControls != 2;
       k.handbrake = ks[SDL_SCANCODE_SPACE] || mouseHand;
       if (gControls == 2) {
         k.mouse = true;
@@ -1814,7 +1882,7 @@ int main(int argc, char** argv) {
     {
       // held: a look behind (Tab; B too, where it is not the handbrake; a gamepad's right stick pressed, or its pad's down)
       const bool* ks = SDL_GetKeyboardState(nullptr);
-      const bool behind = ks[SDL_SCANCODE_TAB] || (gTouch && touch.lookBack()) || (gControls != 1 && ks[SDL_SCANCODE_B]) || (pad && (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)));
+      const bool behind = ks[SDL_SCANCODE_TAB] || (gTouch && touch.lookBack()) || (!finePedals() && ks[SDL_SCANCODE_B]) || (pad && (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)));
       game.lookBack(!inMenu && !paused && (behind || SDL_getenv("ES_LOOK_BACK")));
     }
     if (gTouch && !inMenu && !paused && !watching && !carShow) {
@@ -2316,8 +2384,35 @@ int main(int argc, char** argv) {
                   car.speedMs(), car.gear(), car.engineRpm(), th.s, th.lateral, surfaceName(th.type), th.tyres ? ", tyre wall" : "");
       quit = true;
     }
+    if (later && !ES_WEB) {  // (this picture stays up while it is done)
+      if (!behind) glGenTextures(1, &behind);
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glBindTexture(GL_TEXTURE_2D, behind);
+      glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, w, h, 0);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
     SDL_GL_SwapWindow(win);
     if (static bool first = true; first) { first = false; loaded("the first picture"); }
+    if (later) {
+#if ES_WEB
+      if (laterFor == 0) EM_ASM({ if (Module.busy) Module.busy(1); });
+      const bool now_ = ++laterFor > 2;  // (the page has shown that it is busy by then)
+#else
+      const bool now_ = true;
+#endif
+      if (now_) {
+        const auto f = std::move(later);
+        later = nullptr;
+        loading = !ES_WEB && (!checking || std::getenv("ES_LOADING_SHOT"));
+        loadingSince = SDL_GetTicksNS();
+        f();
+        loading = false;
+#if ES_WEB
+        EM_ASM({ if (Module.busy) Module.busy(0); });
+#endif
+      }
+    }
 #if ES_WEB
     EM_ASM({ if (Module.frameDone) Module.frameDone(); });
 #endif

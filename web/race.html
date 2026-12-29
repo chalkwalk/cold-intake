@@ -19,12 +19,20 @@
   #msg.ready #bar { visibility: hidden; }
   #msg.ready #what { font-size: 20px; font-weight: 600; color: #fff; }
   #bar div { height: 100%; width: 0; background: #e8a33d; }
+  /* while a circuit is made ready: the page stands still meanwhile, but not what the browser moves by itself */
+  #busy { position: fixed; inset: 0; background: #08090b96; display: none; place-content: center; text-align: center; color: #fff; font-size: 22px; font-weight: 600; opacity: 0; }
+  #busy.on { display: grid; animation: come .2s .15s forwards; }
+  #busy div { width: min(420px, 80vw); height: 4px; margin: 14px 0; background: #ffffff3c; overflow: hidden; }
+  #busy i { display: block; width: 28%; height: 100%; background: #e8a33d; animation: go 1.2s ease-in-out infinite alternate; will-change: transform; }
+  @keyframes come { to { opacity: 1; } }
+  @keyframes go { to { transform: translateX(257%); } }
   #fps { position: fixed; left: 8px; bottom: 6px; font: 12px ui-monospace, monospace; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="msg"><div class="foot"><h1>COLD INTAKE</h1><span id="what">Loading</span><div id="bar"><div id="done"></div></div><div id="why"></div></div></div>
+<div id="busy"><span>Loading</span><div><i></i></div></div>
 <div id="fps"></div>
 <script>
   // Settings of the native game's environment may be given in the address: ?ES_TRACK=2&ES_HOUR=22&ES_QUALITY=0 (see race/main.cpp)
@@ -110,6 +118,7 @@
     },
     noInitialRun: true,
     onRuntimeInitialized() { begin().catch(e => { said.push(String(e && e.stack || e)); fail('It could not start.'); }); },
+    busy(on) { document.getElementById('busy').className = on ? 'on' : ''; },
     reached(step) { if (!this.at) store.set('es-race-step', step); },
     onAbort(w) { fail('Stopped: ' + w); },
     print: t => console.log(t), printErr: t => { said.push(t); console.error(t); },

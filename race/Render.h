@@ -8,6 +8,7 @@
 #include "LapTimer.h"
 #include "vehicle/Math.h"
 #include <array>
+#include <functional>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -118,6 +119,9 @@ class Renderer {
   V3 screenFacing() const { return screen_ && screen_->fitted() ? screen_->out : V3{0, 0, 0}; }
   void setAirbag(const RaceCar& car, float t, V3 eyeFromWheel);
   void setKnocked(const std::vector<FallenBoard>& knocked);
+  // set: given the work of a new circuit that needs no GL, to do however it likes before it returns (on another thread, the window kept alive)
+  std::function<void(const std::function<void()>&)> meanwhile;
+  void expect(TrackKind, Cover);  // a circuit of this kind is about to be asked for
   void setTrack(const Track&, const LaidOut*);  // rebuild the circuit's meshes (the menu)
   // the body colour (CarStyle's paints(); index 0 keeps the model's own)
   void setPaint(int index);
@@ -400,8 +404,9 @@ class Renderer {
     Mat4 inv, still;
     float share = 0.f;               // of the last frame's movement, the shutter's
     int n = 0, wheels = 0;
-    float reach[32], go[32], ball[32], toCar[128], was[128], is[128], lo[32], hi[32], hub[128], axle[128], spin[32], foot[32];
+    float reach[32], go[32], ball[32], toCar[128], was[128], is[128], lo[32], hi[32], road[32], hub[128], axle[128], spin[32], foot[32];
   } move_;
+  void drawNear(const Mat4& proj);
   void drawShade(const Mat4& proj);
   void noteMovement(const Camera&, const Mat4& proj, const RaceCar&, const DrawExtras&, double now);
   void drawBlur();

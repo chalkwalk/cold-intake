@@ -393,7 +393,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   } else if (k.fine) {
     // keys set the pedals' depths and the steering's position (FineKeys.h)
     fine_.step(fineTargets(k.fineKeys), dt);
-    driverSteer_ = -fine_.steer;  // (here + steers left)
+    driverSteer_ = k.mouse ? k.mouseSteer : -fine_.steer;  // (here + steers left)
     in_.throttle = fine_.throttle;
     in_.brake = fine_.brake;
   } else {

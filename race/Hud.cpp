@@ -456,7 +456,7 @@ void Hud::tyres(const Game& g, float x, float y) {
 void Hud::notices(const Game& g) {
   const float k = k_, cx = 0.5f * ImGui::GetIO().DisplaySize.x;
   const LapTimer& lt = g.lap();
-  float y = (g.lap().stage() && g.timing() ? 236.f : 140.f) * k;  // (clear of the pace notes)
+  float y = (g.lap().stage() && g.timing() ? 236.f : 140.f) * k + underTimer();  // (clear of the pace notes)
   auto board = [&](const std::string& s, ImU32 col, const std::string& extra, ImU32 ecol, const char* note) {
     std::string told = note ? note : "";
     if (const size_t p = told.find("Enter"); touch_ && p != std::string::npos) { told.replace(p, 5, "START"); note = told.c_str(); }
@@ -540,7 +540,7 @@ void Hud::notices(const Game& g) {
 void Hud::paceNotes(const Game& g) {
   const std::vector<PaceNote>& all = g.coDriver().notes();
   if (all.empty() || !(g.lap().stage() || g.field().timed()) || !g.timing()) return;
-  const float k = k_, cx = 0.5f * ImGui::GetIO().DisplaySize.x, y = 112.f * k;
+  const float k = k_, cx = 0.5f * ImGui::GetIO().DisplaySize.x, y = 112.f * k + underTimer();
   const V3 p = g.car().pos();
   const float s = g.track().query(p.x, p.y).s, v = std::max(g.car().speedMs(), 0.f);
   const size_t first = g.coDriver().next(s);
@@ -702,8 +702,11 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
   for (size_t i = 0; i < groups.size(); ++i) {
     const float tx = x + float(i) * (tw + gap);
     const bool open = int(i) == walk.page();
-    dl()->AddRectFilled({tx, y}, {tx + tw, y + th}, open ? kAmber : plate(0.75f), round);
-    text(small_, 14.f * k, {tx + 0.5f * tw, y + 0.5f * th}, open ? onAmber : kInk, groups[i].title.c_str(), 0.5f);
+    dl()->AddRectFilled({tx, y}, {tx + tw, y + th}, open && walk.onNames() ? kAmber : plate(open ? 0.9f : 0.75f), round);
+    if (open && !walk.onNames()) dl()->AddRectFilled({tx, y + th - 3.5f * k}, {tx + tw, y + th}, kAmber);
+    text(small_, 14.f * k, {tx + 0.5f * tw, y + 0.5f * th}, !open ? kInk : walk.onNames() ? onAmber : kAmber, groups[i].title.c_str(), 0.5f);
+    if (open && walk.onNames())  // (left and right go to the next)
+      for (float d : {-1.f, 1.f}) { const float cx = tx + 0.5f * tw + d * (0.5f * tw - 13.f * k), cy = y + 0.5f * th; dl()->AddTriangleFilled({cx + 6.f * k * d, cy}, {cx - 4.f * k * d, cy - 6.f * k}, {cx - 4.f * k * d, cy + 6.f * k}, onAmber); }
     MenuTap t;
     t.page = int(i);
     place({tx, y, tx + tw, y + th}, t);
@@ -840,6 +843,20 @@ void Hud::splash(unsigned picture, float w, float h, float done) {
   text(huge_, 92.f * k_, {x, y}, kInk, "COLD INTAKE", 0.f, true);
   dl()->AddRectFilled({x, H - 56.f * k_}, {x + 420.f * k_, H - 52.f * k_}, IM_COL32(255, 255, 255, 60));
   dl()->AddRectFilled({x, H - 56.f * k_}, {x + 420.f * k_ * std::clamp(done, 0.f, 1.f), H - 52.f * k_}, kAmber);
+}
+
+void Hud::loading(unsigned behind, const char* what, float t) {
+  const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, dark = std::min(t / 0.25f, 1.f);
+  dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(12, 13, 16, 255));
+  if (behind) dl()->AddImage(ImTextureID(behind), {0, 0}, {W, H}, {0, 1}, {1, 0});
+  dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(8, 9, 11, int(150.f * dark)));
+  const float w = std::min(420.f * k_, 0.8f * W), x = 0.5f * (W - w), y = 0.5f * H;
+  text(small_, 16.f * k_, {0.5f * W, y - 58.f * k_}, kDim, "LOADING", 0.5f, true);
+  text(big_, 34.f * k_, {0.5f * W, y - 24.f * k_}, kInk, what, 0.5f, true);
+  // (how long it takes isn't known: a piece that goes to and fro says only that it is at work)
+  const float at = 0.5f - 0.5f * std::cos(2.6f * t), piece = 0.28f * w;
+  dl()->AddRectFilled({x, y + 8.f * k_}, {x + w, y + 12.f * k_}, IM_COL32(255, 255, 255, 60));
+  dl()->AddRectFilled({x + at * (w - piece), y + 8.f * k_}, {x + at * (w - piece) + piece, y + 12.f * k_}, kAmber);
 }
 
 void Hud::showNote(const char* what, float black, const char* how) {
@@ -994,6 +1011,23 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   }
 }
 
+// the steering wheel in a mouse's hand: it turns as far as a hand does without letting go, and its rim is lit from the top to where the top has gone
+void Hud::wheel() {
+  const float k = k_, r = 31.f * k, turn = 2.1f * wheelAt_, up = -0.5f * 3.14159265f;
+  const ImVec2 c{0.5f * ImGui::GetIO().DisplaySize.x, 106.f * k + r + 4.f * k};
+  auto on = [&](float a, float far) { return ImVec2{c.x + far * std::cos(a), c.y + far * std::sin(a)}; };
+  ImDrawList* d = dl();
+  d->AddCircleFilled(c, r + 6.f * k, plate(0.62f), 48);
+  d->AddCircle(c, r - 2.f * k, IM_COL32(225, 225, 220, 235), 48, 5.f * k);
+  for (float a : {0.f, 3.14159265f, 0.5f * 3.14159265f}) d->AddLine(on(a + turn, 6.f * k), on(a + turn, r - 4.f * k), IM_COL32(225, 225, 220, 235), 5.f * k);
+  d->AddCircleFilled(c, 8.f * k, IM_COL32(225, 225, 220, 255), 24);
+  if (std::fabs(turn) > 0.02f) {
+    d->PathArcTo(c, r - 2.f * k, std::min(up, up + turn), std::max(up, up + turn), 32);
+    d->PathStroke(IM_COL32(255, 176, 46, 150), 0, 5.f * k);
+  }
+  d->AddLine(on(up + turn, r - 8.f * k), on(up + turn, r + 4.f * k), kAmber, 7.f * k);
+}
+
 void Hud::draw(const Game& g, const es::Meters& m) {
   if (g.cameraMode() == CameraMode::Cockpit) { cockpit(g); lights(g, m, ImGui::GetIO().DisplaySize.x - 20.f * k_, 66.f * k_); }
   else dials(g, m);
@@ -1009,6 +1043,7 @@ void Hud::draw(const Game& g, const es::Meters& m) {
     dl()->AddText(small_, size, {x + 12.f * k_, y + 5.f * k_}, kInk, hurt.c_str(), nullptr, wrap);
     left_ = y + box.y + 18.f * k_;
   }
+  if (wheel_) wheel();
   paceNotes(g);
   notices(g);
   map(g);

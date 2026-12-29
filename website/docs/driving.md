@@ -39,9 +39,9 @@ The first time you play, the line and the gears are on. The menu says which of t
 
 **Reverse** is one gear below neutral, once you have nearly stopped.
 
-**A mouse** can steer (in the menu, under Settings, Controls): left button to go, right to stop, the scroll wheel for gears, the middle button for the handbrake. The steering stays where you put it; the mark at the bottom of the screen shows where that is. Escape gives the pointer back.
+**A mouse** can steer (in the menu, under Settings, Controls): left button to go, right to stop, the scroll wheel for gears, the middle button for the handbrake. The steering stays where you put it; the small wheel under the lap timer shows where that is. Up and Down, or W and S, work the pedals too. Escape gives the pointer back.
 
-**Fine keys** (in the menu, under Controls) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight.
+**Fine keys** (in the menu, under Controls) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight. **Mouse, pedals on QWER and ASDF** is both: the mouse steers, the left hand has the four strengths of throttle and brake, and the mouse buttons change gear (left up, right down; the wheel, T and G too).
 
 ## Off the road
 

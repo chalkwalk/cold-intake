@@ -33,6 +33,8 @@ class Hud {
   void touchMenu(const std::vector<MenuCar>&, int sel, const std::vector<MenuGroup>&, const MenuWalk&, const std::string& note, bool shiftsItself);
   // while the game loads: its name over a picture (a GL texture, w x h; 0: none), and how far it has got, 0 .. 1
   void splash(unsigned picture, float w, float h, float done);
+  // while another circuit is made ready: its name, over the last picture (a GL texture of the window), t s since it began
+  void loading(unsigned behind, const char* what, float t);
   // over a race shown while nobody is there: what it is, how to end it; black: 0 .. 1, between two of them
   void showNote(const char* what, float black, const char* how = "Press any key");
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
@@ -46,11 +48,16 @@ class Hud {
   void fit();
   void draw(const Game&, const es::Meters&);
   float scale() const { return k_; }
+  void setWheel(bool on, float at) { wheel_ = on; wheelAt_ = at; }  // a mouse steers: a small steering wheel shows where it holds it, -1 left .. 1 right
   void setMainBeam(bool on) { mainBeam_ = on; }
   ImFont* face() const { return small_; }
 
  private:
   bool mainBeam_ = false;
+  bool wheel_ = false;
+  float wheelAt_ = 0.f;
+  float underTimer() const { return wheel_ ? 82.f * k_ : 0.f; }  // what it takes of the middle: the notes and notices move down
+  void wheel();
   void dials(const Game&, const es::Meters&);
   void cockpit(const Game&);
   void lights(const Game&, const es::Meters&, float right, float y);

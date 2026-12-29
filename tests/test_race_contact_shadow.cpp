@@ -85,3 +85,12 @@ TEST_CASE("contact_shadow_lighter_under_the_raised_side") {
   for (int k = 0; k < 4; ++k) (s.body.corner[k].y > in.pos.y ? left : right) += s.body.alpha[k];
   CHECK(left < right);
 }
+
+TEST_CASE("the_road_under_a_leaning_car_is_where_its_tyres_stand") {
+  // squatting 2 degrees and rolled 3 to the left over a level road: the road under the tail, 1.1 m behind the rear wheels, as the car's frame has it
+  const float squat = 2.f / 57.3f, roll = 3.f / 57.3f;
+  auto road = [&](float x, float y) { return -0.5f + squat * x + roll * y; };
+  const V3 t[4] = {{1.3f, 0.8f, road(1.3f, 0.8f)}, {1.3f, -0.8f, road(1.3f, -0.8f)}, {-1.4f, 0.82f, road(-1.4f, 0.82f)}, {-1.4f, -0.82f, road(-1.4f, -0.82f)}};
+  const RoadUnder r = roadUnderCar(t, 0.04f);
+  for (float y : {-0.9f, 0.f, 0.9f}) CHECK(r.at + r.along * -2.5f + r.across * y == doctest::Approx(road(-2.5f, y) + 0.04f).epsilon(0.01));
+}

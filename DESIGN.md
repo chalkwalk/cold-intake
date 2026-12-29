@@ -1406,8 +1406,8 @@ The weather key gives light snow, snow and dry there, never rain: nothing is wet
 - **Flakes** fall at 0.4 to 1.2 m/s whatever their size ([measured](https://acp.copernicus.org/articles/25/16729/2025/acp-25-16729-2025.html)), swinging, in a box
   ahead of the eye: 16 m, or 30 after dark, where the lamps light them. Sizes (4 to 12 mm) and how many are drawn are priors: a real cubic metre holds
   hundreds, and here ten at most; the rest are the haze.
-- **The veil**: the headlamps' light back off the snow, summed along each line of sight (20 steps, at the corners of a 64 x 36 net) from the same haze.
-  With the lamp pod it is as bright as the road, which is why drivers dip their lamps in snow (J). Scattered alike every way: a prior. Trees nearer than 60 m do not cut it short.
+- **The veil**: the headlamps' light back off the snow, summed along each line of sight (20 steps from the lamps on, at the corners of a 64 x 36 net) from the same haze, as far as what each pixel sees.
+  With the lamp pod it is as bright as the road, which is why drivers dip their lamps in snow (J). Scattered alike every way: a prior.
 - **On the glass** flakes melt to drops, as 1.5 mm/h of rain (a prior), and the wipers run.
 - **Lying snow**: what stands along the stage (parked cars with their windows, tents, benches) wears it where it is near level; how steep a face holds it is a prior.
 - Grip does not change as it snows, and no snow gathers: no source.

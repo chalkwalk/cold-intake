@@ -18,6 +18,19 @@ inline float shadowAlpha(float h, float hFull, float hClear) {
   return a < 0.f ? 0.f : a > 1.f ? 1.f : a;
 }
 
+// the road under a car, as the car's own frame has it: at + along * x + across * y, `over` metres up. From where its tyres stand (0 FL, 1 FR, 2 RL,
+// 3 RR, in that frame): it dives, squats and rolls over a road that does not
+struct RoadUnder { float at = 0.f, along = 0.f, across = 0.f; };
+inline RoadUnder roadUnderCar(const V3 (&t)[4], float over) {
+  RoadUnder r;
+  const float lx = 0.5f * (t[0].x + t[1].x - t[2].x - t[3].x), ly = 0.5f * (t[0].y + t[2].y - t[1].y - t[3].y);
+  if (std::fabs(lx) > 0.1f) r.along = 0.5f * (t[0].z + t[1].z - t[2].z - t[3].z) / lx;
+  if (std::fabs(ly) > 0.1f) r.across = 0.5f * (t[0].z + t[2].z - t[1].z - t[3].z) / ly;
+  for (const V3& p : t) r.at += 0.25f * (p.z - r.along * p.x - r.across * p.y);
+  r.at += over;
+  return r;
+}
+
 struct ShadowInput {
   V3 pos;              // the body's centre of mass, world
   M3 rot;              // body to world

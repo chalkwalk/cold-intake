@@ -4890,31 +4890,52 @@ void main() {
   frag = vec4(pow(c, vec3(1.0 / 2.2)), min(vA * (1.0 + glare), 1.0) * (1.0 - smoothstep(0.3, 1.0, length(vQ))));
 })";
 
-// The headlamps' light back off falling snow: what each line of sight gathers of it, along 60 m or down to the ground, scattered
-// alike every way (a prior; flakes throw a little less back). Worked out at the corners of a coarse net held 7 m from the eye, so that
-// the car and what is near stand before it.
+// The headlamps' light back off falling snow: what each line of sight gathers of it from the lamps on, along 60 m or as far as what is seen there,
+// scattered alike every way (a prior; flakes throw a little less back). Added up at the corners of a coarse net, a step at a time, and
+// each point of the picture takes it as far as its own depth: the car is seen before the light ahead of it. (With no depth picture
+// the net hangs 7 m from the eye among the rest, and ends at the ground.)
 const char* kVeilVs = R"(#version 330 core
-uniform mat4 uVp; uniform vec3 uEye, uAhead, uRight, uUp; uniform float uBack, uFloor;
-out vec3 vC;
+uniform mat4 uVp; uniform vec3 uEye, uAhead, uRight, uUp, uSize; uniform float uBack, uFloor;
+out vec4 vC0, vC1, vC2, vC3, vC4; out float vFrom; out vec2 vQ;
 void main() {
   int cell = gl_VertexID / 6, c = gl_VertexID % 6;
   vec2 q = vec2(float(cell % 64 + (c == 1 || c == 2 || c == 4 ? 1 : 0)) / 64.0, float(cell / 64 + (c >= 2 && c != 3 ? 1 : 0)) / 36.0) * 2.0 - 1.0;
   vec3 d = normalize(uAhead + q.x * uRight + q.y * uUp);
-  float far = d.z < -0.001 ? min(60.0, (uFloor - uEye.z) / d.z) : 60.0, sum = 0.0, a = 0.5;
+  float far = uSize.z < 0.5 && d.z < -0.001 ? min(60.0, (uFloor - uEye.z) / d.z) : 60.0, sum = 0.0;
+  // (nothing is lit behind the lamps: from there on, if they are ahead)
+  float on = dot(d, uHeadF), from = on > 0.05 ? max(dot(uHeadPos[0] - uEye, uHeadF) / on, 0.0) : 0.0, a = 0.5, to[20];
   for (int i = 0; i < 20; ++i) {  // (steps that grow)
-    float b = a * 1.27, s = 0.5 * (a + b);
-    if (a >= far) break;
+    float b = a * 1.27, s = from + 0.5 * (a + b) - 0.5;
     vec3 p = uEye + d * s;
-    sum += (min(b, far) - a) * headLight(p, -normalize(p - uHeadPos[0])) * exp(-2.0 * uBack * s);
+    sum += clamp(far - from - (a - 0.5), 0.0, b - a) * headLight(p, -normalize(p - uHeadPos[0])) * exp(-2.0 * uBack * s);
+    to[i] = 0.25 * uBack * sum;
     a = b;
   }
-  vC = vec3(0.25 * uBack * sum);
-  gl_Position = uVp * vec4(uEye + d * 7.0, 1.0);
+  vC0 = vec4(to[0], to[1], to[2], to[3]); vC1 = vec4(to[4], to[5], to[6], to[7]); vC2 = vec4(to[8], to[9], to[10], to[11]);
+  vC3 = vec4(to[12], to[13], to[14], to[15]); vC4 = vec4(to[16], to[17], to[18], to[19]);
+  vFrom = from; vQ = q;
+  gl_Position = uSize.z > 0.5 ? vec4(q, 0.0, 1.0) : uVp * vec4(uEye + d * 7.0, 1.0);
 })";
 const char* kVeilFs = R"(#version 330 core
-in vec3 vC; out vec4 frag; uniform float uExposure;
+in vec4 vC0, vC1, vC2, vC3, vC4; in float vFrom; in vec2 vQ; out vec4 frag;
+uniform float uExposure; uniform sampler2D uDepth; uniform vec3 uAhead, uRight, uUp, uSize;
+float gathered(float dist) {
+  float at = min(log(max(dist - vFrom, 0.0) / 0.5 + 1.0) / log(1.27), 20.0);
+  float to[21] = float[21](0.0, vC0.x, vC0.y, vC0.z, vC0.w, vC1.x, vC1.y, vC1.z, vC1.w, vC2.x, vC2.y, vC2.z, vC2.w, vC3.x, vC3.y, vC3.z, vC3.w, vC4.x, vC4.y, vC4.z, vC4.w);
+  int k = min(int(at), 19);
+  return mix(to[k], to[k + 1], at - float(k));
+}
 void main() {
-  vec3 c = vC * 0.9 * uExposure * ES_WB;
+  float l = vC4.w;
+  if (uSize.z > 0.5) {
+    float along = length(uAhead + vQ.x * uRight + vQ.y * uUp);
+    vec2 at = (vQ * 0.5 + 0.5) * uSize.xy - 0.5, w = fract(at);
+    ivec2 px = ivec2(floor(at)), last = ivec2(uSize.xy) - 1;
+    vec4 g;
+    for (int i = 0; i < 4; ++i) g[i] = gathered(along * texelFetch(uDepth, clamp(px + ivec2(i & 1, i >> 1), ivec2(0), last), 0).r);
+    l = mix(mix(g.x, g.y, w.x), mix(g.z, g.w, w.x), w.y);
+  }
+  vec3 c = vec3(l) * 0.9 * uExposure * ES_WB;
   c = ES_CONTRAST(c);
   c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
   frag = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
@@ -5202,6 +5223,15 @@ unsigned compile(const char* vs, const char* fs) {
 }
 
 constexpr int kStride = 12;  // pos3 nrm3 col3 uv2 material1
+// rows 0 .. n of a mesh made four lots at a time and put after each other in `v`, as if one after the other. some(from, to, into)
+template <class F> void sideBySide(size_t n, std::vector<float>& v, F some) {
+  constexpr size_t kLots = ES_WEB ? 1 : 4;
+  std::vector<float> lot[kLots];
+  std::vector<Worker> at;
+  for (size_t k = 0; k < kLots; ++k) at.emplace_back([&, k]() { some(n * k / kLots, n * (k + 1) / kLots, lot[k]); });
+  for (Worker& w : at) if (w.joinable()) w.join();
+  for (const auto& l : lot) v.insert(v.end(), l.begin(), l.end());
+}
 void push(std::vector<float>& v, V3 p, V3 n, V3 c, float u = 0, float w = 0, float mat = -1) {
   v.insert(v.end(), {p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, u, w, mat});
 }
@@ -5633,7 +5663,7 @@ void main() { vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position =
 const char* kMoveCommon = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uDepth; uniform mat4 uInv;
-uniform int uCars, uWheels; uniform vec4 uBall[8], uLo[8], uHi[8], uHub[32], uAxle[32]; uniform float uSpin[32], uFoot[32], uShare;
+uniform int uCars, uWheels; uniform vec4 uBall[8], uLo[8], uHi[8], uRoad[8], uHub[32], uAxle[32]; uniform float uSpin[32], uFoot[32], uShare;
 uniform mat4 uToCar[8], uWas[8], uIs[8], uStill;
 vec3 place(vec2 uv) { vec4 p = uInv * vec4(vec3(uv, texture(uDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 )";
@@ -5648,7 +5678,7 @@ void main() {
     vec3 to = p - uBall[k].xyz;
     if (dot(to, to) > uBall[k].w) continue;
     vec3 b = (uToCar[k] * vec4(p, 1.0)).xyz;
-    bool body = !any(lessThan(b, uLo[k].xyz)) && !any(greaterThan(b, uHi[k].xyz));
+    bool body = !any(lessThan(b, uLo[k].xyz)) && !any(greaterThan(b, uHi[k].xyz)) && b.z > dot(uRoad[k].xyz, vec3(1.0, b.xy));
     id = body ? 1.0 + float(k) : 0.0;
     // (a tyre reaches down past the body's box, all but to the road: its foot was taken for road, and smeared with it into a white rim)
     for (int w = 4 * k; w < min(4 * k + 4, uWheels); ++w) {
@@ -5825,7 +5855,17 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
     // (soft ground stands above the tyres' feet, which sink in: taken for the car's own it was left sharp under it, in a smeared field)
     bool soft = false;
     for (int i = 0; i < 4; ++i) soft = soft || (c.car->wheel(i).grounded && !sealed(c.car->wheel(i).surface) && c.car->wheel(i).surface != SurfaceType::Rock);
-    const V3 lo{x0 + mid, -y, (soft ? 0.15f : 0.04f) - cg}, hi{x1 + mid, y, (open ? 1.15f : 1.8f) - cg};
+    const V3 lo{x0 + mid, -y, -0.4f - cg}, hi{x1 + mid, y, (open ? 1.15f : 1.8f) - cg};
+    // the box ends just over the road the tyres stand on, not at a height on the body: a car leaning on a corner had road in its box, left sharp behind it
+    V3 under[4];
+    for (int i = 0; i < 4; ++i) {
+      const WheelState& w = c.car->wheel(i);
+      under[i] = back.mul((w.grounded ? w.contact : w.centre) - is.pos);
+      if (!w.grounded) under[i].z -= ms.wheelDims[0];
+    }
+    const RoadUnder road = roadUnderCar(under, soft ? 0.15f : 0.04f);
+    const float rd[4] = {road.at, road.along, road.across, 0.f};
+    std::copy(rd, rd + 4, m.road + 4 * k);
     const float ball[4] = {rel.x, rel.y, rel.z, 12.f};
     std::copy(ball, ball + 4, m.ball + 4 * k);
     const float l[4] = {lo.x, lo.y, lo.z, 0.f}, h[4] = {hi.x, hi.y, hi.z, 0.f};
@@ -5938,9 +5978,8 @@ void main() {
   frag = vec4(vec3(s), 1.0);
 })";
 }  // namespace
-void Renderer::drawShade(const Mat4& proj) {
-  static const bool off = std::getenv("ES_NO_SHADE") != nullptr;
-  if (off || !msFbo_) return;
+// how far off everything drawn so far is, in a picture half the size: for the shade, the lamps' glare and their light in falling snow
+void Renderer::drawNear(const Mat4& proj) {
   gStages.mark("shade");
   const int w = (msW_ + 1) / 2, h = (msH_ + 1) / 2;
   if (!shadeProg_) {
@@ -5950,8 +5989,6 @@ void Renderer::drawShade(const Mat4& proj) {
     glGenFramebuffers(1, &shadeFbo_);
   }
   glActiveTexture(GL_TEXTURE0);
-  GLint had = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &had);
   if (!shadeTex_) {
     glGenTextures(1, &shadeTex_);
     glBindTexture(GL_TEXTURE_2D, shadeTex_);
@@ -5995,6 +6032,15 @@ void Renderer::drawShade(const Mat4& proj) {
 #if !ES_WEB
   glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
 #endif
+}
+void Renderer::drawShade(const Mat4& proj) {
+  static const bool off = std::getenv("ES_NO_SHADE") != nullptr;
+  if (off || !msFbo_) return;
+  const int w = (msW_ + 1) / 2, h = (msH_ + 1) / 2;
+  glActiveTexture(GL_TEXTURE0);
+  GLint had = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &had);
+  drawNear(proj);
   gStages.mark("shade look");
   glBindFramebuffer(GL_FRAMEBUFFER, shadeFbo_);
   glUseProgram(shadeProg_);
@@ -6059,7 +6105,7 @@ void Renderer::drawBlur() {
     glUniform1f(U("uShadeGoes"), photo_ ? 1.f : 0.f);
     glUniform1i(U("uCars"), m.n); glUniform1i(U("uWheels"), m.wheels);
     if (m.n) {
-      glUniform4fv(U("uBall"), m.n, m.ball); glUniform4fv(U("uLo"), m.n, m.lo); glUniform4fv(U("uHi"), m.n, m.hi);
+      glUniform4fv(U("uBall"), m.n, m.ball); glUniform4fv(U("uLo"), m.n, m.lo); glUniform4fv(U("uHi"), m.n, m.hi); glUniform4fv(U("uRoad"), m.n, m.road);
       glUniform4fv(U("uReach"), m.n, m.reach); glUniform4fv(U("uGo"), m.n, m.go);
       glUniformMatrix4fv(U("uToCar"), m.n, GL_FALSE, m.toCar);
       glUniformMatrix4fv(U("uWas"), m.n, GL_FALSE, m.was);
@@ -6584,7 +6630,18 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
 
 // the circuit's meshes: tarmac and verges, the ground, marker posts, scenery
 // (rebuilt when the menu changes circuit)
+// a kind of circuit not met before wants a program of its own for the ground: started ahead, for the driver to make while the rest is worked out
+void Renderer::expect(TrackKind kind, Cover cover) {
+  const int k = int(kind), c = kind == TrackKind::Rally ? int(cover) : 0;
+  if (const auto it = grounds_.find({k, c}); it != grounds_.end() && it->second.prog) return;
+  const auto [vs, fs] = surfaceText(1, k, c);
+  if (Started& b = startedShaders()[vs + '\1' + fs]; !b.program) b = startProgram(vs.c_str(), fs.c_str());
+  glFlush();
+}
+
 void Renderer::setTrack(const Track& t, const LaidOut* laid) {
+  // what is only worked out goes through here, so that the window can be kept alive meanwhile (no GL in it)
+  const auto worked = [&](const std::function<void()>& f) { if (meanwhile) meanwhile(f); else f(); };
   trackKind_ = int(t.kind());
   roadHalf_ = t.tarmacHalf();
   outer_ = t.outerSide();
@@ -6599,15 +6656,17 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
     if (m->vao) glDeleteVertexArrays(1, &m->vao);
     *m = {};
   }
+  std::vector<float> v;
+  worked([&]() {
   terrain_ = laid ? std::make_unique<Terrain>(laid->ground) : std::make_unique<Terrain>(t);
 
   // track: each strip's rows become quads coloured by surface
-  std::vector<float> v;
   const auto& strips = t.meshStrips();
   for (size_t si = 0; si < strips.size(); ++si) {
     const auto& st = strips[si];
     const size_t rows = st.type.size();
-    for (size_t r = 0; r + 1 < rows; ++r) {
+    sideBySide(rows > 0 ? rows - 1 : 0, v, [&](size_t from, size_t to, std::vector<float>& v) {
+    for (size_t r = from; r < to; ++r) {
       const V3 col = surfaceColour(st.type[r], int(r));
       const V3 a = st.pos[2 * r], b = st.pos[2 * r + 1], c = st.pos[2 * r + 3], d = st.pos[2 * r + 2];
       // (a trap's corners are cut in the shader, finer than these lengths: its whole rectangle goes as gravel)
@@ -6741,6 +6800,7 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
         }
       }
     }
+    });
   }
   // terrain: the shared ground grid (sim/Terrain)
   {
@@ -6750,7 +6810,8 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
       const float x = g.x0() + i * g.cell(), y = g.y0() + j * g.cell();
       return V3{x, y, g.drawnNode(i, j)};
     };
-    for (int j = 0; j < g.ny(); ++j)
+    sideBySide(size_t(g.ny()), v, [&](size_t from, size_t to, std::vector<float>& v) {
+    for (int j = int(from); j < int(to); ++j)
       for (int i = 0; i < g.nx(); ++i) {
         const V3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1);
         const V3 n = norm(cross(b - a, d - a));
@@ -6770,6 +6831,7 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
         push(v, a, n, ca, a.x, a.y, 4); push(v, b, n, cb, b.x, b.y, 4); push(v, c, n, cc, c.x, c.y, 4);
         push(v, a, n, ca, a.x, a.y, 4); push(v, c, n, cc, c.x, c.y, 4); push(v, d, n, cd, d.x, d.y, 4);
       }
+    });
   }
   // start/finish line (circuits & streets only — no white slab across gravel rally stages)
   if (t.kind() != TrackKind::Rally) {
@@ -6789,6 +6851,7 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
     }
   }
   // (old coarse verge_ replaced by GPU-instanced grassClump & fern cards)
+  });
   loaded("terrain and ground");
   track_ = upload(v);
   layPools(t);
@@ -6847,25 +6910,29 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
   {
     std::map<std::string, CarPart> parts;
     std::string err;
-    if (loadScenery(assetDir(), parts, &err)) {
+    bool read = false;
+    std::vector<SceneryInstance> placed, fixed, strike;
+    std::vector<float> light, lit, v, walled, kl, sv;
+    std::vector<uint8_t> px;
+    std::vector<unsigned> which;
+    std::vector<std::vector<float>> standLevels;
+    worked([&]() {
+      if (!(read = loadScenery(assetDir(), parts, &err))) return;
       static const std::map<std::string, std::vector<DayShare>> shares = buildingsLight(assetDir(), parts);
       loaded("the buildings' light");
-      const std::vector<SceneryInstance> placed = laid ? laid->things : placeScenery(t, *terrain_);
+      placed = laid ? laid->things : placeScenery(t, *terrain_);
       buildFoliageInstances(t, *terrain_, placed, laid);
-      seatCrowd(placed, kSitters);
       pitBays_ = 0.f;
       for (const SceneryInstance& in : placed)
         if (in.part == "pits" && t.pitLane().exists) pitBays_ = std::remainder(t.query(in.pos.x, in.pos.y).s - t.pitLane().from, t.length());
       // what a car can knock down goes last, each in its own range (setKnocked);
       // trees/bushes are drawn via GPU-instanced alpha cards instead of the static VBO
-      std::vector<SceneryInstance> fixed, strike;
       for (const SceneryInstance& in : placed) {
         if (in.part == "pine" || in.part == "pine_lo" || in.part == "broad" || in.part == "birch" || in.part == "bush")
           continue;
         (strikable(t, in) ? strike : fixed).push_back(in);
       }
-      std::vector<float> light, lit;
-      std::vector<float> v = bakeScenery(fixed, parts, &shares, &light);
+      v = bakeScenery(fixed, parts, &shares, &light);
       // the walls of the big buildings, for their depth alone: drawn first, so that nothing behind one is shaded
       {
         std::map<std::string, CarPart> walls;
@@ -6874,9 +6941,7 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
         std::vector<SceneryInstance> big;
         for (const SceneryInstance& in : fixed)
           if (in.part.rfind("block_", 0) == 0 || in.part == "pits" || in.part == "hotel" || in.part == "hangar") big.push_back(in);
-        const std::vector<float> h = bakeScenery(big, walls);
-        if (!h.empty()) hiders_ = upload(h);
-        chunked(h, hiders_.count, 192, hiderChunks_);
+        walled = bakeScenery(big, walls);
       }
       boardRange_.clear();
       boardFoot_.clear();
@@ -6899,15 +6964,8 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
       for (const FloodLamp& L : lamps) floodLamps_.push_back(L.pos);
       floodAims_ = lamps;
       floodK_ = fm.k;
-      if (!floodTex_) glGenTextures(1, &floodTex_);
-      glBindTexture(GL_TEXTURE_2D, floodTex_);
-      std::vector<float> kl(fm.lux.size());
+      kl.resize(fm.lux.size());
       for (size_t i = 0; i < kl.size(); ++i) kl[i] = fm.lux[i] * 1e-3f;
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, std::max(fm.nx, 1), std::max(fm.ny, 1), 0, GL_RED, GL_FLOAT, kl.empty() ? nullptr : kl.data());
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
       // texel centres: (x0, y0) is texel (0,0)'s centre
       const float w = fm.nx * fm.cell, hgt = fm.ny * fm.cell;
       floodBox_[0] = fm.x0 - 0.5f * fm.cell; floodBox_[1] = fm.y0 - 0.5f * fm.cell;
@@ -6926,26 +6984,17 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
         sceneMax_.y = std::max(sceneMax_.y, terrain_->y0() + terrain_->ny() * terrain_->cell());
       }
       loaded("floodlights");
-      scenery_ = upload(v);
       {  // (the shares ride beside it: sky + 1 and ground, and the building's own; 0 where there are none, whose occlusion is 1)
-        std::vector<uint8_t> px(light.size() / 3 * 4);
+        px.resize(light.size() / 3 * 4);
         for (size_t i = 0; i * 3 < light.size(); ++i) {
           auto b8 = [](float x) { return uint8_t(std::lround(255.f * std::clamp(0.5f * x, 0.f, 1.f))); };
           const bool known = light[3 * i] > 0.5f;
           px[4 * i] = b8(light[3 * i]); px[4 * i + 1] = b8(light[3 * i + 1]); px[4 * i + 2] = known ? b8(light[3 * i + 2]) : 255;
         }
-        if (!shareVbo_) glGenBuffers(1, &shareVbo_);
-        glBindVertexArray(scenery_.vao);
-        glBindBuffer(GL_ARRAY_BUFFER, shareVbo_);
-        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(px.size()), px.data(), GL_STATIC_DRAW);
-        glEnableVertexAttribArray(5);
-        glVertexAttribPointer(5, 1, GL_UNSIGNED_BYTE, GL_TRUE, 4, (void*)2);
-        glEnableVertexAttribArray(6);
-        glVertexAttribPointer(6, 2, GL_UNSIGNED_BYTE, GL_TRUE, 4, (void*)0);
         // corners that triangles near each other share are worked out once. (Each stays where it was, for setKnocked: only who draws it changes, and
         // not in what can be knocked down)
         const size_t nv = v.size() / 12, still = boardRange_.empty() ? nv : boardRange_.front().first / 12;
-        std::vector<unsigned> which(nv);
+        which.resize(nv);
         std::unordered_map<std::string_view, unsigned> seen;
         for (size_t i = 0; i < nv; ++i) {
           which[i] = unsigned(i);
@@ -6954,13 +7003,9 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
           const auto [it, fresh] = seen.try_emplace(std::string_view(reinterpret_cast<const char*>(&v[i * 12]), 48), unsigned(i));
           if (!fresh && std::memcmp(&px[4 * size_t(it->second)], &px[4 * i], 3) == 0) which[i] = it->second;
         }
-        if (!sceneIbo_) glGenBuffers(1, &sceneIbo_);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sceneIbo_);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(nv * sizeof(unsigned)), which.data(), GL_STATIC_DRAW);
-        scenery_.indexed = true;
-        glBindVertexArray(0);
       }
-      chunked(v, scenery_.count, 384, sceneChunks_);
+      chunked(walled, int(walled.size() / kStride), 192, hiderChunks_);
+      chunked(v, int(v.size() / kStride), 384, sceneChunks_);
       // what stands round the track, seen from above, for the wet road to mirror
       {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
@@ -6996,19 +7041,8 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
             for (const FoliageInstance& f : c.plants[i])
               st.crown({f.px, f.py, f.pz}, 0.75f * foliage_[i].wide * f.scale, 0.95f * foliage_[i].top * f.scale * f.hScale, V3{0.045f, 0.058f, 0.018f});
           }
-        if (!standTex_) glGenTextures(1, &standTex_);
-        glBindTexture(GL_TEXTURE_2D, standTex_);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, st.n, st.n, 0, GL_RGBA, GL_FLOAT, st.rgbz.data());
-        std::vector<float> less = st.rgbz;
-        int level = 0;
-        for (int m = st.n; m > 8; m /= 2) {
-          less = Standing::halved(less, m);
-          glTexImage2D(GL_TEXTURE_2D, ++level, GL_RGBA16F, m / 2, m / 2, 0, GL_RGBA, GL_FLOAT, less.data());
-        }
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, w, GL_CLAMP_TO_EDGE);
+        standLevels.push_back(st.rgbz);
+        for (int m = st.n; m > 8; m /= 2) standLevels.push_back(Standing::halved(standLevels.back(), m));
         belowMap_ = std::make_unique<GroundMap>(t, 512, st.x0, st.y0, side);
         belowMap_->open(st);
         belowSun_ = {0, 0, 0};
@@ -7027,7 +7061,6 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
           key[t] = {(gx * (1LL << 32)) ^ (gy & 0xffffffffLL), t};
         }
         std::sort(key.begin(), key.end());
-        std::vector<float> sv;
         sv.reserve(v.size());
         reflCells_.clear();
         for (size_t i = 0; i < nt; ++i) {
@@ -7035,10 +7068,50 @@ void Renderer::setTrack(const Track& t, const LaidOut* laid) {
           sv.insert(sv.end(), v.begin() + long(key[i].second * tri), v.begin() + long(key[i].second * tri + tri));
           reflCells_[key[i].first].second += 3;
         }
-        reflScenery_ = upload(sv);
       }
       boardVerts_.clear();
       for (const auto& [at, n] : boardRange_) boardVerts_.emplace_back(v.begin() + long(at), v.begin() + long(at + n));
+    });
+    if (read) {
+      seatCrowd(placed, kSitters);
+      if (!walled.empty()) hiders_ = upload(walled);
+      if (!floodTex_) glGenTextures(1, &floodTex_);
+      glBindTexture(GL_TEXTURE_2D, floodTex_);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, std::max(floodMap_.nx, 1), std::max(floodMap_.ny, 1), 0, GL_RED, GL_FLOAT, kl.empty() ? nullptr : kl.data());
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      scenery_ = upload(v);
+      {  // the shares of daylight, beside it
+        if (!shareVbo_) glGenBuffers(1, &shareVbo_);
+        glBindVertexArray(scenery_.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, shareVbo_);
+        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(px.size()), px.data(), GL_STATIC_DRAW);
+        glEnableVertexAttribArray(5);
+        glVertexAttribPointer(5, 1, GL_UNSIGNED_BYTE, GL_TRUE, 4, (void*)2);
+        glEnableVertexAttribArray(6);
+        glVertexAttribPointer(6, 2, GL_UNSIGNED_BYTE, GL_TRUE, 4, (void*)0);
+        if (!sceneIbo_) glGenBuffers(1, &sceneIbo_);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sceneIbo_);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(which.size() * sizeof(unsigned)), which.data(), GL_STATIC_DRAW);
+        scenery_.indexed = true;
+        glBindVertexArray(0);
+      }
+      {
+        if (!standTex_) glGenTextures(1, &standTex_);
+        glBindTexture(GL_TEXTURE_2D, standTex_);
+        for (size_t k = 0; k < standLevels.size(); ++k) {
+          const int n = stands_->n >> k;
+          glTexImage2D(GL_TEXTURE_2D, int(k), GL_RGBA16F, n, n, 0, GL_RGBA, GL_FLOAT, standLevels[k].data());
+        }
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, int(standLevels.size()) - 1);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, w, GL_CLAMP_TO_EDGE);
+      }
+      reflScenery_ = upload(sv);
+      loaded("the scenery sent");
     } else {
       std::fprintf(stderr, "es-race: scenery not loaded (%s)\n", err.c_str());
     }
@@ -10381,6 +10454,17 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   if (ex.sparks && !ex.sparks->all().empty()) drawSparks(*ex.sparks, vp, w, h);
   if (dark_) drawGlare(vp, proj, cam, car, ex);
   if (snow_ > 0.f && dark_ && headOn_ && cam.fog) {
+    const bool depth = msFbo_ != 0;
+    if (depth) {  // (again: drawShade's is from before any car was drawn, and the light ahead of a car lay over its roof)
+      GLint was = 0;
+      glActiveTexture(GL_TEXTURE0);
+      glGetIntegerv(GL_TEXTURE_BINDING_2D, &was);
+      drawNear(proj);
+      glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+      glViewport(0, 0, msW_, msH_);
+      glBindTexture(GL_TEXTURE_2D, GLuint(was));
+      glEnable(GL_DEPTH_TEST);
+    }
     glUseProgram(veilProg_);
     setLightUniforms(veilProg_);
     auto U = [&](const char* name) { return glGetUniformLocation(veilProg_, name); };
@@ -10392,12 +10476,21 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     glUniform3f(U("uUp"), ut.x, ut.y, ut.z);
     glUniform1f(U("uBack"), haze());
     glUniform1f(U("uFloor"), car.pos().z - 0.5f);
+    glUniform3f(U("uSize"), float((msW_ + 1) / 2), float((msH_ + 1) / 2), depth ? 1.f : 0.f);
+    glUniform1f(U("uExposure"), exposure_);
+    glActiveTexture(GL_TEXTURE0);
+    GLint had = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &had);
+    if (depth) { glBindTexture(GL_TEXTURE_2D, shadeNearTex_); glDisable(GL_DEPTH_TEST); }
+    glUniform1i(U("uDepth"), 0);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
     glDepthMask(GL_FALSE);
     glDisable(GL_CULL_FACE);
     glBindVertexArray(skyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 6 * 64 * 36);
+    glEnable(GL_DEPTH_TEST);
+    glBindTexture(GL_TEXTURE_2D, GLuint(had));
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
   }

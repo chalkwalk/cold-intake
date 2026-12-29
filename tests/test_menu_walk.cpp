@@ -3,22 +3,30 @@
 
 using namespace race;
 
-TEST_CASE("up_and_down_reach_every_row_of_the_menu_and_come_round") {
+// (the owner, 2026-12-28: down past the last row turned the page, though the pages stand side by side)
+TEST_CASE("up_and_down_stay_in_a_section_and_come_round_by_its_name") {
   const std::vector<int> rows{4, 8, 3, 5};
   MenuWalk w;
-  for (int p = 0; p < 4; ++p)
-    for (int r = 0; r < rows[size_t(p)]; ++r, w.move(1, rows)) { CHECK(w.page() == p); CHECK(w.row() == r); }
-  CHECK(w.page() == 0); CHECK(w.row() == 0);
-  w.move(-1, rows);
-  CHECK(w.page() == 3); CHECK(w.row() == 4);
-  w.move(-5, rows);
-  CHECK(w.page() == 2); CHECK(w.row() == 2);
+  CHECK(w.onNames());
+  for (int p = 0; p < 4; ++p) {
+    CHECK(w.page() == p);
+    for (int r = 0; r < rows[size_t(p)]; ++r) { w.move(1, rows); CHECK(w.page() == p); CHECK(w.row() == r); }
+    w.move(1, rows);
+    CHECK(w.onNames());
+    w.move(-1, rows);
+    CHECK(w.row() == rows[size_t(p)] - 1);
+    w.move(1, rows);
+    w.turn(1, rows);
+    CHECK(w.onNames());
+  }
+  CHECK(w.page() == 0);
 }
 
 TEST_CASE("a_section_opens_at_its_first_row_and_sections_come_round") {
   const std::vector<int> rows{4, 8, 3, 5};
   MenuWalk w;
   w.move(2, rows);
+  CHECK(w.row() == 1);
   w.turn(1, rows);
   CHECK(w.page() == 1); CHECK(w.row() == 0);
   w.turn(-2, rows);

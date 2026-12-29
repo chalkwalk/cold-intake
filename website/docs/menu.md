@@ -5,12 +5,12 @@ title: The menu
 
 # The menu
 
-Up and Down go through the rows, Left and Right change them; a mouse, a gamepad or a finger will do too. **Enter** drives. **Q** is quick play. Hold **R** to rev the car: the menu tells you what makes its sound.
+Left and Right on the names at the top go from one section to the next. Down goes into a section's rows, where Left and Right change the one marked; on past the last, or up from the first, is the top again. Page Up and Page Down (a gamepad's shoulder buttons) change section from anywhere. A mouse, a gamepad or a finger will do too. **Enter** drives. **Q** is quick play. Hold **R** to rev the car: the menu tells you what makes its sound.
 
 - **Track**: the place, the hour, the weather.
 - **Car**: which one, its paint, number and adverts; its **setup** (stock, track, rally, drift, where they suit the car) and tyre pressures.
 - **Race**: alone against the clock, or a race and how good the others are; damage.
-- **Settings**: keys, picture quality, motion blur, how much your head moves, and what the menu does when left alone.
+- **Settings**: keys, picture quality, motion blur, how much your head moves, and what the menu does when left alone for 15 seconds.
 
 ## Against the clock
 
