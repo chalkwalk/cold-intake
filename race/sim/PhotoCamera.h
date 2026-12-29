@@ -36,6 +36,15 @@ class PhotoCamera {
     if (const float l = len(aim_); l > kStray) aim_ = aim_ * (kStray / l);
   }
   float lens() const { return mm_; }
+  // the lens's opening, as photographers give it (its focal length over this): 0, everything sharp
+  float stop() const { return kStops[stop_]; }
+  void nextStop(int by = 1) { stop_ = (stop_ + by + kStopCount) % kStopCount; }
+  // A thin lens, focused on the point looked at: what lies at distance d is spread over a disc of radius spread() * |1 - focus / d|, as a share of the
+  // picture's height (f^2 / (N (s - f)) is the disc's width on the film for a point far off)
+  float spread() const {
+    const float s = 1000.f * off_;
+    return stop() > 0.f ? 0.5f * mm_ * mm_ / (stop() * (s - mm_)) / kHigh24 : 0.f;
+  }
   float distance() const { return off_; }
   // (a 16:9 picture as wide as the film: 20.25 mm high)
   float fovYDeg() const { return 2.f * std::atan(0.5f * kHigh24 / mm_) / 0.0174532925f; }
@@ -47,6 +56,9 @@ class PhotoCamera {
   }
 
  private:
+  static constexpr int kStopCount = 7;
+  static constexpr float kStops[kStopCount] = {0.f, 11.f, 8.f, 5.6f, 4.f, 2.8f, 1.8f};
+  int stop_ = 0;
   static constexpr float kHigh24 = 36.f * 9.f / 16.f;  // mm of film in the picture's height
   static constexpr float kLow = -0.25f, kHigh = 1.5f;  // rad up from the level
   static constexpr float kStray = 6.f;                 // m the point looked at may leave the car's middle

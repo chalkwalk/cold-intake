@@ -2,6 +2,12 @@
 
 Done roadmap items and what they found, newest first.
 
+## Focus in photo mode (2026-12-28)
+
+Z (a gamepad's top button, a button on the screen) opens the lens by steps from everything sharp to f/1.8. `PhotoCamera::spread` is a thin lens on 36 x 24 film, focused on the point looked at; `kFocusFs` gathers each
+pixel's disc from the picture and its depth in one pass (after Gustafsson 2018), 90 samples while aiming and 600 for the picture taken. Lamps stand as discs. Looked at by day, on a wet evening through a fence, and with
+the movement blurred. `ES_PHOTO="round,up,nearer,mm"` places the camera for a check.
+
 ## The cars in a repository of their own (2026-12-28)
 
 `chalkwalk-cars` (MIT, private for now) holds the twelve bodies' sources, models and scripts; the game reads it as the submodule `libs/cars`. All twelve were rebuilt from it byte for byte. `tools/run-tests` had said "620 of 620 passed" of a run

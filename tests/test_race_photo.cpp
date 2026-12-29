@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "PhotoCamera.h"
 #include "Textures.h"
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +19,24 @@ TEST_CASE("the_photographer_starts_where_the_camera_stood") {
   CHECK(len(p.eye(flat) - eye) < 0.01f);
   CHECK(len(p.at() - car) < 0.001f);
   CHECK(p.fovYDeg() == doctest::Approx(50.f));
+}
+
+TEST_CASE("an_open_lens_spreads_the_far_and_near_as_a_thin_lens_does") {
+  PhotoCamera p;
+  p.begin({0, 0, 0.5f}, {-6, 0, 0.5f}, 50.f);
+  CHECK(p.stop() == 0.f);
+  CHECK(p.spread() == 0.f);
+  while (p.stop() != 4.f) p.nextStop();
+  while (p.lens() < 99.f) p.longer(std::log(100.f / p.lens()));
+  // 100 mm at f/4 focused 6 m off: a far point is 100^2 / (4 * 5900) = 0.424 mm across on the film, whose picture is 20.25 mm high
+  CHECK(p.spread() == doctest::Approx(0.5f * 0.4237f / 20.25f).epsilon(0.01));
+  const float at6 = p.spread();
+  p.nearer(std::log(2.f));  // (3 m: twice as near, a little over twice the disc)
+  CHECK(p.spread() / at6 == doctest::Approx(5900.f / 2900.f).epsilon(0.01));
+  p.nextStop(-3);
+  CHECK(p.stop() == 11.f);
+  p.nextStop(-1);
+  CHECK(p.stop() == 0.f);
 }
 
 TEST_CASE("it_stays_above_the_ground_within_reach_and_its_lens_is_a_real_one") {

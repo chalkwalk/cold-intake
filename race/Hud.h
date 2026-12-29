@@ -38,7 +38,7 @@ class Hud {
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
   void pauseMenu(const std::vector<MenuChoice>&, int sel);
   // photo mode: what the camera is set to, the keys, two buttons ("take", "back"), and what became of the last picture
-  void photo(const char* set, const char* keys, const char* said);
+  void photo(const char* set, const char* stop, const char* keys, const char* said);
   const MenuTap* tapped(float x, float y) const;
   void setTouch(const Touch* t) { touch_ = t; }  // drawn while driving; null: none
   // each frame, before the ImGui backends' NewFrame: the lettering at the window's size (made again

@@ -6023,6 +6023,67 @@ void main() {
   frag = vec4(sqrt(sum / n), 1.0);
 })";
 
+// A lens open wide: each point off the distance it is focused on spread over a disc (PhotoCamera::spread). Gathered along a spiral from the middle out, a
+// sample counting where its own disc reaches here; what lies behind this pixel no more than twice as far as this one's own, so that a sharp edge keeps its
+// ground out (after D. Gustafsson, "Bokeh depth of field in a single pass", 2018). Light is added up before the display's curve, so lamps stand as discs.
+const char* kFocusFs = R"(#version 330 core
+in vec2 vUv; uniform sampler2D uPicture, uDepth; uniform vec2 uSize, uP; uniform float uSpread, uAt; uniform int uTaps; out vec4 frag;
+const float kMost = 0.045;  // of the picture's height
+float away(vec2 uv) { return uP.y / (uP.x + texture(uDepth, uv).r * 2.0 - 1.0); }
+float disc(float d) { return min(uSpread * abs(1.0 - uAt / max(d, 0.05)), kMost) * uSize.y; }
+vec3 light(vec2 uv) { vec3 c = texture(uPicture, uv).rgb; c *= c; return c / (1.08 - c); }
+void main() {
+  float here = away(vUv), own = disc(here), most = min(2.0 * uSpread, kMost) * uSize.y;
+  float turn = 6.28318 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 sum = light(vUv);
+  float n = 1.0;
+  for (int i = 0; i < uTaps; ++i) {
+    float a = turn + 2.39996 * float(i), r = most * sqrt((float(i) + 0.5) / float(uTaps));
+    vec2 uv = vUv + r * vec2(cos(a), sin(a)) / uSize;
+    float d = away(uv), its = disc(d);
+    if (d > here) its = min(its, 2.0 * own);
+    sum += mix(sum / n, light(uv), smoothstep(r - 0.5, r + 0.5, its));
+    n += 1.0;
+  }
+  vec3 c = sum / n;
+  frag = vec4(sqrt(1.08 * c / (1.0 + c)), 1.0);
+})";
+
+void Renderer::drawFocus() {
+  gStages.mark("focus");
+  if (!dazeTex_) glGenTextures(1, &dazeTex_);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(0, 0, winW_, winH_);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, resTex_[1]);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, dazeTex_);
+  glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, winW_, winH_, 0);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
+  glBindVertexArray(skyVao_);
+  glUseProgram(focusProg_);
+  auto U = [&](const char* n) { return glGetUniformLocation(focusProg_, n); };
+  glUniform1i(U("uPicture"), 0);
+  glUniform1i(U("uDepth"), 1);
+  glUniform2f(U("uSize"), float(winW_), float(winH_));
+  glUniform2f(U("uP"), depthP_[0], depthP_[1]);
+  glUniform1f(U("uSpread"), focusSpread_);
+  glUniform1f(U("uAt"), focusAt_);
+  glUniform1i(U("uTaps"), focusFine_ ? 600 : 90);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glActiveTexture(GL_TEXTURE0);
+  glEnable(GL_DEPTH_TEST);
+}
+
 void Renderer::drawDazed() {
   if (!dazeTex_) glGenTextures(1, &dazeTex_);
   gStages.mark("dazed");
@@ -6060,11 +6121,12 @@ void Renderer::endFrame() {
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resFbo_);
   gStages.mark("resolve");
   const bool blur = move_.on && move_.valid;
-  glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT | (blur ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);  // (depth read straight from its samples: no faster)
+  glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, msW_, msH_, GL_COLOR_BUFFER_BIT | (blur || focusSpread_ > 0.f ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);  // (depth read straight from its samples: no faster)
   glBindFramebuffer(GL_READ_FRAMEBUFFER, resFbo_);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
   if (blur) drawBlur();
   else glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, winW_, winH_, GL_COLOR_BUFFER_BIT, msW_ == winW_ ? GL_NEAREST : GL_LINEAR);
+  if (focusSpread_ > 0.f) drawFocus();
   if (dazed_ > 0.02f) drawDazed();
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glViewport(0, 0, winW_, winH_);
@@ -6243,6 +6305,7 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
   skyProg_ = compile(kSkyVs, kSkyFs);
   cloudProg_ = compile(kCloudVs, kCloudFs);
   dazeProg_ = compile(kMoveVs, kDazeFs);
+  focusProg_ = compile(kMoveVs, kFocusFs);
   starProg_ = compile(kStarVs, kStarFs);
   stars_ = loadStars(assetDir() + "/stars.txt");
   if (stars_.empty()) std::fprintf(stderr, "es-race: stars.txt not loaded; no stars\n");
@@ -9899,6 +9962,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   const Mat4 view = Mat4::lookAt(cam.eye, cam.at, cam.up);
   const Mat4 vp = proj * view;
   noteMovement(cam, proj, car, ex, now);
+  depthP_[0] = proj.m[10]; depthP_[1] = proj.m[14];
 
   glDisable(GL_DEPTH_TEST);
   glUseProgram(skyProg_);

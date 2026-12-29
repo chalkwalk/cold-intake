@@ -1401,7 +1401,17 @@ int main(int argc, char** argv) {
         const Camera c = gamePtr->camera();
         photoCam.begin(gamePtr->car().pos(), c.eye, c.fovYDeg);
         gamePtr->setCamera(was);
+        // (checks: ES_PHOTO="round,up,nearer,mm": the camera moved by so much, radians and shares, and its lens)
+        float r = 0.f, u = 0.f, n = 0.f, mm = 0.f;
+        if (const char* v = std::getenv("ES_PHOTO"); v && std::sscanf(v, "%f,%f,%f,%f", &r, &u, &n, &mm) == 4) {
+          photoCam.turn(r, u); photoCam.nearer(n); photoCam.longer(std::log(mm / photoCam.lens()));
+        }
       }
+    };
+    auto photoButton = [&](const std::string& key) {
+      if (key == "take") photoTake = true;
+      else if (key == "focus") photoCam.nextStop();
+      else photograph(false);
     };
     auto pauseDo = [&](const std::string& what) {
       if (what == "photo") { photograph(true); return; }
@@ -1469,7 +1479,7 @@ int main(int argc, char** argv) {
         if (photo) {
           // one finger goes round the car, two pinched come nearer, or move what is looked at
           if (ev.type == SDL_EVENT_FINGER_DOWN) {
-            if (const MenuTap* tap = display.tapped(fx, fy)) { if (tap->key == "take") photoTake = true; else photograph(false); }
+            if (const MenuTap* tap = display.tapped(fx, fy)) photoButton(tap->key);
             else photoFingers[id] = {fx, fy};
           } else if (ev.type == SDL_EVENT_FINGER_MOTION && photoFingers.count(id)) {
             const ImVec2 was = photoFingers[id];
@@ -1548,16 +1558,18 @@ int main(int argc, char** argv) {
           case SDLK_ESCAPE: case SDLK_P: case SDLK_BACKSPACE: photograph(false); break;
           case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: photoTake = true; break;
           case SDLK_X: switchBlur(); break;
+          case SDLK_Z: photoCam.nextStop(ev.key.mod & SDL_KMOD_SHIFT ? -1 : 1); break;
           default: break;
         }
         if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
           case SDL_GAMEPAD_BUTTON_SOUTH: photoTake = true; break;
           case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: photograph(false); break;
           case SDL_GAMEPAD_BUTTON_WEST: switchBlur(); break;
+          case SDL_GAMEPAD_BUTTON_NORTH: photoCam.nextStop(); break;
           default: break;
         }
         if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID) {
-          if (const MenuTap* t = display.tapped(ev.button.x, ev.button.y)) { if (t->key == "take") photoTake = true; else photograph(false); }
+          if (const MenuTap* t = display.tapped(ev.button.x, ev.button.y)) photoButton(t->key);
           else (ev.button.button == SDL_BUTTON_LEFT ? photoTurns : photoAims) = true;
         }
         if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) (ev.button.button == SDL_BUTTON_LEFT ? photoTurns : photoAims) = false;
@@ -1954,9 +1966,10 @@ int main(int argc, char** argv) {
     gRefsPending = refs.pending();
     display.setMainBeam(renderer.mainBeam());
     if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); } else if (photo) {
-      char set[96];
-      std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s", photoCam.lens(), photoCam.distance(), gBlur ? "movement blurred" : "sharp");
-      display.photo(set, gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   X: blur   Enter: take   Esc: back",
+      char set[120], stop[16] = "All sharp";
+      if (photoCam.stop() > 0.f) std::snprintf(stop, sizeof stop, "f/%.2g", photoCam.stop());
+      std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s%s", photoCam.lens(), photoCam.distance(), photoCam.stop() > 0.f ? stop : "all of it sharp", gBlur ? ", movement blurred" : "");
+      display.photo(set, stop, gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   Z: focus   X: blur   Enter: take   Esc: back",
                     photoSaidFor > 0.f ? photoSaid.c_str() : "");
     }
     else if (paused) display.pauseMenu(pauseRows(), pauseRow);
@@ -1999,6 +2012,7 @@ int main(int argc, char** argv) {
       cam.fovYDeg = photoCam.fovYDeg();
       cam.nearPlane = 0.2f;
     }
+    renderer.setFocus(photo ? photoCam.spread() : 0.f, len(cam.at - cam.eye), photoTake);
     if (const char* v = SDL_getenv("ES_CAMERA"); v && std::string(v) == "top") {
       // overview for checks: above the circuit's middle, looking down
       cam.eye = {450, 450, 1900}; cam.at = {450, 451, 0}; cam.up = {0, 1, 0}; cam.fovYDeg = 50; cam.fog = false;

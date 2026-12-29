@@ -12,9 +12,13 @@ Press **F** while driving, or choose **Take a photo** in the pause menu. Everyth
 | Where to look | drag with the right button, or W A S D | right stick | two fingers |
 | Nearer, farther | scroll wheel, or R and F | triggers | pinch |
 | Lens | Q, E | shoulder buttons | |
+| Focus | Z | top button | the middle button |
 | Blur what moves | X | left button | |
 | Take it | Enter | bottom button | TAKE |
 | Back | Esc | right button | BACK |
+
+**Focus** opens the lens step by step, from everything sharp to f/1.8. What the camera looks at stays sharp, and the rest goes soft: more so with a
+long lens, and close to the car. The picture taken is finer than the one you aim with.
 
 A long lens from far away flatters most cars. A short one from close by makes them look fast.
 

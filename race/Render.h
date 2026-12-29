@@ -124,6 +124,8 @@ class Renderer {
   void setMotionBlur(bool on) { move_.on = on; }
   // a photograph of a world standing still: blurred, if at all, by the speeds the cars had, the camera swung along with the player's
   void setPhoto(bool on) { photo_ = on; }
+  // a lens that is sharp at one distance only (m; PhotoCamera::spread, 0: sharp everywhere); fine: many more samples, for the picture taken
+  void setFocus(float spread, float at, bool fine) { focusSpread_ = spread; focusAt_ = at; focusFine_ = fine; }
   void setAdverts(int level);  // how many the player's own car carries (Livery::adverts)
   void setBareNumbers(bool on);  // numbers with no livery round them, on every car
   void setNumber(int n) { number_ = n; }  // the player's racing number, and its livery with it (Livery.h); 0: plain paint
@@ -398,6 +400,10 @@ class Renderer {
   float dazed_ = 0.f;
   unsigned dazeProg_ = 0, dazeTex_ = 0;
   void drawDazed();
+  float focusSpread_ = 0.f, focusAt_ = 10.f, depthP_[2] = {0.f, 0.f};
+  bool focusFine_ = false;
+  unsigned focusProg_ = 0;
+  void drawFocus();
   unsigned moveProg_ = 0, blurProg_ = 0, moveFbo_ = 0, moveTex_ = 0;
   unsigned shadeProg_ = 0, shadeNearProg_ = 0, shadeNearTex_ = 0, shadeNearFbo_ = 0, shadeFbo_ = 0, shadeTex_ = 0, shadeLayProg_ = 0;  // where things meet (drawShade), at half the picture's size
   int winW_ = 0, winH_ = 0;
