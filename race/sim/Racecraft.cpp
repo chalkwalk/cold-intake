@@ -75,7 +75,7 @@ void Driver::think(const RaceCar& car, float s0, float lateral, float v0, float 
     Body b;
     b.power = 0.95f * sp.driveEff * power;  // (a little lost between gears: a prior)
     b.mass = sp.mass; b.cdA = sp.cdA; b.open = sp.openWheels;
-    b.frontal = 0.85f * sp.boxSize.y * sp.boxSize.z; b.length = sp.boxSize.x; b.width = widthOver(sp);
+    b.frontal = 0.85f * sp.boxSize.y * sp.boxSize.z; b.length = lengthOver(sp); b.width = widthOver(sp);
     return b;
   };
   const float bTrust = skill_.braking * grip_ * road_ * mu0_;

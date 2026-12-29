@@ -83,8 +83,7 @@ TEST_CASE("harbour_barrier_blocks_cuboid_corners_without_tunneling") {
   const V3 ctr = t.centre(s);
   const float hd = t.heading(s);
   const V3 left{-std::sin(hd), std::cos(hd), 0};
-  const float hx = 0.5f * raceSpecFor("i4_na").boxSize.x;
-  const float hy = 0.5f * raceSpecFor("i4_na").boxSize.y;
+  const Outline o = outlineOf(raceSpecFor("i4_na"));  // (the corners it is drawn with)
   for (float angleDeg : {0.f, 30.f}) {
     for (float side : {-1.f, 1.f}) {
       RaceCar c(raceSpecFor("i4_na"), es::test::i4(), es::test::hatch(), t);
@@ -98,8 +97,8 @@ TEST_CASE("harbour_barrier_blocks_cuboid_corners_without_tunneling") {
       for (int i = 0; i < 1500; ++i) {
         c.step(in, 1e-3f);
         const M3 R = c.rot().toMat3();
-        for (float cx : {-hx, hx})
-          for (float cy : {-hy, hy}) {
+        for (float cx : {-o.behind, o.ahead})
+          for (float cy : {-o.side, o.side}) {
             const V3 p = c.pos() + R.mul(V3{cx, cy, 0.f});
             const float lat = std::fabs(t.query(p.x, p.y).lateral);
             worstCorner = std::max(worstCorner, lat - t.barrier());

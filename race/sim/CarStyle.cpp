@@ -292,6 +292,13 @@ RaceCarSpec raceSpecFor(const std::string& name) {
       {"coupe", 0.150f, 0.148f}, {"fastback", 0.165f, 0.142f}, {"gt", 0.148f, 0.132f}, {"hatch", 0.195f, 0.195f}, {"muscle", 0.170f, 0.155f}, {"rally", 0.170f, 0.156f},
       {"roadster", 0.170f, 0.210f}, {"saloon", 0.172f, 0.165f}, {"supercar", 0.128f, 0.126f}, {"truck", 0.330f, 0.455f}, {"trail", 0.350f, 0.560f}};
   for (const auto& u : kUnder) if (c.body == u.body) { s.clearance = u.floor; s.noseUp = u.nose; }
+  // their outlines from above, as drawn (m, from the middle between the axles): nose, tail and half the width, without the door mirrors
+  // (the single-seater's: across its wheels)
+  static const struct { const char* body; float nose, tail, side; } kOutline[] = {
+      {"coupe", 2.22f, 2.12f, 0.94f}, {"fastback", 2.38f, 2.29f, 1.00f}, {"formula", 2.69f, 2.42f, 0.f}, {"gt", 2.37f, 2.33f, 0.97f}, {"hatch", 2.11f, 1.94f, 0.91f},
+      {"muscle", 2.42f, 2.44f, 0.99f}, {"rally", 2.31f, 2.30f, 0.96f}, {"roadster", 1.92f, 2.00f, 0.84f}, {"saloon", 2.39f, 2.46f, 0.99f}, {"supercar", 2.31f, 2.27f, 1.02f},
+      {"truck", 2.62f, 2.65f, 1.05f}, {"trail", 1.94f, 2.02f, 0.87f}};
+  for (const auto& o : kOutline) if (c.body == o.body) { s.noseAt = o.nose; s.tailAt = o.tail; s.sideAt = o.side > 0.f ? o.side : 0.5f * widthOver(s); }
   if (c.body == "fastback") s.driveEff = 0.97f;  // two gear meshes on each axle, ~1.5% each
   else if (s.drive == Drive::All) s.driveEff = 0.90f;  // (a centre and a second axle's gears more)
   return s;

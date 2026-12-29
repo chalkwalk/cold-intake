@@ -47,9 +47,9 @@ TEST_CASE("drift_zones_lie_at_the_bends_and_leave_room") {
 }
 
 TEST_CASE("a_drift_zone_counts_what_the_wheels_pass_over_and_takes_off_what_runs_wide") {
-  const Track t = Track::layout(3);
-  auto car = drifter(t);
-  auto run = [&](float in, float deg, bool sliding, bool clip) {  // past the first of its kind, the car's middle `in` m from the edge
+  const Track streets = Track::layout(3), club = Track::layout(2);
+  auto run = [&](float in, float deg, bool sliding, bool clip, const Track& t) {  // past the first of its kind, the car's middle `in` m from the edge
+    auto car = drifter(t);
     DriftZones d(t);
     int which = 1;
     while (d.zones()[size_t(which)].clip != clip) ++which;
@@ -63,14 +63,16 @@ TEST_CASE("a_drift_zone_counts_what_the_wheels_pass_over_and_takes_off_what_runs
     }
     return -1.f;
   };
-  const float good = run(1.6f, 45.f, true, false), narrow = run(1.6f, 0.f, true, false), shy = run(3.8f, 45.f, true, false), wide = run(0.4f, 45.f, true, false);
-  MESSAGE("filled " << good << ", straight on " << narrow << ", shy " << shy << ", wide " << wide);
+  const float good = run(1.6f, 45.f, true, false, streets), narrow = run(1.6f, 0.f, true, false, streets), shy = run(3.8f, 45.f, true, false, streets), wide = run(0.4f, 45.f, true, false, club), open = run(1.6f, 45.f, true, false, club);
+  // (on the streets the wall, 0.8 m from the tarmac, stops a tail before its wheels can run wide)
+  MESSAGE("filled " << good << ", straight on " << narrow << ", shy " << shy << "; on the circuit " << open << ", wide " << wide);
   CHECK(good > 0.8f);
   CHECK(narrow < 0.8f * good);
   CHECK(shy < 0.6f * good);
-  CHECK(wide < good);
-  CHECK(run(1.5f, 45.f, false, false) == 0.f);  // (driven through, not slid)
-  const float close = run(2.4f, 40.f, true, true), far = run(5.5f, 40.f, true, true);
+  CHECK(open > 0.8f);
+  CHECK(wide < open);
+  CHECK(run(1.5f, 45.f, false, false, streets) == 0.f);  // (driven through, not slid)
+  const float close = run(2.4f, 40.f, true, true, streets), far = run(5.5f, 40.f, true, true, streets);
   MESSAGE("a clip: close " << close << ", far off " << far);
   CHECK(close > 0.9f);
   CHECK(far < 0.2f);

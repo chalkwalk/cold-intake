@@ -105,7 +105,7 @@ bool DriftZones::update(const RaceCar& car, bool sliding) {
     if (z.clip) {
       const M3 R = car.rot().toMat3();
       for (float w : {-0.45f, 0.45f}) {
-        const V3 p = place(car.pos() + R.col(0) * (0.5f * car.spec().boxSize.x) + R.col(1) * (w * car.spec().boxSize.y));
+        const V3 p = place(car.pos() + R.col(0) * outlineOf(car.spec()).ahead + R.col(1) * (w * car.spec().boxSize.y));
         if (p.x > 0.f && p.x < size) near_ = std::min(near_, std::max(p.y, 0.f));
       }
     } else {

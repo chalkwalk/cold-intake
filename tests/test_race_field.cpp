@@ -1,8 +1,10 @@
 #include <string>
 #include <map>
+#include <set>
 #include <filesystem>
 #include <doctest/doctest.h>
 #include <future>
+#include "CarModel.h"
 #include "CarStyle.h"
 #include "vehicle/Contact.h"
 #include "Field.h"
@@ -24,6 +26,38 @@ es::CarConfig cfgOf(const std::string& stem) {
   return *c;
 }
 }  // namespace
+
+// (the owner, 2026-12-28: bumpers were seen to pass through each other. The rectangle was centred on the centre of gravity,
+// which left 0.3 m of a rally car's tail and 0.8 m of a single-seater's nose outside it)
+TEST_CASE("cars_touch_where_their_bumpers_and_sides_are_drawn") {
+  const Track t = Track::flat();
+  static const std::set<std::string> apart = {"tyre", "rim", "disc", "caliper", "upright", "arm_lower", "arm_upper", "spring", "damper", "wheel_steer", "mirrors"};
+  for (const char* p : {"v6_60", "v8_flatplane", "i4_na", "formula_v10", "v8_crossplane_tube_headers", "ev_dual_motor", "vtwin", "i6_pushrod", "v12", "v8_crossplane", "flat4_turbo_unequal", "i6"}) {
+    CAPTURE(p);
+    const CarStyle st = carStyleFor(p);
+    std::map<std::string, CarPart> parts;
+    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts));
+    float nose = 0, tail = 0, side = 0;
+    for (const auto& [n, c] : parts)
+      if (!apart.count(n)) { nose = std::max(nose, c.maxX); tail = std::max(tail, -c.minX); side = std::max({side, c.maxY, -c.minY}); }
+    const RaceCarSpec spec = raceSpecFor(p);
+    if (spec.openWheels) side = 0.5f * spec.trackF + 0.165f;
+    const es::CarConfig cfg = cfgOf(p);
+    RaceCar a(spec, cfg.engine, cfg.car, t), b(spec, cfg.engine, cfg.car, t);
+    a.reset({0, 0, 0}, 0);
+    const auto touch = [&](float x, float y) { b.reset({x, y, 0}, 0); return carContact(a, b); };
+    CHECK(touch(nose + tail - 0.05f, 0) > 0.f);   // bumpers 5 cm into each other
+    CHECK(touch(nose + tail + 0.03f, 0) == 0.f);  // and 3 cm apart
+    CHECK(touch(-(nose + tail - 0.05f), 0) > 0.f);
+    CHECK(touch(0, 2 * side - 0.05f) > 0.f);
+    CHECK(touch(0, 2 * side + 0.03f) == 0.f);
+    // its nose and tail each where they are drawn, against the other car turned about
+    b.reset({2 * (nose + spec.wheelbase * (0.5f - spec.frontWeight)) - 0.05f, 0, 0}, 3.14159265f);
+    CHECK(carContact(a, b) > 0.f);
+    b.reset({2 * (nose + spec.wheelbase * (0.5f - spec.frontWeight)) + 0.03f, 0, 0}, 3.14159265f);
+    CHECK(carContact(a, b) == 0.f);
+  }
+}
 
 TEST_CASE("cars_in_contact_push_apart") {
   const Track t = Track::flat();

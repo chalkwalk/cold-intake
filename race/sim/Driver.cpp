@@ -286,7 +286,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
   const bool brakingSoon = std::min(targetSpeed(q.s + 0.8f * v), targetSpeed(q.s + 1.6f * v)) < 0.93f * v;
   auto followCap = [&](float ds, float speed, float accel, bool leaving) {
     const float gap = brakingSoon && !leaving ? std::max(gapT, 0.2f) : gapT;
-    const float space = ds - std::max(car.spec().boxSize.x + 1.7f, gap * v);
+    const float space = ds - std::max(lengthOver(car.spec()) + 1.7f, gap * v);
     return speed + 0.3f * std::min(accel, 0.f) + (space > 0.f ? std::sqrt(1.4f * bTrust * space) : 0.5f * space);
   };
   const float myLat = q.lateral;
@@ -301,6 +301,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     if (c.ds > 80.f || c.ds < -25.f) continue;
     const float side = c.lateral - myLat;  // + they are to my left
     const float wide = 0.5f * (widthOver(car.spec()) + widthOver(c.spec ? *c.spec : car.spec()));
+    const float lane = std::max(1.9f, wide + 0.05f);  // (between their middles, to go by without touching)
     // (one behind has a claim to room only once its nose is past their middle, as racing rules have it; one ahead
     // has it while any of it overlaps)
     if (c.ds < 5.5f && c.ds > -3.f && std::fabs(side) > 0.8f * wide) {
@@ -314,13 +315,13 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     // (overlapped in the next lane, nose to its rear wheel, is alongside)
     if (c.ds > 2.f && !(c.ds < 5.5f && std::fabs(side) > 1.7f)) {
       // ahead: in my path, never closer than they could stop. On the way out from behind they may still close
-      if (std::fabs(side) < 1.9f) {
-        const bool leaving = move_.wait <= 0.f && std::fabs(lineHere + move_.offset - c.lateral) > 1.9f;
+      if (std::fabs(side) < lane) {
+        const bool leaving = move_.wait <= 0.f && std::fabs(lineHere + move_.offset - c.lateral) > lane;
         capSpeed = std::min(capSpeed, followCap(c.ds, c.speed, c.accel, leaving) + (leaving ? 3.f : 0.f));
       }
     } else if (c.ds > -6.f) {
       // alongside: keep passRoom between us
-      const float gap = std::fabs(side) - 1.9f;
+      const float gap = std::fabs(side) - lane;
       if (gap < room) wantOff += (side > 0 ? -1.f : 1.f) * (room - gap) * 1.5f;
     } else if (!c.lapping && std::fabs(move_.offset) < 0.5f && skill_.defence > 0.f && -c.ds / std::max(v, 5.f) < 0.8f && c.speed > v - 2.f) {
       // close behind: cover the inside of the next corner
