@@ -803,7 +803,7 @@ Camera Game::camera() const {
     c.at = c.eye + R.mul(fwd * 10.f);
     c.up = R.mul(Quat::axisAngle(fwd, roll).rotate(V3{0, 0, 1}));
     c.fovYDeg = 60;
-    c.nearPlane = 0.16f;
+    c.nearPlane = car_->spec().openWheels ? 0.10f : 0.16f;  // (their own arms come up close as they turn the wheel)
   }
   return c;
 }

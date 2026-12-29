@@ -65,30 +65,29 @@ inline ArmPose armPoseHeld(int side, V3 eye, V3 hub, float tilt, V3 held, float 
   hang = norm(hang - u * dot(hang, u));
   // and lift only as the hand comes up to the wheel's top
   const float high = std::clamp((s * n - 0.45f) / 0.55f, 0.f, 1.f), lift = swing > -9.f ? swing : kLiftMost * high * high * (3.f - 2.f * high);
-  V3 aside = cross(u, hang);
-  if (aside.y * s < 0.f) aside = aside * -1.f;
+  const V3 aside = cross(u, hang) * s;  // (outwards, for an arm held ahead)
   a.elbow = a.shoulder + u * along + (hang * std::cos(lift) + aside * std::sin(lift)) * out;
   a.bent = std::acos(std::clamp(dot(norm(a.wrist - a.elbow), way), -1.f, 1.f));
   return a;
 }
 
-// the hand rolled round the rim as far as spares the wrist, for a little effort of its own
+// the hand rolled round the rim as far as spares the wrist, for a little effort of its own. Rolled one way and the other may do as well: it
+// is the mean of every roll, the better counting for far more, so that it goes over from one to the other and does not snap
 inline ArmPose armPoseAt(int side, V3 eye, V3 hub, float tilt, V3 held, float grip, float swing = -10.f) {
   constexpr int kTries = 12;
-  float cost[kTries + 1];
-  int best = 0;
-  auto at = [&](float k) { return kRollMost * (2.f * k / float(kTries) - 1.f); };
+  constexpr float kKeen = 12.f;  // (a prior)
+  float cost[kTries + 1], least = 1e9f, sum = 0.f, all = 0.f;
+  auto at = [&](int k) { return kRollMost * (2.f * float(k) / float(kTries) - 1.f); };
   for (int k = 0; k <= kTries; ++k) {
-    const float roll = at(float(k)), b = armPoseHeld(side, eye, hub, tilt, held, grip, roll, swing).bent;
-    cost[k] = b * b + 0.35f * roll * roll;
-    if (cost[k] < cost[best]) best = k;
+    const float roll = at(k), b = armPoseHeld(side, eye, hub, tilt, held, grip, roll, swing).bent;
+    least = std::min(least, cost[k] = b * b + 0.35f * roll * roll);
   }
-  float k = float(best);
-  if (best > 0 && best < kTries) {
-    const float a = cost[best - 1], b = cost[best], c = cost[best + 1];
-    k += std::clamp(0.5f * (a - c) / std::max(a - 2.f * b + c, 1e-6f), -0.5f, 0.5f);
+  for (int k = 0; k <= kTries; ++k) {
+    const float w = std::exp(kKeen * (least - cost[k]));
+    sum += w * at(k);
+    all += w;
   }
-  return armPoseHeld(side, eye, hub, tilt, held, grip, at(k), swing);
+  return armPoseHeld(side, eye, hub, tilt, held, grip, sum / all, swing);
 }
 
 // (one arm by itself, near straight ahead. turned: as above; up: where the rim is held, rad above level)

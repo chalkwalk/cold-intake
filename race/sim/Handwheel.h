@@ -8,10 +8,11 @@ namespace race {
 
 constexpr float kDeg = 0.01745329f;
 
-// rad of it for a rad of the front wheels: a road car's 14; what is made to be held without letting go, half a turn each way at the most
-// (a single-seater); and a drifting car's, whose wheels go twice as far for the same turn and a quarter of the wheel (both priors)
+// rad of it for a rad of the front wheels: a road car's 14; a single-seater's, held without letting go, a third of a turn each way (180 degrees
+// is Monaco's, with the front wheels at 21; the usual lock is 14, which the same gearing makes 120: DESIGN 17.13); and a drifting car's, whose wheels go twice as far for the same turn and a quarter of the wheel (both priors)
+constexpr float kGripsLock = 120.f * kDeg;
 inline float handwheelRatio(const RaceCarSpec& s) {
-  if (s.openWheels) return 180.f / s.maxSteerDeg;
+  if (s.openWheels) return kGripsLock / kDeg / s.maxSteerDeg;
   return s.maxSteerDeg > 45.f ? 450.f / s.maxSteerDeg : 14.f;
 }
 inline float handwheelLock(const RaceCarSpec& s) { return handwheelRatio(s) * s.maxSteerDeg * kDeg; }
@@ -44,7 +45,7 @@ inline HandPair handsOn(float turn, float home, float hurry = 1.f) {
   constexpr float kFar = 50.f * kDeg, kPast = 90.f * kDeg, kGoes = 98.f * kDeg;  // (the last, where one lets go: a prior, a little after the other has it)
   const float w = std::fabs(turn), each = kPast + kFar;
   auto on = [](float at) { return Hand{at, 0.f, std::sin(at), std::cos(at)}; };
-  constexpr float kLate = 0.65f, kSoon = 0.05f;  // (over the other arm only once that is far enough round to be crossed; back again at once)
+  constexpr float kLate = 0.45f, kSoon = 0.05f;  // (over the other arm only once that is far enough round to be crossed; back again at once)
   auto ease = [](float p) { return p * p * (3.f - 2.f * p); };
   // a hand that starts at `at`, lets go at `off` and has it again at `back`; then every second hold after that
   auto hand = [&](float at, float off, float back, bool reach) {
@@ -52,7 +53,7 @@ inline HandPair handsOn(float turn, float home, float hurry = 1.f) {
     float from = at + off;
     while (w > back + kFar + kGoes) { off = back + kFar + kGoes; back += 2.f * each; from = kGoes; }
     if (w >= back) return on(w - back - kFar);
-    const float q = (w - off) / (back - off), p = q + (ease(std::clamp((q - (reach ? kLate : kSoon)) / 0.3f, 0.f, 1.f)) - q) * (1.f - hurry), s = ease(p);
+    const float q = (w - off) / (back - off), p = q + (ease(std::clamp((q - (reach ? kLate : kSoon)) / 0.5f, 0.f, 1.f)) - q) * (1.f - hurry), s = ease(p);
     const Hand a = on(from), b = on(-kFar);
     return Hand{from + (-kFar - from) * s, std::sin(3.14159265f * p), a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s, reach};
   };

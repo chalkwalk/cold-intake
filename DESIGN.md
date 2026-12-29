@@ -1327,14 +1327,17 @@ is an assumption, Campbell's line being for whole fronts; the pieces' weights ar
 
 ### 17.13 The steering wheel and the hands on it (`race/sim/Handwheel.h`, 2026-12-29)
 
-- **How far**: 14 times the front wheels' angle on a road car, a drifting car's lock 450 degrees (**priors**); a single-seater's is half a turn (Mercedes gives 180 degrees, the arms crossing, for Monaco's hairpin:
-  mercedesamgf1.com, "Driver workload during a lap"), its hands on the grips all the way.
+- **How far**: 14 times the front wheels' angle on a road car, a drifting car's lock 450 degrees (**priors**); a single-seater's is a third of a turn, its hands on the grips all the way. Mercedes gives 180 degrees, the arms
+  crossing, for Monaco's hairpin (mercedesamgf1.com, "Driver workload during a lap"), where the front wheels go to about 21; the usual lock is about 14 (formula1.com, on Ferrari's Monaco steering), which the same gearing makes 120. At 180 this
+  car's cockpit has no room for the arms: they went 5 cm into the head pads and its sides.
 - **Hand over hand** (the owner's description), worked out from where the wheel stands alone, so unwinding is the same backwards: at the top one hand leads, the other lets go, and has it again 50 degrees past the top on the far side by the time
   the first is 90 past; then the first lets go too, 8 degrees later (a **prior**). A free hand goes straight across the wheel, not round it: over the other arm to the far side, back under it to its own. A hand does not wait in the
-  air: with the wheel turned slowly, or held there, it is at one hold or the other for all but a tenth or so of the turn (**priors**).
-- **The two arms are planned together** (`race/sim/ArmPlan.h`), once a car, over the whole turn: every 4 degrees, 13 places for each elbow are priced by the wrist's bend (past 60 degrees dearly: a wrist goes some 60 to 75), the arms' depth in one
-  another, the chest, the door and the wheel, and the cheapest way through that never jumps is kept (some 16 ms a car). The free hand's height was the clearest of a grid of 144. Posed each by itself, the arms were up to 9 cm inside each
-  other for a third of the turn and a wrist bent 98 degrees. Now, turned briskly, 4 mm at the most and 75 degrees (86 in the single-seater, at full lock); turned slowly, up to 3 cm for a hundredth of the turn, as a hand changes over.
+  air: with the wheel turned slowly, or held there, it is at one hold or the other for three fifths of the turn, and turned briskly for one (**priors**).
+- **The two arms are planned together** (`race/sim/ArmPlan.h`), once a car, from full lock to full lock: every 4 degrees, 20 places for each elbow are priced by the wrist's bend (past 60 degrees dearly: a wrist goes some 60 to 75), the arms'
+  depth in one another, in the chest and in the wheel, and in the car's own hard parts (doors, dash, linings, a single-seater's head pads and cockpit sides, taken from its model as distances on a 2 cm grid), and the cheapest way through that
+  never jumps is kept (some 60 ms a car). The free hand's height was the clearest of a grid of 144. Posed each by itself, the arms were up to 9 cm inside each other for a third of the turn and a wrist bent 98 degrees. Now, turned briskly: never in
+  each other (3 mm in the single-seater), 3 mm in the car at the most, 73 degrees (79 in the single-seater). Turned slowly, up to 8 mm, 24 mm and 92, for a few degrees as a hand changes over. The seats are not counted (they give).
+- **How far they sit**: the elbows bend 94 to 104 degrees with the hands at a quarter to three; 90 to 120 is the usual advice (Fanatec's seating guide).
 - **The small wheel** for the mouse is the wheel alone, its top marked; past a quarter turn the degrees are written in its middle, orange past half a turn.
 - **How fast**: computer drivers' hands, 500 degrees a second at a standstill (a **prior**) to 1,819 from 15 m/s (the most NHTSA's test drivers touched; they held 963 for a second).
 

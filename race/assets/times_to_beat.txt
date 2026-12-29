@@ -40,7 +40,7 @@
 2 vtwin 74.02
 3 ev_dual_motor 84.06
 3 flat4_turbo_unequal 88.75
-3 formula_v10 53.85
+3 formula_v10 53.86
 3 i4_na 97.46
 3 i6 96.56
 3 i6_pushrod 109.30
@@ -53,7 +53,7 @@
 3 vtwin 94.11
 4 ev_dual_motor 227.70
 4 flat4_turbo_unequal 235.50
-4 formula_v10 183.77
+4 formula_v10 183.93
 4 i4_na 249.40
 4 i6 248.87
 4 i6_pushrod 268.16
@@ -79,7 +79,7 @@
 5 vtwin 79.71
 6 ev_dual_motor 149.13
 6 flat4_turbo_unequal 158.54
-6 formula_v10 106.55
+6 formula_v10 106.57
 6 i4_na 174.79
 6 i6 172.79
 6 i6_pushrod 192.99
@@ -92,7 +92,7 @@
 6 vtwin 162.12
 7 ev_dual_motor 192.04
 7 flat4_turbo_unequal 192.41
-7 formula_v10 177.51
+7 formula_v10 177.54
 7 i4_na 202.85
 7 i6 201.89
 7 i6_pushrod 215.32

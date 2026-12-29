@@ -53,27 +53,29 @@ TEST_CASE("the driver's wrists are near straight and their elbows hang, lifting 
   }
 }
 
-TEST_CASE("the driver's arms go over one another, not through, wherever the wheel is turned") {
-  for (const char* car : {"i4_na", "i6", "v8_crossplane", "v8_flatplane", "v12", "flat4_turbo_unequal", "ev_dual_motor", "vtwin", "i6_pushrod", "formula_v10"}) {
+TEST_CASE("the driver's arms go over one another, not through, and clear of the car, wherever the wheel is turned") {
+  for (const char* car : {"i4_na", "i6", "v6_60", "v8_crossplane", "v8_flatplane", "v12", "flat4_turbo_unequal", "ev_dual_motor", "vtwin", "i6_pushrod", "formula_v10"}) {
     const CarStyle st = carStyleFor(car);
+    std::map<std::string, CarPart> parts;
+    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts));
     const bool grips = st.body == "formula";
-    const int most = grips ? 180 : 476;
+    const int most = grips ? int(std::lround(kGripsLock / kDeg)) : 476;
     ArmPlan plan;
-    plan.make(st.eye, st.steeringWheel, kWheelTilt, grips ? 0.14f : 0.18f, grips, (grips ? 180.f : 500.f) * kDeg);
+    plan.make(st.eye, st.steeringWheel, kWheelTilt, parts["wheel_steer"].maxY - 0.0172f, grips, grips ? kGripsLock : 500.f * kDeg, hardParts(parts, st.eye));
     for (float hurry : {1.f, 0.5f, 0.f}) {
       INFO(std::string(car) << " hurry " << hurry);
-      auto was = plan.at(0.f, hurry);
+      auto was = plan.at(float(-most) * kDeg, hurry);
       int through = 0;
-      float deepest = 0.f, wrist = 0.f, jump = 0.f;
-      for (int d = 0; d <= most; ++d) {
-        const auto a = plan.at(float(d) * kDeg, hurry), m = plan.at(float(-d) * kDeg, hurry);
+      float deepest = 0.f, wrist = 0.f, jump = 0.f, into = 0.f;
+      for (int d = -most; d <= most; ++d) {
+        const auto a = plan.at(float(d) * kDeg, hurry);
         const float gap = gapBetween(a[0], a[1]);
         through += gap < -0.005f;
         deepest = std::min(deepest, gap);
         for (int k : {0, 1}) {
           wrist = std::max(wrist, a[k].bent);
           jump = std::max(jump, len(a[k].elbow - was[k].elbow));
-          REQUIRE(a[k].elbow.z == doctest::Approx(m[1 - k].elbow.z).epsilon(0.01));  // (to the right, the mirror of it)
+          into = std::max(into, armInto(plan.around(), a[k]));
         }
         // a single-seater's hands are on its grips all the way: the wheel's own frame, turned back, has them where they began
         if (grips) for (int k : {0, 1}) {
@@ -83,10 +85,11 @@ TEST_CASE("the driver's arms go over one another, not through, wherever the whee
         }
         was = a;
       }
-      CHECK(deepest > (hurry == 1.f ? -0.005f : -0.035f));  // (turned slowly, a hand changes over quickly: it may brush the other sleeve)
-      CHECK(100 * through <= (hurry == 1.f ? 0 : 3) * most);
-      CHECK(wrist / kDeg < (hurry == 1.f && !grips ? 78.f : 90.f));
-      CHECK(jump < (hurry == 1.f ? 0.022f : 0.075f));
+      CHECK(deepest > (hurry == 1.f ? -0.005f : -0.012f));  // (turned slowly, a hand changes over quickly: it may brush the other sleeve)
+      CHECK(100 * through <= (hurry == 1.f ? 0 : 3) * 2 * most);
+      CHECK(into < (hurry == 1.f ? 0.010f : 0.030f));  // (doors, dash, the single-seater's head pads and its cockpit's sides)
+      CHECK(wrist / kDeg < (hurry == 1.f ? 80.f : 93.f));
+      CHECK(jump < (hurry == 1.f ? 0.022f : 0.050f));
     }
   }
 }

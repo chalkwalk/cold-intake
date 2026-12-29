@@ -7757,7 +7757,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
     for (const auto& [name, mesh] : driver_) ms.parts[name] = mesh;
     // (the furthest any car's wheel is turned, and a little)
     const bool grips = style.body == "formula";
-    arms_[style.model].make(style.eye, style.steeringWheel, kWheelTilt, parts.count("wheel_steer") ? parts["wheel_steer"].maxY - 0.0172f : 0.18f, grips, (grips ? 180.f : 500.f) * kDeg);
+    arms_[style.model].make(style.eye, style.steeringWheel, kWheelTilt, parts.count("wheel_steer") ? parts["wheel_steer"].maxY - 0.0172f : 0.18f, grips, grips ? kGripsLock : 500.f * kDeg, hardParts(parts, style.eye));
     // the lamps for a night stage, over the bonnet
     {
       LampPod pod = makeLampPod(parts, style.body);
