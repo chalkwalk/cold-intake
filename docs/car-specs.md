@@ -48,6 +48,6 @@ wing on swan necks, red calipers, sky blue. No exhausts and no clutch pedal.
 - The pillar between the doors has its front edge just behind the driver's eye (3 cm; in a measured car, a 2007 Honda
   Odyssey, 13 to 25 cm: arXiv 2302.07088. Further back the front doors would be as long as a coupe's), so it is out of
   sight when the driver looks into a left-hand bend (`the_pillar_between_the_doors_is_behind_the_driver`).
-- `race/assets/glaze.py` writes the source for a band and reports how far the panes miss the
+- `libs/cars/src/glaze.py` writes the source for a band and reports how far the panes miss the
   skin. Accepted at 11-26 mm at the worst single corner; the typical misfit is 2-5 mm.
 - A-pillars, windscreen glass to side glass, are 10-14 cm (`a_pillars_are_even` allows 5-16).

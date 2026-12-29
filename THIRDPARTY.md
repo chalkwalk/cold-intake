@@ -12,7 +12,7 @@
 | Stars from [Wikidata](https://www.wikidata.org) | CC0 1.0 | `race/assets/stars.txt` |
 | The co-driver's voice: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) v1.0, voice "bm_george" | Apache-2.0 | phrases made with it, `race/assets/codriver.voice`; neither the model nor its code is here. Made with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), which is not in the game |
 
-The cars, people, buildings and circuits are this project's own. `livery.png` and `signs.png` are set in Noto Sans (OFL-1.1; the font is not included);
+The people, buildings and circuits are this project's own, and so are the cars (submodule `chalkwalk-cars`, MIT; its README says what was used for reference). `livery.png` and `signs.png` are set in Noto Sans (OFL-1.1; the font is not included);
 their sponsors are invented.
 
 **Read for ideas, no code or figures from them:** LibreCorsa, Rigs of Rods, Speed Dreams, engine-sim. The rule here: read other projects for ideas and sources, then

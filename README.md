@@ -43,6 +43,7 @@ will do; the settings page has a lighter picture.
 |---|---|
 | [chalkwalk-enginesound](https://github.com/chalkwalk/chalkwalk-enginesound) (MIT) | the engines' sound; [try it alone](https://enginesound.chalkwalkmusic.com) |
 | [chalkwalk-vehicle](https://github.com/chalkwalk/chalkwalk-vehicle) (MIT) | the cars' physics |
+| [chalkwalk-cars](https://github.com/chalkwalk/chalkwalk-cars) (MIT) | the cars themselves: models and their sources |
 | this repository (GPL-3.0) | everything else: tracks, drivers, weather, pictures |
 
 `DESIGN.md` says how each part works and where its figures come from. `CONTRIBUTING.md` says how to help. `THIRDPARTY.md` credits what others made.

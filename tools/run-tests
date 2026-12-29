@@ -10,7 +10,7 @@ LONG="trail_driver driver field trail lap people"
 xargs -P12 -L1 nice -n 15 bash -c 'a=$(date +%s); r=""; [ $2 != 0 ] && r="-first=$2 -last=$2"; $0 -sf="*/$1" $r > "$T/$1.$2.log" 2>&1; echo "$? $1 $2 $(( $(date +%s) - a ))" >> $T/summary'
 # (a job of one case is one: doctest gives its whole file's count there)
 ran=$(( $(cat "$T"/*.0.log | sed -n 's/.*test cases: *\([0-9]*\) .*/\1/p' | paste -sd+ | bc) + $(ls "$T" | grep -v '\.0\.log$' | grep -c '\.log$') )); all=$(( $($G -c | sed -n 's/.*filters: //p') + $($L -c | sed -n 's/.*filters: //p') ))
-echo "$(wc -l < "$T/summary") jobs, $ran of $all test cases passed"; bad=$(grep -v "^0 " "$T/summary"); echo "$bad"; sort -k4 -n "$T/summary" | tail -3
+echo "$(wc -l < "$T/summary") jobs, $ran of $all test cases run"; bad=$(grep -v "^0 " "$T/summary"); if [ -z "$bad" ]; then echo "none failed"; else echo "FAILED (exit, file, case, seconds):"; echo "$bad"; fi; sort -k4 -n "$T/summary" | tail -3
 "$B/libs/enginesound/tests/es_direct_alone" libs/enginesound/presets/direct/i6.esd || bad=alone
 "$B/libs/vehicle/vehicle_drive" || bad=drive
 "$B/libs/vehicle/vehicle_tests" | tail -3 | head -1; [ "${PIPESTATUS[0]}" = 0 ] || bad=vehicle

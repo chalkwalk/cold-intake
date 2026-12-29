@@ -14,7 +14,7 @@ using namespace race;
 TEST_CASE("car_model_loads_with_its_parts_in_place") {
   std::map<std::string, CarPart> parts;
   std::string err;
-  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_coupe.glb", parts, &err), err);
+  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_coupe.glb", parts, &err), err);
   for (const char* n : {"body", "glass", "tyre", "rim", "disc", "caliper", "upright", "arm_lower", "arm_upper", "spring", "damper", "wheel_steer"})
     CHECK_MESSAGE(parts.count(n) == 1, n);
   const CarPart& body = parts["body"];
@@ -198,7 +198,7 @@ TEST_CASE("each_engine_has_a_car_whose_arches_fit_its_wheels") {
     CHECK(spec.trackF == st.track);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + st.model, parts, &err), std::string(p) << ": " << err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts, &err), std::string(p) << ": " << err);
     for (const char* n : {"body", "glass", "tyre", "rim", "wheel_steer", "dash", "seats"})
       CHECK_MESSAGE(parts.count(n) == 1, std::string(p) << " lacks " << n);
     // no body vertex inside any tyre (at the style's wheel centres and spec radius):
@@ -241,7 +241,7 @@ TEST_CASE("panelled_glass_shows_only_its_outer_face") {
   // whose inside faces are "hidden" so the cockpit sees out (back faces culled)
   std::map<std::string, CarPart> parts;
   std::string err;
-  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_hatch.glb", parts, &err), err);
+  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_hatch.glb", parts, &err), err);
   REQUIRE(parts.count("glass") == 1);
   const auto& v = parts["glass"].verts;
   REQUIRE(v.size() >= 36);
@@ -273,7 +273,7 @@ TEST_CASE("the_pillar_between_the_doors_is_behind_the_driver") {
     CAPTURE(st.body);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + st.model, parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts, &err), err);
     // the frame's foremost point near the eye's x and height, on the left: the pillar's front edge
     const auto& v = parts["pillar_trim"].verts;
     float edge = -9.f;
@@ -302,7 +302,7 @@ TEST_CASE("a_pillars_are_even") {
     CAPTURE(name);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_" + body + ".glb", parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_" + body + ".glb", parts, &err), err);
     const auto& v = parts["glass"].verts;
     struct P { float x, y, z; };
     // The panes are separate pieces of the glass mesh (the pillars divide them):
@@ -380,7 +380,7 @@ TEST_CASE("formula_car_has_open_wheels_clear_of_its_body") {
   CHECK(spec.trackF == st.track);
   std::map<std::string, CarPart> parts;
   std::string err;
-  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + st.model, parts, &err), err);
+  REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts, &err), err);
   for (const char* n : {"body", "floor", "wing", "wing_front", "tyre", "tyre_rear", "rim", "rim_rear", "wheel_steer"})
     CHECK_MESSAGE(parts.count(n) == 1, n);
   // tyres at the spec's radius; the rears wider
@@ -425,7 +425,7 @@ TEST_CASE("each_cars_two_dials_are_found_whatever_their_sizes") {
     CAPTURE(n);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_" + n + ".glb", parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_" + n + ".glb", parts, &err), err);
     V3 at[2];
     float r[2] = {0, 0};
     dialPlaces(parts["gauges"], at, r);
@@ -625,7 +625,7 @@ TEST_CASE("no car's rubber, plastic, hide or cloth is blacker than such things a
   for (const char* body : {"coupe", "trail", "rally", "formula"}) {
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_" + body + ".glb", parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_" + body + ".glb", parts, &err), err);
     int seen = 0;
     for (const auto& [name, p] : parts)
       for (size_t i = 0; i + 12 <= p.verts.size(); i += 12) {

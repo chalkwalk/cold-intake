@@ -1,5 +1,5 @@
 #pragma once
-// Which car each engine drives: the body model (race/assets/car_<body>.glb,
+// Which car each engine drives: the body model (libs/cars/models/car_<body>.glb,
 // built from common.sculta + <body>.sculta), its wheelbase and track (the
 // model's arches sit over wheels placed there), where the driver sits, and the
 // physics spec that goes with it. Picked from the preset's name.

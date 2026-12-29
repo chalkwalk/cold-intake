@@ -32,7 +32,7 @@ TEST_CASE("the_view_over_the_bonnet_is_clear_of_every_car") {
     const CarStyle st = carStyleFor(n);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + st.model, parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts, &err), err);
     // ahead, and behind: nothing of the car in the middle of the picture
     CHECK(toBody(parts, st.bonnetEye, {1, 0, 0}) > 10.f);
     CHECK(toBody(parts, st.bootEye, {-1, 0, 0}) > 10.f);

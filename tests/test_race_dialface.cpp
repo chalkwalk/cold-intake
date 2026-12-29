@@ -58,7 +58,7 @@ TEST_CASE("the_models_own_marks_come_off_the_two_dials_only") {
   for (const char* n : {"hatch", "supercar", "truck", "roadster"}) {
     CAPTURE(n);
     std::map<std::string, CarPart> parts;
-    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_" + n + ".glb", parts));
+    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_" + n + ".glb", parts));
     V3 at[2];
     float r[2];
     dialPlaces(parts["gauges"], at, r);

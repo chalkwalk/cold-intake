@@ -2,6 +2,11 @@
 
 Done roadmap items and what they found, newest first.
 
+## The cars in a repository of their own (2026-12-28)
+
+`chalkwalk-cars` (MIT, private for now) holds the twelve bodies' sources, models and scripts; the game reads it as the submodule `libs/cars`. All twelve were rebuilt from it byte for byte. `tools/run-tests` had said "620 of 620 passed" of a run
+with failures (it counted those run; its exit code was right): it says "run", then "none failed" or which.
+
 ## Television's sound, broken windows, a chase view that looks into bends (2026-12-28, evening)
 The owner's: a film's sound changed oddly at its cuts; "for the TV view, maybe it should be camera perspective audio". `libs/enginesound/DESIGN.md` §7 and §7.4.
 - **Trackside** (replays, films): the player's car is heard from the camera, as the others were, with their Doppler shift. It had been heard from 5 m behind it whatever the camera.

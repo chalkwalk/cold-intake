@@ -10,7 +10,7 @@ using namespace race;
 namespace {
 std::map<std::string, CarPart> partsOf(const std::string& model) {
   std::map<std::string, CarPart> parts;
-  REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + model, parts));
+  REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + (model.rfind("car_", 0) == 0 ? "/libs/cars/models/" : "/race/assets/") + model, parts));
   return parts;
 }
 }  // namespace

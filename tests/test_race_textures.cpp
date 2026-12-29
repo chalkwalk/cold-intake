@@ -203,7 +203,7 @@ TEST_CASE("the_browsers_textures_come_out_as_the_games_do") {
 }
 
 TEST_CASE("the_browsers_models_unzip_to_the_games_own") {
-  const std::string out = (std::filesystem::temp_directory_path() / ("es-web-models-test-" + std::to_string(std::random_device{}()))).string(), src = std::string(ES_SOURCE_DIR) + "/race/assets";
+  const std::string out = (std::filesystem::temp_directory_path() / ("es-web-models-test-" + std::to_string(std::random_device{}()))).string(), src = std::string(ES_SOURCE_DIR) + "/libs/cars/models";
   std::filesystem::create_directories(out + "-in");
   std::filesystem::copy_file(src + "/car_formula.glb", out + "-in/car_formula.glb");
   REQUIRE(std::system(("python3 " ES_SOURCE_DIR "/tools/web-models " + out + "-in " + out + " > /dev/null").c_str()) == 0);

@@ -74,7 +74,7 @@ TEST_CASE("glass_every_cars_panes_are_told_apart") {
     CAPTURE(body);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_" + body + ".glb", parts, &err));
+    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_" + body + ".glb", parts, &err));
     REQUIRE(parts.count("glass"));
     CarPart& g = parts["glass"];
     labelPanes(g);

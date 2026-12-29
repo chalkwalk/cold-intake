@@ -69,7 +69,7 @@ using namespace race;
 void race::findData(const char* base) {
   std::error_code ec;
   if (!base || !fs::exists(std::string(base) + "data/assets/stars.txt", ec)) return;
-  assetDir() = std::string(base) + "data/assets";
+  assetDir() = carDir() = std::string(base) + "data/assets";
   presetDir() = std::string(base) + "data/presets";
 }
 
@@ -717,7 +717,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int es_warm(int step) {
 extern "C" EMSCRIPTEN_KEEPALIVE const char* es_first_car() {
   static std::string path;
   const std::string dir = recordsDirectory(), car = dir.empty() ? std::string() : loadChoices(dir).car;
-  path = assetDir() + "/" + carStyleFor(car.empty() ? "flat4_turbo_unequal" : car).model;
+  path = carDir() + "/" + carStyleFor(car.empty() ? "flat4_turbo_unequal" : car).model;
   return path.c_str();
 }
 #endif

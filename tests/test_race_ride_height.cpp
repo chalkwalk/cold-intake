@@ -40,7 +40,7 @@ TEST_CASE("the_floor_that_strikes_the_ground_is_the_one_drawn") {
     CAPTURE(car);
     std::map<std::string, CarPart> parts;
     std::string err;
-    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR "/race/assets/") + carStyleFor(car).model, parts, &err), err);
+    REQUIRE_MESSAGE(loadCarModel(std::string(ES_SOURCE_DIR "/libs/cars/models/") + carStyleFor(car).model, parts, &err), err);
     float front = -1e9f, floor = 1e9f, nose = 1e9f;
     auto each = [&](auto&& f) {
       for (const auto& [name, p] : parts) {

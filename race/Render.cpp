@@ -7024,7 +7024,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
   ms.style = style;
   std::map<std::string, CarPart> parts;
   std::string err;
-  if (loadCarModel(assetDir() + "/" + style.model, parts, &err)) {
+  if (loadCarModel(carDir() + "/" + style.model, parts, &err)) {
     if (parts.count("needle") && parts.count("gauges") && parts.count("gauge_marks")) {
       V3 at[2];
       float r[2];
@@ -7606,7 +7606,7 @@ void Renderer::useModel(const ModelSet& m) {
 }
 
 bool Renderer::modelHere(const CarStyle& style) const {
-  return models_.count(style.model) || fetched(assetDir() + "/" + style.model);
+  return models_.count(style.model) || fetched(carDir() + "/" + style.model);
 }
 
 void Renderer::setCar(const CarStyle& style) {

@@ -1,6 +1,6 @@
 #pragma once
 // The car's model: a glTF binary (.glb) built by sculta from
-// race/assets/common.sculta + <body>.sculta, one node per part. Parts come back in the race's
+// libs/cars/src, common.sculta + <body>.sculta, one node per part. Parts come back in the race's
 // frame (x forward, y left, z up; glTF is y-up) as triangle lists of 12 floats
 // per vertex: position 3, normal 3, base colour 3 (linear), metallic,
 // roughness, material kind (CarMaterial, from the glTF material's name, which

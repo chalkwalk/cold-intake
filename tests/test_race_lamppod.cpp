@@ -23,7 +23,7 @@ TEST_CASE("each_body_carries_its_stage_lamps_on_the_bonnet_below_the_drivers_eye
     const CarStyle st = carStyleFor(preset);
     CAPTURE(st.body);
     std::map<std::string, CarPart> parts;
-    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/" + st.model, parts));
+    REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/" + st.model, parts));
     const LampPod pod = makeLampPod(parts, st.body);
     REQUIRE(pod.lamps.size() == 4);
     REQUIRE(pod.part.verts.size() % 36 == 0);
@@ -45,7 +45,7 @@ TEST_CASE("each_body_carries_its_stage_lamps_on_the_bonnet_below_the_drivers_eye
   }
   // an open-wheeler has nowhere to put them
   std::map<std::string, CarPart> f;
-  REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/race/assets/car_formula.glb", f));
+  REQUIRE(loadCarModel(std::string(ES_SOURCE_DIR) + "/libs/cars/models/car_formula.glb", f));
   CHECK(makeLampPod(f, "formula").lamps.empty());
 }
 

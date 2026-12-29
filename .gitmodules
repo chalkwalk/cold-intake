@@ -4,3 +4,6 @@
 [submodule "libs/vehicle"]
 	path = libs/vehicle
 	url = https://github.com/chalkwalk/chalkwalk-vehicle
+[submodule "libs/cars"]
+	path = libs/cars
+	url = https://github.com/chalkwalk/chalkwalk-cars
