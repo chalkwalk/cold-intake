@@ -1,0 +1,195 @@
+# A short-wheelbase 4x4, 3.95 m x 1.76 m x 1.80 m: an open steel tub on a ladder frame, two solid axles on leaf
+# springs, 31" mud tyres. Wheelbase 2.37 m, track 1.50 m. Built by build.sh into car_trail.glb (common.sculta goes in front).
+# Its own design, of flat pressings: a bonnet between two slab wings, half doors, a padded cage under a cloth top, the spare on
+# the tailgate, a winch in the bumper and a snorkel up the right screen pillar.
+
+def bx(x0, x1, y0, y1, z0, z1) = box(abs(x1-x0), abs(y1-y0), abs(z1-z0), at=((x0+x1)/2, (y0+y1)/2, (z0+z1)/2))
+def side(pts, y0, y1) = extrude2d(pts, -y1, -y0) | rot(90, 0, 0)
+def fview(pts, x0, x1) = extrude2d(pts, x0, x1) | rot(90, 0, 90)
+def pair(m) = m | add(m | scale(1, -1, 1))
+G = 0.0030
+PAINT = (0.72, 0.345, 0.130)  # an orange that gives back 0.17 of the light (0.40, 0.17, 0.035 gave 0.046: half what tarmac does). A prior; no channel under 0.01 of the light (a prior)
+def painted(m) = m | mat("paint", color=PAINT, metallic=0.0, roughness=0.30)
+def trim(m) = m | mat("trim", color=(0.030, 0.030, 0.032), metallic=0.0, roughness=0.72)
+def black(m) = m | mat("underbody", color=(0.045, 0.045, 0.048), metallic=0.0, roughness=0.7)
+def cast(m) = m | mat("steel", color=(0.20, 0.205, 0.215), metallic=0.75, roughness=0.50)
+def zinc(m) = m | mat("steel", color=(0.42, 0.43, 0.45), metallic=0.85, roughness=0.38)
+
+# ---------- wheels: open-shouldered mud tyres (r = 0.395 m) on grey steel rims ----------
+_lugC = box(0.018, 0.092, 0.040, at=(0.3860, 0, 0))
+_lugS = box(0.018, 0.064, 0.056, at=(0.3850, 0, 0))
+_lugW = box(0.050, 0.012, 0.040, at=(0.352, 0, 0))
+def ringof(m, n, o) = union([m | rot(0, 360*(i+o)/n, 0) for i in range(n)])
+_mud = tyre_m(0.380, 0.198, 0.122) | add(ringof(_lugC | rot(24, 0, 0) | move(0, 0.028, 0), 20, 0)) | add(ringof(_lugC | rot(-24, 0, 0) | move(0, -0.028, 0), 20, 0.5))
+  | add(ringof(_lugS | move(0, 0.088, 0), 20, 0.5)) | add(ringof(_lugS | move(0, -0.088, 0), 20, 0.0))
+  | add(ringof(_lugW | move(0, 0.1175, 0), 20, 0.5)) | add(ringof(_lugW | move(0, -0.1175, 0), 20, 0.0))
+tyre = _mud | mat("rubber", color=(0.036, 0.036, 0.036), metallic=0.0, roughness=0.90) | pivot((0, 0, 0))
+# a pressed steel disc with eight round holes and a deep dish
+_steelDisc = revolve([(0.034, 0.030), (0.080, 0.032), (0.100, 0.052), (0.140, 0.056), (0.176, 0.030), (0.180, 0.022), (0.174, 0.022), (0.138, 0.047), (0.102, 0.043), (0.083, 0.023), (0.034, 0.021), (0.034, 0.030)], segs=64)
+  | cut(cyl(0.019, 0.20, segs=20), at=[(0.130*cos(0.7854*i), 0.130*sin(0.7854*i), 0.05) for i in range(8)])
+_wheel = barrel_m(0.198, 0.112) | add(_steelDisc) | add(cyl(0.036, 0.055, segs=32, at=(0, 0, 0.040))) | add(cyl(0.0095, 0.020, segs=6), at=[(0.057*cos(1.25664*i), 0.057*sin(1.25664*i), 0.040) for i in range(5)])
+rim = lay(_wheel) | mat("alloy", color=(0.420, 0.400, 0.365), metallic=0.20, roughness=0.55) | pivot((0, 0, 0))
+disc = rotor_m(0.150, -0.040) | pivot((0, 0, 0))
+caliper = caliper_m(0.150, -0.040) | mat("caliper", color=(0.14, 0.14, 0.15), metallic=0.3, roughness=0.5) | pivot((0, 0, 0))
+
+# ---------- the tub ----------
+_AX = 1.185
+# its side: up the cowl, along the top rail, down the tail, the wheel's opening, the sill
+_tubP = [(0.640, 0.520), (0.640, 1.195), (0.560, 1.200), (0.500, 1.130), (-1.700, 1.130), (-1.715, 1.110), (-1.715, 0.700), (-1.700, 0.680), (-0.720, 0.680), (-0.640, 0.520)]
+_wellP = [(-1.72, 0.40), (-1.665, 0.880), (-1.560, 0.985), (-0.810, 0.985), (-0.665, 0.790), (-0.590, 0.40)]
+_wellQ = [(-1.70, 0.40), (-1.700, 0.890), (-1.575, 1.005), (-0.800, 1.005), (-0.645, 0.800), (-0.570, 0.40)]
+_outer = side(_tubP, -0.765, 0.765) | bevel("all", 0.010, 2)
+_hollow = (bx(-0.600, 0.620, -0.742, 0.742, 0.600, 1.50) | add(bx(-1.690, -0.590, -0.742, 0.742, 0.720, 1.50))) | cut(pair(side(_wellQ, 0.560, 0.80)))
+_wells = pair(side(_wellP, 0.580, 0.90))
+_doorP = [(0.420, 0.665), (0.420, 1.20), (-0.470, 1.20), (-0.470, 0.840), (-0.330, 0.665)]
+_doorCut = pair(side(_doorP, 0.70, 0.80))
+_gateCut = bx(-1.75, -1.685, -0.560, 0.560, 0.740, 1.20)
+_tub = _outer | cut(_hollow) | cut(_wells) | cut(_doorCut) | cut(_gateCut)
+# a pressed waist line along the sides
+_swage = pair(side([(-1.690, 1.030), (-1.690, 1.046), (-0.500, 1.046), (-0.500, 1.030)], 0.760, 0.771))
+
+# bonnet box: sides, top, and the slab wings either side of it
+_noseP = [(0.645, 0.700), (0.645, 1.200), (1.640, 1.150), (1.665, 1.130), (1.665, 0.700)]
+_taper = extrude2d([(0.60, -0.640), (1.70, -0.545), (1.70, 0.545), (0.60, 0.640)], 0.4, 1.4)
+_nose = side(_noseP, -0.70, 0.70) | intersect(_taper) | bevel("all", 0.022, 3)
+_noseIn = side([(0.60, 0.600), (0.60, 1.178), (1.640, 1.128), (1.640, 0.600)], -0.70, 0.70) | intersect(extrude2d([(0.60, -0.618), (1.70, -0.523), (1.70, 0.523), (0.60, 0.618)], 0.4, 1.4))
+_lidR = bx(0.690, 1.80, -0.80, 0.80, 1.070, 1.30)
+_face = _nose | cut(_noseIn)
+_wingP = [(0.640, 0.962), (0.640, 0.985), (1.620, 0.985), (1.740, 0.930), (1.775, 0.845), (1.752, 0.840), (1.722, 0.912), (1.610, 0.962)]
+_wing = pair(side(_wingP, 0.500, 0.868) | bevel("all", 0.006, 1))
+_wingBack = pair(bx(0.600, 0.640, 0.700, 0.860, 0.560, 0.975))
+# rear wheel flares, slabs like the wings
+_flareP = [(-1.745, 0.890), (-1.585, 1.012), (-0.795, 1.012), (-0.640, 0.800), (-0.602, 0.620), (-0.625, 0.620), (-0.662, 0.788), (-0.806, 0.988), (-1.572, 0.988), (-1.728, 0.872)]
+_flare = pair(side(_flareP, 0.766, 0.868) | bevel("all", 0.005, 1))
+
+# ---------- the face: a dark panel with six slats, round lamps ----------
+_faceIn = bx(1.60, 1.80, -0.480, 0.480, 0.800, 1.075)
+_lampAt = [(0.390, 0.945), (-0.390, 0.945)]
+_lampHole = union([cyl(0.097, 0.40, axis=x, segs=48, at=(1.70, y, z)) for y, z in _lampAt])
+grille = bx(1.622, 1.640, -0.478, 0.478, 0.802, 1.073) | cut(_lampHole) | cut(_noseIn | cut(bx(1.60, 1.70, -1, 1, 0.5, 1.3)))
+  | mat("grille", color=(0.014, 0.014, 0.016), metallic=0.2, roughness=0.6)
+grille_trim = trim(union([bx(1.6405, 1.660, -0.275, 0.275, 0.824 + 0.043*k, 0.842 + 0.043*k) for k in range(6)]) | add(union([bx(1.6405, 1.654, y - 0.006, y + 0.006, 0.803, 1.072) for y in [-0.277, 0, 0.277]])))
+def bowl_(r0, d) = revolve([(0.012, 0.0 - d), (r0*0.45, 0.0 - d*0.82), (r0*0.75, 0.0 - d*0.46), (r0, 0.0), (r0, 0.0 - 0.004), (r0*0.75, 0.0 - d*0.46 - 0.005), (r0*0.45, 0.0 - d*0.82 - 0.005), (0.012, 0.0 - d - 0.005), (0.012, 0.0 - d)], segs=48) | rot(0, 90, 0)
+reflectors = union([bowl_(0.084, 0.050) | move(1.668, y, z) for y, z in _lampAt]) | mat("chrome", color=(0.88, 0.89, 0.91), metallic=1.0, roughness=0.10)
+lights_front = union([sphere(0.018, segs=20, rings=12) | move(1.642, y, z) for y, z in _lampAt]) | mat("headlight", color=(0.96, 0.96, 0.93), metallic=0.0, roughness=0.05, emissive=(0.92, 0.92, 0.86), emissive_strength=0.60)
+lamp_bezels = trim(union([cyl(0.0965, 0.055, axis=x, segs=48, at=(1.650, y, z)) | cut(cyl(0.0850, 0.08, axis=x, segs=48, at=(1.650, y, z))) for y, z in _lampAt]))
+lamp_glass = union([sphere(0.084, segs=28, rings=14) | scale(0.26, 1, 1) | intersect(bx(0.001, 0.06, -0.10, 0.10, -0.10, 0.10)) | move(1.670, y, z) for y, z in _lampAt])
+  | mat("glass", color=(0.36, 0.38, 0.40), metallic=0.0, roughness=0.04) | mat("hidden", faces="cavity")
+side_markers = pair(bx(1.745, 1.782, 0.640, 0.760, 0.862, 0.898) | bevel("all", 0.004, 1)) | cut(_wing) | mat("taillight", color=(0.80, 0.36, 0.03), metallic=0.0, roughness=0.12, emissive=(0.80, 0.36, 0.02), emissive_strength=0.15)
+_tl = pair(bx(-1.752, -1.7155, 0.605, 0.735, 0.890, 1.060) | bevel("all", 0.006, 1))
+_tlRev = pair(bx(-1.80, -1.70, 0.60, 0.74, 0.890, 0.940))
+lights_rear = _tl | cut(_tlRev) | mat("taillight", color=(0.62, 0.02, 0.02), metallic=0.0, roughness=0.08, emissive=(0.90, 0.03, 0.03), emissive_strength=0.90)
+lights_reverse = _tl | intersect(_tlRev | scale(1, 1, 0.998)) | cut(lights_rear) | mat("reverse_light", color=(0.92, 0.92, 0.90), metallic=0.0, roughness=0.05)
+
+# ---------- bumpers, winch, sliders ----------
+_bf = extrude2d([(1.735, -0.780), (1.800, -0.790), (1.880, -0.560), (1.880, 0.560), (1.800, 0.790), (1.735, 0.780)], 0.560, 0.715) | bevel("all", 0.012, 2)
+_winchBay = bx(1.70, 1.84, -0.300, 0.300, 0.640, 0.80)
+_lead = bx(1.83, 1.92, -0.110, 0.110, 0.655, 0.695)
+bumper_front = black((_bf | cut(_winchBay) | cut(_lead)) | add(tube([(1.800, 0.300, 0.710), (1.830, 0.285, 0.830), (1.830, -0.285, 0.830), (1.800, -0.300, 0.710)], r=0.019)))
+winch = cast(cyl(0.036, 0.330, axis=y, at=(1.775, 0.0, 0.700)) | add(cyl(0.052, 0.110, axis=y, at=(1.775, 0.225, 0.700))) | add(cyl(0.052, 0.090, axis=y, at=(1.775, -0.215, 0.700))))
+  | add(union([torus(0.0385, 0.0045, segs=24, rings=6) | rot(90, 0, 0) | move(1.775, -0.150 + 0.0094*k, 0.700) for k in range(32)]) | mat("chrome", color=(0.55, 0.55, 0.56), metallic=0.9, roughness=0.42))
+tow_hooks = pair(torus(0.026, 0.009, segs=24, rings=10) | rot(90, 0, 0) | move(1.905, 0.430, 0.640)) | cut(bumper_front) | mat("paint", color=(0.60, 0.03, 0.03), metallic=0.1, roughness=0.35)
+bumper_rear = black(pair(bx(-1.830, -1.722, 0.200, 0.780, 0.545, 0.665) | bevel("all", 0.012, 2)) | add(bx(-1.815, -1.722, -0.205, 0.205, 0.560, 0.650)))
+sliders = black(pair(tube([(-0.560, 0.700, 0.500), (-0.500, 0.800, 0.500), (0.500, 0.800, 0.500), (0.560, 0.700, 0.500)], r=0.024))) | cut(_outer)
+
+# ---------- windscreen in its folding frame ----------
+def onscreen(m) = m | rot(0, -19, 0) | move(0.610, 0, 1.212)
+_paneB = box(0.006, 1.270, 0.365, at=(0, 0, 0.222))
+_frameB = box(0.034, 1.420, 0.455, at=(0, 0, 0.226)) | bevel("all", 0.010, 2) | cut(box(0.10, 1.276, 0.371, at=(0, 0, 0.222)))
+glass = onscreen(_paneB) | mat("glass", color=(0.05, 0.07, 0.08), metallic=0.0, roughness=0.05) | mat("hidden", faces="left")
+screen_frame = painted(onscreen(_frameB) | cut(_outer) | cut(_nose))
+wipers = trim(union([onscreen(tube([(0.028, y, 0.036), (0.022, y - 0.30, 0.075)], r=0.006) | add(cyl(0.012, 0.022, axis=x, at=(0.030, y, 0.036)))) for y in [0.46, -0.10]]) | cut(_nose) | cut(screen_frame) | cut(glass))
+
+# ---------- cage, cloth top ----------
+_c = [(-0.560, 0.640, 0.985), (-0.560, 0.640, 1.560), (-0.560, 0.560, 1.690), (-0.560, -0.560, 1.690), (-0.560, -0.640, 1.560), (-0.560, -0.640, 0.985)]
+_cage = tube(_c, r=0.026) | add(pair(tube([(-0.560, 0.600, 1.655), (0.330, 0.600, 1.655), (0.500, 0.640, 1.560)], r=0.024))) | add(pair(tube([(-0.560, 0.625, 1.590), (-1.420, 0.640, 1.360), (-1.500, 0.640, 1.015)], r=0.024))) | add(tube([(0.330, 0.600, 1.655), (0.330, -0.600, 1.655)], r=0.022)) | add(tube([(-1.420, 0.640, 1.360), (-1.420, -0.640, 1.360)], r=0.022))
+hoops = trim(_cage | cut(screen_frame) | cut(_tub) | cut(glass))
+top = (side([(0.455, 1.655), (0.450, 1.668), (0.340, 1.698), (-0.120, 1.704), (-0.560, 1.730), (-0.640, 1.716), (-0.640, 1.708), (-0.560, 1.722), (-0.120, 1.696), (0.340, 1.690), (0.440, 1.662)], -0.655, 0.655) | cut(hoops) | cut(screen_frame))
+  | mat("headliner", color=(0.070, 0.066, 0.056), metallic=0.0, roughness=0.95)
+
+# ---------- snorkel, mirrors, handles, plates, spare ----------
+snorkel = trim((tube([(0.900, -0.660, 1.015), (0.770, -0.735, 1.080), (0.660, -0.765, 1.190), (0.500, -0.765, 1.640)], r=0.034) | add(cbox_m(0.445, 0.575, -0.812, -0.718, 1.640, 1.765, 0.016)) | add(bx(0.850, 0.960, -0.700, -0.620, 0.9885, 1.050) | bevel("all", 0.008, 1))) | cut(_nose) | cut(_outer) | cut(screen_frame) | cut(_wing))
+mirrors = trim(pair(cbox_m(0.400, 0.452, 0.815, 0.985, 1.215, 1.375, 0.014) | add(tube([(0.440, 0.755, 1.140), (0.430, 0.800, 1.190), (0.430, 0.880, 1.240)], r=0.010))) | cut(_outer) | cut(snorkel))
+_sx = -1.900
+spare = (_mud | rot(0, 0, 90) | move(_sx, 0, 1.075) | cut(_wheel | rot(0, -90, 0) | move(_sx, 0, 1.075))) | mat("rubber", color=(0.036, 0.036, 0.036), metallic=0.0, roughness=0.90)
+spare_rim = (_wheel | rot(0, -90, 0) | move(_sx, 0, 1.075)) | mat("alloy", color=(0.420, 0.400, 0.365), metallic=0.20, roughness=0.55)
+spare_mount = black(bx(-1.900, -1.7335, -0.055, 0.055, 1.035, 1.115) | add(cyl(0.170, 0.008, axis=x, segs=32, at=(-1.800, 0, 1.075))) | cut(spare_rim) | cut(spare))
+# the tailgate's two hinge straps, their knuckles at its right edge
+hinges = trim(union([bx(-1.7270, -1.7158, -0.598, -0.300, zh - 0.018, zh + 0.018) | add(cyl(0.012, 0.060, axis=z, segs=16, at=(-1.7290, -0.572, zh))) for zh in [0.815, 1.045]]))
+# rubber flaps hanging behind the wheels
+mudflaps = pair(bx(-1.7120, -1.7020, 0.600, 0.862, 0.285, 0.664) | add(bx(0.6120, 0.6220, 0.700, 0.862, 0.285, 0.515))) | mat("rubber", color=(0.045, 0.045, 0.046), metallic=0.0, roughness=0.85)
+plate_rear = bx(-1.842, -1.8305, 0.270, 0.670, 0.548, 0.662) | mat("plate", color=(0.95, 0.80, 0.10), metallic=0.0, roughness=0.4)
+plate_text = platetext_m([ch_H(0), ch_1(1), ch_7(2), ch_T(4), ch_X(5), ch_4(6), ch_A(7)], -1.8442, 0.6050, -1) | move(0, 0.470, 0)
+handles = trim(pair(bx(-0.400, -0.290, 0.7765, 0.792, 0.985, 1.010) | add(union([bx(0.428, 0.452, 0.7665, 0.790, 0.880 + 0.12*k, 0.930 + 0.12*k) for k in range(2)])))) | cut(_outer)
+exhaust = zinc(tube([(0.760, -0.300, 0.610), (0.600, -0.285, 0.475), (-0.780, -0.285, 0.470), (-1.030, -0.300, 0.625), (-1.360, -0.300, 0.625), (-1.480, -0.290, 0.500), (-1.760, -0.290, 0.490)], r=0.026)
+  | add(cyl(0.075, 0.42, axis=x, segs=32, at=(-0.470, -0.285, 0.450)) | scale(1, 1, 1)) | cut(cyl(0.022, 0.10, axis=x, at=(-1.760, -0.290, 0.490))))
+
+# ---------- panels ----------
+def skinned(m) = m | cut(snorkel) | cut(hoops) | cut(mirrors) | cut(handles) | cut(exhaust)
+_vents = union([bx(1.080 + 0.045*k, 1.102 + 0.045*k, 0.190, 0.410, 1.10, 1.30) for k in range(5)])
+_vent2 = _vents | add(_vents | scale(1, -1, 1))
+bonnet_vents = trim((_nose | cut(_nose | move(0, 0, -0.006)) | move(0, 0, -0.010)) | intersect(pair(bx(1.070, 1.300, 0.180, 0.420, 1.10, 1.30))) | cut(_nose | cut(_nose | move(0, 0, -0.0095))))
+bonnet_latches = trim(pair(bx(1.480, 1.530, 0.540, 0.592, 1.030, 1.135) | cut(_nose)) | add(union([bx(1.590, 1.612, y - 0.020, y + 0.020, 1.1535, 1.166) for y in [-0.18, 0.18]])) | cut(_wing) | cut(_nose))
+bonnet = painted(skinned(_face | intersect(bx(0.690 + G, 1.620, -0.80, 0.80, 1.075 + G, 1.30))) | cut(_vent2) | cut(bonnet_vents))
+_doorSkin = _outer | cut(_hollow) | cut(_wells) | add(_swage)
+_doorG = pair(side([(0.420 - G, 0.665 + G), (0.420 - G, 1.20), (-0.470 + G, 1.20), (-0.470 + G, 0.840 + G), (-0.330 + G, 0.665 + G)], 0.70, 0.80))
+_doors = _doorSkin | intersect(_doorG)
+_doorPad = pair(side([(0.395, 0.690), (0.395, 1.115), (-0.445, 1.115), (-0.445, 0.850), (-0.320, 0.690)], 0.714, 0.7415))
+door_l = painted(skinned(_doors | intersect(bx(-2, 2, 0.1, 1, 0, 2))))
+door_r = painted(skinned(_doors | intersect(bx(-2, 2, -1, -0.1, 0, 2))))
+tailgate = painted(bx(-1.7150, -1.6930, -0.560 + G, 0.560 - G, 0.740 + G, 1.128)) | add(trim(bx(-1.7330, -1.7155, -0.150, 0.150, 0.960, 1.120)))
+# wings and flares of black moulded plastic
+_arches = (_wing | add(_wingBack) | add(_flare)) | cut(_outer) | cut(_nose) | mat("trim", color=(0.045, 0.045, 0.046), metallic=0.0, roughness=0.62)
+_cowl = side([(0.505, 1.1340), (0.560, 1.1900), (0.6395, 1.1900), (0.6395, 1.1800), (0.566, 1.1800), (0.514, 1.1280)], -0.7415, 0.7415)
+body = painted(skinned(_tub | add(_cowl | cut(screen_frame)) | add(_swage) | add(_face | cut(bx(0.690, 1.6215, -0.80, 0.80, 1.075, 1.30)))) | cut(_doorCut) | cut(_faceIn) | cut(_lampHole | intersect(bx(1.6, 1.8, -1, 1, 0, 2))) | cut(_noseIn) | cut(_gateCut) | cut(lights_rear) | cut(lights_reverse) | cut(side_markers)) | add(_arches | cut(side_markers))
+
+# ---------- cabin: washable, upright, all of it square ----------
+def incab(m) = m | intersect(_hollow | add(bx(0.10, 0.60, -0.742, 0.742, 1.0, 1.26))) | cut(_nose) | cut(_tub) | cut(_cowl) | cut(screen_frame) | cut(glass) | cut(hoops) | cut(_doorPad)
+_house = boxhood_m(0.235, 0.360, 1.150, 0.170, 0.070, 0.072)
+_hcut = boxcut_m(0.235, 0.360, 1.150, 0.170, 0.070, 0.072)
+_D = [(0.435, 0.056), (0.285, 0.056)]
+_sY = [0.060, -0.010, -0.080]
+gauges = dials_m(0.235, 1.150, _D) | mat("gauge", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.35)
+gauge_marks = (dmarks_m(0.235, 1.150, _D, 0, 9) | mat("gauge_mark", color=(0.86, 0.86, 0.80), metallic=0.0, roughness=0.5))
+  | add(dmarks_m(0.235, 1.150, _D, 9, 11) | mat("gauge_mark", color=(0.90, 0.05, 0.03), metallic=0.0, roughness=0.5))
+  | add(smarks_m(0.232, 1.085, _sY, 0.026) | mat("gauge_mark", color=(0.86, 0.86, 0.80), metallic=0.0, roughness=0.5))
+_smalls = sdials_m(0.232, 1.085, _sY, 0.026) | mat("gauge", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.35)
+_leverG = tube([(-0.020, -0.030, 0.780), (-0.050, -0.030, 0.930), (-0.110, -0.030, 1.010)], r=0.0075)
+_leverT = tube([(-0.060, 0.045, 0.780), (-0.120, 0.045, 0.900)], r=0.0075)
+cabin_gloss = _smalls | add((sphere(0.024, segs=20, rings=12) | move(-0.114, -0.030, 1.022) | add(sphere(0.020, segs=20, rings=12) | move(-0.126, 0.045, 0.912))) | mat("lacquer", color=(0.02, 0.02, 0.022), metallic=0.0, roughness=0.25))
+cabin_metal = incab(dbezels_m(0.235, 1.150, _D) | add(srims_m(0.232, 1.085, _sY, 0.026)) | add(ventsq_m(0.420, 1.050, 0.036, [-0.640, 0.140, 0.660])) | add(_leverG) | add(_leverT)
+  | add(union([cyl(0.0165, 0.020, axis="x", segs=20, at=(0.232, -0.010 + d, 0.985)) for d in [-0.060, 0, 0.060]])) | add(toggles_m(0.236, 0.940, [-0.070, -0.030, 0.010, 0.050]))
+  | add(tube([(0.236, -0.250, 1.090), (0.190, -0.260, 1.090), (0.190, -0.540, 1.090), (0.236, -0.550, 1.090)], r=0.0125)) | add(pedals_m(0.480, 0.360, 0.600))) | cut(cabin_gloss) | cut(gauges)
+  | mat("alloy", color=(0.40, 0.41, 0.43), metallic=0.9, roughness=0.36)
+cabin_soft = (_doorPad | cut(hoops) | cut(_tub)) | mat("seat", color=(0.060, 0.058, 0.055), metallic=0.0, roughness=0.80)
+seat_inserts = union([pleats_m(-0.300, s*0.360, 0.820) for s in [1, -1]]) | cut(hoops) | mat("seat", color=(0.215, 0.165, 0.110), metallic=0.0, roughness=0.85)
+seats = (union([seat_m(-0.300, s*0.360, 0.820) for s in [1, -1]]) | add(cbox_m(-1.280, -0.860, -0.500, 0.500, 0.7205, 0.860, 0.030)) | add(box(0.110, 0.980, 0.420) | bevel("all", 0.030, 2) | rot(0, -12, 0) | move(-1.345, 0, 1.050)))
+  | cut(seat_inserts) | cut(hoops) | cut(_tub) | mat("seat", color=(0.060, 0.058, 0.055), metallic=0.0, roughness=0.80)
+_boxes = pair(bx(-0.500, -0.090, 0.200, 0.520, 0.6005, 0.764))
+dash = (incab(dashbox_m(0.420, 1.050, 0.7405) | add(bx(0.236, 0.300, -0.130, 0.110, 0.900, 1.040)) | add(bx(0.300, 0.560, -0.130, 0.110, 0.900, 1.040)) | add(_house) | add(column_m(0.010, 0.360, 1.080))) | cut(_hcut)
+  | add(cbox_m(-0.560, 0.560, -0.130, 0.130, 0.6005, 0.780, 0.030)) | add(_boxes))
+  | cut(cabin_metal) | cut(cabin_gloss) | cut(gauges) | cut(cabin_soft) | cut(seats) | cut(seat_inserts) | cut(hoops) | cut(_tub)
+  | mat("interior", color=(0.070, 0.070, 0.074), metallic=0.0, roughness=0.80)
+mirror_int = mirrorin_m(0.400, 1.555) | cut(glass) | cut(screen_frame) | cut(hoops) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.18)
+wheel_steer = wheel_truck_m()
+
+# ---------- chassis ----------
+_railP = [(1.734, 0.585), (1.734, 0.665), (0.800, 0.665), (0.680, 0.518), (-0.660, 0.518), (-0.780, 0.665), (-1.7145, 0.665), (-1.7145, 0.585), (-0.740, 0.585), (-0.620, 0.435), (0.640, 0.435), (0.760, 0.585)]
+frame = black(pair(side(_railP, 0.345, 0.410)) | add(union([bx(x - 0.040, x + 0.040, -0.35, 0.35, z, z + 0.070) for x, z in [(-1.670, 0.590), (-0.800, 0.590), (0.500, 0.443), (1.560, 0.590)]])) | cut(exhaust) | cut(bumper_front) | cut(bumper_rear) | cut(winch))
+engine = cast((bx(0.700, 1.420, -0.140, 0.150, 0.760, 1.030) | bevel("all", 0.02, 2)) | add(bx(0.700, 0.960, -0.120, 0.130, 0.470, 0.765)) | add(union([cyl(0.034, 0.16, axis=y, at=(0.780 + 0.105*k, -0.200, 0.930)) for k in range(6)])) | cut(frame) | cut(exhaust))
+radiator = black(bx(1.560, 1.600, -0.470, 0.470, 0.730, 1.060) | cut(_wing))
+gearbox = cast(loft([(-0.120, [(0.11, 0.40), (0.11, 0.55), (-0.11, 0.55), (-0.11, 0.40)]), (0.690, [(0.16, 0.38), (0.16, 0.5185), (-0.16, 0.5185), (-0.16, 0.38)])], segs=8) | rot(90, 0, 90)
+  | add(box(0.300, 0.340, 0.150, at=(-0.200, 0.080, 0.440)) | bevel("all", 0.025, 2)) | intersect(bx(-1, 0.695, -1, 1, 0.3, 0.5185)) | cut(frame) | cut(exhaust) | cut(engine))
+skid = zinc(bx(-0.440, 0.120, -0.180, 0.300, 0.352, 0.360)) | cut(gearbox)
+fuel_tank = black(bx(-1.640, -1.390, -0.200, 0.325, 0.440, 0.584) | bevel("all", 0.030, 3) | cut(frame) | cut(exhaust))
+def shaft(x0, z0, x1, z1, y0, y1) = tube([(x0, y0, z0), (x1, y1, z1)], r=0.030) | add(sphere(0.044, segs=14, rings=8) | move(x0, y0, z0)) | add(sphere(0.044, segs=14, rings=8) | move(x1, y1, z1))
+driveshaft = zinc((shaft(-0.380, 0.440, -0.980, 0.405, 0.040, 0.0) | add(shaft(0.000, 0.425, 0.990, 0.405, 0.205, 0.170))) | cut(gearbox) | cut(frame) | cut(exhaust) | cut(engine) | cut(skid))
+def diffhead(y, s) = sphere(0.140, segs=28, rings=16) | scale(0.86, 1.0, 1.0) | move(0, y, 0) | add(cyl(0.058, 0.17, axis=x, at=(s*0.13, y, 0.008))) | add(cyl(0.120, 0.022, axis=x, at=(-s*0.100, y, 0))) | add(union([cyl(0.009, 0.034, axis=x, segs=6, at=(-s*0.104, y + 0.104*cos(0.6283*k), 0.104*sin(0.6283*k))) for k in range(10)]))
+_tubeA = cyl(0.040, 1.200, axis=y) | add(pair(box(0.11, 0.075, 0.018, at=(0, 0.460, 0.046)))) | add(pair(cyl(0.072, 0.05, axis=y, at=(0, 0.600, 0))))
+axle_rear = cast(_tubeA | add(diffhead(0.0, 1))) | pivot((0, 0, 0))
+axle_front = cast(_tubeA | add(diffhead(0.17, -1)) | add(pair(box(0.10, 0.07, 0.22, at=(0, 0.595, 0)) | bevel("all", 0.018, 2))))
+  | add(zinc(tube([(0.16, 0.560, 0.02), (0.16, -0.560, 0.02)], r=0.016) | add(pair(box(0.18, 0.05, 0.03, at=(0.08, 0.565, 0.02))))))
+  | pivot((0, 0, 0))
+def leafz(L, u, dz) = L*L*u*u - 1.0 + dz
+def leafb(L, dz) = extrude2d([(0.50*L*(i/10 - 1), leafz(L, i/10 - 1, dz)) for i in range(21)] + [(0.50*L*(1 - i/10), leafz(L, 1 - i/10, dz + 0.15)) for i in range(21)], -0.030, 0.030) | rot(90, 0, 0)
+leaf = zinc(leafb(1.0, 0.0) | add(leafb(0.74, -0.18)) | add(leafb(0.48, -0.36))) | pivot((0, 0, 0))

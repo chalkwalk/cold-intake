@@ -1,0 +1,17 @@
+#!/bin/bash
+# film-highlights OUTDIR [NAME ...]: the eight scenes of the highlights film, 1080p60 with sound, two at a time (docs: DESIGN §16.57's
+# stills are tools/still-set). ES_BIN as film-scene. About 40 min on the PN50: tools/pn50-run -- 'tools/film-highlights highlights'.
+cd "$(dirname "$0")/.."; export OUT=$(realpath -m "$1"); shift; mkdir -p "$OUT"
+export ES_SIZE=${ES_SIZE:-1920x1080} ES_VIDEO_FPS=${ES_VIDEO_FPS:-60} W=" $* "
+one(){ [[ "$W" == "  " || "$W" == *" $1 "* ]] || exit 0; env ${5//,/ } tools/film-scene "$OUT/$1.mp4" $2 $3 $4 tv; echo "$1 $?"; }
+export -f one
+xargs -P2 -L1 bash -c 'one "$@"' _ <<'L'
+muscle v8_crossplane 5 42 ES_RACE=7
+f1 formula_v10 0 34 ES_RACE=7
+ev ev_dual_motor 4 40 ES_SETUP=2,ES_START_S=400
+snow flat4_turbo_unequal 7 45 ES_SETUP=2,ES_START_S=300
+jeep i6_pushrod 9 62 ES_START_S=60
+pass single 6 45 ES_START_S=600,ES_PAINT=2
+harbour v8_flatplane 3 43 ES_SETUP=1
+gt v12 1 47 ES_SETUP=1
+L

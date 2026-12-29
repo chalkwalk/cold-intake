@@ -1,0 +1,26 @@
+#!/bin/bash
+# race-shot CAR CAMERA OUT.png [TRACK]  -- a screenshot of es-race, drawn offscreen
+# on the GPU (no window), the same picture as the game's window: 4x multisampled,
+# and stepped on a fixed clock of 1/60 s a frame so the same run gives the same
+# image. CAR is a preset stem (i6, vtwin, formula_v10, ...); CAMERA one of chase
+# (default view), cockpit, pillar, tv, side, rear, wheel, cabin, top, back, ref_front,
+# ref_side, ref_rear, ref_top, ref_34, ref_low_rear, ref_low_front. Other settings pass through the
+# environment: ES_HOUR, ES_NO_HUD, ES_SCREENSHOT_AFTER (s), ES_AUTODRIVE,
+# ES_SHOT (to match a photograph: degrees round the car, m off, m up, lens in mm: race/main.cpp), ES_START_S, ES_SETUP (0 stock, 1 track, 2 rally, 3 drift), ... The player's own choices and best laps are not touched (a
+# temporary XDG_DATA_HOME). Set ES_WINDOW=1 to draw in a window instead.
+set -e
+[ $# -ge 3 ] || { sed -n 2,11p "$0"; exit 2; }
+car=$1 cam=$2 out=$3 track=${4:-0}
+root=$(cd "$(dirname "$0")/.." && pwd)
+bin=${ES_BIN:-$root/build-$USER/race/cold-intake}  # (ES_BIN: another build, to compare)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/es-race"
+printf "track %s\ncar %s\nsetup %s\n" "$track" "$car" "${ES_SETUP:-0}" > "$tmp/es-race/choices.txt"
+[ "$cam" = chase ] && cam=
+drv=offscreen; [ -n "$ES_WINDOW" ] && drv=
+(cd "$root" && SDL_VIDEO_DRIVER=$drv XDG_DATA_HOME=$tmp SDL_AUDIO_DRIVER=dummy ES_CAMERA=$cam \
+  ES_SCREENSHOT="$tmp/shot.ppm" ES_SCREENSHOT_AFTER=${ES_SCREENSHOT_AFTER:-3} timeout 120 "$bin" > "$tmp/log" 2>&1) || true
+grep "^shader:" "$tmp/log" >&2 || true  # (a uniform or a texture gone wrong)
+[ -s "$tmp/shot.ppm" ] || { echo "race-shot: no image" >&2; cat "$tmp/log" >&2; exit 1; }
+python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$tmp/shot.ppm" "$out"

@@ -1,0 +1,6 @@
+[submodule "libs/enginesound"]
+	path = libs/enginesound
+	url = https://github.com/chalkwalk/chalkwalk-enginesound
+[submodule "libs/vehicle"]
+	path = libs/vehicle
+	url = https://github.com/chalkwalk/chalkwalk-vehicle

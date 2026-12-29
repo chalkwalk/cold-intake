@@ -1,0 +1,18 @@
+#!/bin/bash
+# run-tests [BUILD]: every test case of the game and its libraries, twelve at a time at low priority (about 3 min; the
+# long files are split case by case and start first, the rest go file by file. Prints how many jobs
+# ran, any that failed, and the slowest; exits 1 if any failed or a case was not run.
+cd "$(dirname "$0")/.."; B=${1:-build-$USER}; export G=$B/tests/es_tests L=$B/libs/enginesound/tests/es_sound_tests T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+LONG="trail_driver driver field trail lap people"
+{ for f in $LONG; do n=$($G -ltc -sf="*test_race_$f.cpp" | sed -n 's/.*current filters: //p'); for i in $(seq 1 "$n"); do echo "$G test_race_$f.cpp $i"; done; done
+  for f in tests/test_*.cpp libs/enginesound/tests/test_*.cpp; do b=$(basename "$f"); [[ " $LONG " == *" $(echo "$b" | sed 's/test_race_//;s/.cpp//') "* ]] && continue
+    case $f in tests/*) echo "$G $b 0";; *) echo "$L $b 0";; esac; done; } |
+xargs -P12 -L1 nice -n 15 bash -c 'a=$(date +%s); r=""; [ $2 != 0 ] && r="-first=$2 -last=$2"; $0 -sf="*/$1" $r > "$T/$1.$2.log" 2>&1; echo "$? $1 $2 $(( $(date +%s) - a ))" >> $T/summary'
+# (a job of one case is one: doctest gives its whole file's count there)
+ran=$(( $(cat "$T"/*.0.log | sed -n 's/.*test cases: *\([0-9]*\) .*/\1/p' | paste -sd+ | bc) + $(ls "$T" | grep -v '\.0\.log$' | grep -c '\.log$') )); all=$(( $($G -c | sed -n 's/.*filters: //p') + $($L -c | sed -n 's/.*filters: //p') ))
+echo "$(wc -l < "$T/summary") jobs, $ran of $all test cases passed"; bad=$(grep -v "^0 " "$T/summary"); echo "$bad"; sort -k4 -n "$T/summary" | tail -3
+"$B/libs/enginesound/tests/es_direct_alone" libs/enginesound/presets/direct/i6.esd || bad=alone
+"$B/libs/vehicle/vehicle_drive" || bad=drive
+"$B/libs/vehicle/vehicle_tests" | tail -3 | head -1; [ "${PIPESTATUS[0]}" = 0 ] || bad=vehicle
+grep -h -A8 "ERROR" "$T"/*.log | head -60
+[ -z "$bad" ] && [ "$ran" = "$all" ]

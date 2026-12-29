@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold Intake</title>
+<script src="isolate.js"></script>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0d10; color: #ddd; font: 15px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #msg { position: fixed; inset: 0; background: linear-gradient(#08090b00 40%, #08090bee), url(splash.jpg) center / cover #0c0d10; white-space: pre-line; cursor: default; }
+  #msg div.foot { position: absolute; left: clamp(20px, 4vw, 64px); right: 20px; bottom: clamp(16px, 5vh, 52px); text-shadow: 0 1px 3px #000; }
+  #msg h1 { margin: 0 0 10px; font-size: clamp(38px, 8vmin, 92px); line-height: 1; font-weight: 800; color: #fff; }
+  #bar { width: min(420px, 80vw); height: 4px; margin: 12px 0; background: #ffffff3c; }
+  #why { margin: 8px 0 0; color: #c4c8d0; font-size: 13px; }
+  #why:empty { display: none; }
+  #msg.ready { cursor: pointer; }
+  #msg.ready #bar { visibility: hidden; }
+  #msg.ready #what { font-size: 20px; font-weight: 600; color: #fff; }
+  #bar div { height: 100%; width: 0; background: #e8a33d; }
+  #fps { position: fixed; left: 8px; bottom: 6px; font: 12px ui-monospace, monospace; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="msg"><div class="foot"><h1>COLD INTAKE</h1><span id="what">Loading</span><div id="bar"><div id="done"></div></div><div id="why"></div></div></div>
+<div id="fps"></div>
+<script>
+  // Settings of the native game's environment may be given in the address: ?ES_TRACK=2&ES_HOUR=22&ES_QUALITY=0 (see race/main.cpp)
+  const msg = document.getElementById('msg'), what = document.getElementById('what'), done = document.getElementById('done');
+  const opts = new URLSearchParams(location.search), fps = document.getElementById('fps');
+  const why = document.getElementById('why'), said = [];
+  let failed = false;
+  const checking = opts.has('autostart') || [...opts.keys()].some(k => k.startsWith('ES_'));  // (settings in the address)
+  fps.hidden = !checking && !opts.has('fps');
+  const fail = t => { failed = true; msg.style.display = ''; msg.className = ''; what.textContent = t; why.textContent = said.slice(-6).join('\n'); };
+  addEventListener('error', e => { if (e.message) { said.push(e.message); if (!Module.at) fail('It could not start.'); } });
+  addEventListener('unhandledrejection', e => { said.push(String(e.reason)); if (!Module.at) fail('It could not start.'); });
+  // a telephone or a tablet: touch controls; a telephone also lighter pictures and the lightest quality to begin with
+  const touch = matchMedia('(pointer: coarse)').matches || opts.has('touch'), phone = (touch && Math.min(screen.width, screen.height) < 700) || opts.has('phone');
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+  // The window library stops following the page's size once it hears that the page is full screen (it takes that for its own doing), so a
+  // telephone turned or unfolded kept its old picture, squashed. It isn't told; and it is told of every change of the canvas, however made
+  addEventListener('fullscreenchange', e => { e.stopImmediatePropagation(); dispatchEvent(new Event('resize')); }, true);
+  addEventListener('webkitfullscreenchange', e => e.stopImmediatePropagation(), true);
+  new ResizeObserver(() => dispatchEvent(new Event('resize'))).observe(document.getElementById('canvas'));
+  // a telephone draws at most 2 million pixels (a prior): one unfolded has 4.5, and took twice as long over a frame as folded
+  if (phone) {
+    const own = Object.getOwnPropertyDescriptor(Window.prototype, 'devicePixelRatio') || Object.getOwnPropertyDescriptor(self, 'devicePixelRatio');
+    Object.defineProperty(self, 'devicePixelRatio', { configurable: true, get: () => Math.min(own.get.call(self), Math.sqrt(2e6 / Math.max(innerWidth * innerHeight, 1))) });
+  }
+  const stopped = store.get('es-race-step');
+  if (stopped) why.textContent = 'Last time it got as far as: ' + stopped + '.';
+  // (isolate.js is about to load the page again, once: nothing is wrong yet)
+  if (!self.crossOriginIsolated && !(('serviceWorker' in navigator) && !sessionStorage.isolated))
+    fail('This browser will not let the page share memory between its threads, which the game needs. A private window may be why.');
+  // What was last set, answered from here: asked of WebGL, each of these waits until the graphics process has caught up,
+  // which took 70 % of the game's time (docs/perf.md)
+  {
+    const G = WebGL2RenderingContext, P = G.prototype, now = new Map(), get = P.getParameter;
+    const after = (name, note) => { const was = P[name]; P[name] = function (...a) { note(...a); return was.apply(this, a); }; };
+    const set = (...pairs) => { for (const [k, v] of pairs) now.set(k, v); };
+    after('viewport', (x, y, w, h) => set([G.VIEWPORT, new Int32Array([x, y, w, h])]));
+    after('scissor', (x, y, w, h) => set([G.SCISSOR_BOX, new Int32Array([x, y, w, h])]));
+    after('blendFunc', (s, d) => set([G.BLEND_SRC_RGB, s], [G.BLEND_DST_RGB, d], [G.BLEND_SRC_ALPHA, s], [G.BLEND_DST_ALPHA, d]));
+    after('blendFuncSeparate', (s, d, sa, da) => set([G.BLEND_SRC_RGB, s], [G.BLEND_DST_RGB, d], [G.BLEND_SRC_ALPHA, sa], [G.BLEND_DST_ALPHA, da]));
+    after('blendEquation', e => set([G.BLEND_EQUATION_RGB, e], [G.BLEND_EQUATION_ALPHA, e]));
+    after('blendEquationSeparate', (e, a) => set([G.BLEND_EQUATION_RGB, e], [G.BLEND_EQUATION_ALPHA, a]));
+    const gone = new WeakSet();
+    after('deleteProgram', p => { if (p) gone.add(p); });
+    P.isProgram = p => !!p && !gone.has(p);
+    P.getParameter = function (k) { return now.has(k) ? now.get(k) : get.call(this, k); };
+  }
+  // Loaded, the page waits for a click, a tap or a key: a browser lets no sound start before one. (Not with settings in the address: checks)
+  const uncover = () => {
+    const off = () => { Module.waiting = false; msg.style.display = 'none'; Module.canvas.focus(); };
+    if (checking) return off();
+    Module.waiting = true;
+    msg.className = 'ready';
+    what.textContent = touch ? 'Tap to start' : 'Click or press a key to start';
+    why.textContent = '';
+    const go = e => {
+      if (e.type === 'keydown' && (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key))) return;
+      e.preventDefault(); e.stopPropagation();  // (the game does not hear this one)
+      removeEventListener('keydown', go, true); msg.removeEventListener('pointerup', go);
+      off();
+    };
+    addEventListener('keydown', go, true);
+    msg.addEventListener('pointerup', go);
+  };
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    arguments: opts.has('car') ? [opts.get('car')] : [],
+    preRun: [() => { for (const [k, v] of opts) if (k.startsWith('ES_')) Module.ENV[k] = v; if (touch) Module.ENV.ES_TOUCH = '1'; if (phone) Module.ENV.ES_PHONE = Module.ENV.ES_SMALL_TEXTURES = '1'; }, () => {
+      // best laps and choices, kept in the browser's own storage
+      const dir = '/home/web_user/.local/share';
+      Module.FS.mkdirTree(dir);
+      Module.FS.mount(Module.IDBFS, {}, dir);
+      Module.addRunDependency('records');
+      Module.FS.syncfs(true, () => Module.removeRunDependency('records'));
+      let busy = false;
+      const keep = () => { if (!busy) { busy = true; Module.FS.syncfs(false, () => { busy = false; }); } };
+      setInterval(keep, 5000);
+      addEventListener('visibilitychange', keep);
+    }],
+    setStatus(t) {
+      const m = /\((\d+)\/(\d+)\)/.exec(t || '');
+      if (m) { come.game = [+m[1], +m[2]]; loading(); }
+    },
+    noInitialRun: true,
+    onRuntimeInitialized() { begin().catch(e => { said.push(String(e && e.stack || e)); fail('It could not start.'); }); },
+    reached(step) { if (!this.at) store.set('es-race-step', step); },
+    onAbort(w) { fail('Stopped: ' + w); },
+    print: t => console.log(t), printErr: t => { said.push(t); console.error(t); },
+    // called by the game after each frame
+    frameDone() {
+      const now = performance.now();
+      if (!this.at) { store.set('es-race-step', null); uncover(); this.loaded = now; console.log('first frame at ' + (now / 1000).toFixed(1) + ' s'); setTimeout(() => late.rest(), 1000); }
+      else this.times.push(now - this.at);
+      this.at = now;
+      if (this.times.length && now - this.shown > 1000) {
+        const t = this.times.sort((a, b) => a - b), mean = t.reduce((a, b) => a + b) / t.length;
+        this.last = { fps: 1000 / mean, median: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)] };
+        fps.textContent = this.last.fps.toFixed(0) + ' fps, worst of 20: ' + this.last.p95.toFixed(0) + ' ms';
+        this.times = []; this.shown = now;
+      }
+    },
+    times: [], shown: 0,
+    bring(path) { return late.here(path); },
+  };
+  // How much has come, of the game and of its pictures together
+  const come = { game: [0, 0], pictures: [0, 0] };
+  const loading = () => {
+    const [a, b] = [0, 1].map(k => come.game[k] + come.pictures[k]);
+    if (Module.at || failed || Module.calledRun || !b) return;
+    done.style.width = 100 * a / b + '%';
+    what.textContent = 'Loading ' + (a / 1048576).toFixed(0) + ' of ' + (b / 1048576).toFixed(0) + ' MB';
+  };
+  // The pictures (tools/web-textures), fetched beside the game and decoded by the browser itself, three times as fast as the game can;
+  // on a telephone half the size. Resolves to the files it would not decode
+  const pictures = (async () => {
+    const got = Module.pictures = new Map(), odd = [], dir = 'textures/' + (phone ? 'small/' : '');
+    const answer = async (url, how) => { const a = await fetch(url, how); if (!a.ok) throw new Error(url + ': ' + a.status); return a; };
+    const { mark, sizes } = await (await answer('textures/list.json', { cache: 'no-cache' })).json();
+    const names = Object.keys(sizes), bytes = n => sizes[n][phone ? 1 : 0];
+    come.pictures[1] = names.reduce((s, n) => s + bytes(n).reduce((a, b) => a + b), 0);
+    const pixels = async blob => {
+      const b = await createImageBitmap(blob, { colorSpaceConversion: 'none' }), size = b.width, c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(b, 0, 0);
+      b.close();
+      return { size, px: g.getImageData(0, 0, size, size).data };
+    };
+    const reader = async () => {
+      for (let n; (n = names.pop());) {
+        const files = bytes(n).map((_, k) => n + (k ? '.a.jpg' : '.jpg'));
+        const blobs = await Promise.all(files.map(async f => (await answer(dir + f + '?' + mark)).blob()));
+        try {
+          const d = await pixels(blobs[0]);
+          if (blobs[1]) { const a = (await pixels(blobs[1])).px; for (let i = 0; i < a.length; i += 4) d.px[i + 3] = a[i]; }
+          got.set('/assets/textures/' + n + '.jpg', d);
+        } catch (e) {
+          console.log(n + ': ' + e);
+          for (let k = 0; k < files.length; ++k) odd.push([files[k], new Uint8Array(await blobs[k].arrayBuffer())]);
+        }
+        come.pictures[0] += bytes(n).reduce((a, b) => a + b);
+        loading();
+      }
+    };
+    await Promise.all([reader(), reader(), reader(), reader()]);
+    return odd;
+  })();
+  // The cars, the other cars' sounds and the co-driver's voice (tools/web-late): the cars are fetched one by one while the game runs, one it asks for next
+  // and the rest only when asked for; the car it starts with before
+  const late = {
+    ready: (async () => {
+      const a = await fetch('late/list.json', { cache: 'no-cache' });
+      if (!a.ok) throw new Error('late/list.json: ' + a.status);
+      const { mark, files } = await a.json();
+      late.left = new Map(Object.entries(files).map(([f, path]) => [path, 'late/' + f + '?' + mark]));
+    })(),
+    put(path, bytes) {
+      Module.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+      Module.FS.writeFile(path, bytes);
+      this.left.delete(path);
+    },
+    async get(path) {
+      const url = this.left.get(path);
+      if (!url) return;
+      const a = await fetch(url);
+      if (!a.ok) throw new Error(url + ': ' + a.status);
+      this.put(path, new Uint8Array(await a.arrayBuffer()));
+      if (!path.endsWith('.glb')) console.log('brought ' + path);
+    },
+    // whether it has come; if not, it is next
+    here(path) {
+      if (!this.left.has(path)) return true;
+      this.next = path;
+      return false;
+    },
+    async rest() {
+      let said = false;
+      while (this.left.size) {
+        const path = this.left.has(this.next) ? this.next : [...this.left.keys()].find(p => p.endsWith('.glb'));
+        if (!path) {  // (the other cars' sounds and the co-driver's voice: 7 MB, only when a race or a stage asks)
+          if (!said) console.log('every car fetched at ' + (performance.now() / 1000).toFixed(1) + ' s');
+          said = true;
+          await new Promise(r => setTimeout(r, 200));
+          continue;
+        }
+        try { await this.get(path); }
+        catch (e) { console.log(String(e)); await new Promise(r => setTimeout(r, 5000)); }  // (the connection may come back)
+      }
+      console.log('all fetched at ' + (performance.now() / 1000).toFixed(1) + ' s');
+    },
+  };
+  // The start, a piece at a time, so that the page can say how far it has got
+  const say = (t, share) => { what.textContent = t; done.style.width = 100 * share + '%'; return new Promise(r => requestAnimationFrame(() => setTimeout(r))); };
+  async function begin() {
+    const FS = Module.FS, dir = '/assets/textures/';
+    Module.reached('the download');
+    const failed = await pictures;
+    await late.ready;
+    // (any the browser would not decode, the game does)
+    for (const [n, bytes] of failed) FS.writeFile(dir + n, bytes);
+    await late.get(Module.UTF8ToString(Module._es_first_car()));
+    Module.reached('the pictures');
+    for (let k = 0, more = 1; more; ++k) {
+      await say('Building the circuit', k / 3);
+      more = Module._es_warm(k);
+    }
+    Module.reached('the circuit');
+    await say(phone ? 'Starting the graphics. This can take a minute or two on a phone, the first time.' : 'Starting the graphics', 1);
+    await say(what.textContent, 1);
+    const rc = Module.callMain(Module.arguments);
+    if (rc) fail('It could not start.');
+  }
+  // on a telephone the whole screen, sideways, from the first tap (where the browser allows it)
+  if (touch) addEventListener('pointerup', () => {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen)
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation.lock('landscape')).catch(() => {});
+  }, true);
+  addEventListener('webglcontextlost', () => fail('The browser took the graphics away (out of memory?). Reload to try again.'), true);
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

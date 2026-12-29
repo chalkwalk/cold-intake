@@ -1,0 +1,17 @@
+#!/bin/sh
+# WebAssembly build into build-wasm-$USER. The distro Emscripten cache is
+# root-owned and frozen, and lacks some variants the audio worklet needs, so a
+# private, unfrozen copy lives inside the build tree (~1.6 GB, made once).
+set -e
+cd "$(dirname "$0")/.."
+B="build-wasm-$USER"
+export EM_CACHE="$PWD/$B/em-cache"
+export EM_FROZEN_CACHE=0
+if [ ! -f "$EM_CACHE/sysroot_install.stamp" ]; then
+  mkdir -p "$B"
+  rm -rf "$EM_CACHE"
+  cp -r "$(dirname "$(readlink -f "$(command -v emcc)")")/cache" "$EM_CACHE" 2>/dev/null || cp -r /usr/share/emscripten/cache "$EM_CACHE"
+  chmod -R u+w "$EM_CACHE"
+fi
+emcmake cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release "$@"
+cmake --build "$B" -j4

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""web-models IN OUT [CARS]: the game's models (*.glb) for the browser version, zipped: "glbz", the size unzipped (4 bytes,
+little-endian), a zlib stream. race/sim/CarModel.cpp reads both. The cars' (car_*.glb) go into CARS, if given. Only what has changed is done again."""
+import os, sys, zlib
+
+src, out = sys.argv[1], sys.argv[2]
+cars = sys.argv[3] if len(sys.argv) > 3 else out
+for d in (out, cars):
+    os.makedirs(d, exist_ok=True)
+was = now = 0
+for name in sorted(f for f in os.listdir(src) if f.endswith(".glb")):
+    a, b = os.path.join(src, name), os.path.join(cars if name.startswith("car_") else out, name)
+    if os.path.exists(b) and os.path.getmtime(b) >= max(os.path.getmtime(a), os.path.getmtime(__file__)):
+        with open(b, "rb") as f:
+            if f.read(4) == b"glbz":
+                continue
+    with open(a, "rb") as f:
+        data = f.read()
+    packed = b"glbz" + len(data).to_bytes(4, "little") + zlib.compress(data, 9)
+    if os.path.exists(b):
+        os.remove(b)
+    with open(b, "wb") as f:
+        f.write(packed)
+    was += len(data)
+    now += len(packed)
+if was:
+    print("models for the browser: %.1f MB from %.1f" % (now / 1e6, was / 1e6))

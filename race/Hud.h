@@ -1,0 +1,69 @@
+#pragma once
+// What the player reads while driving (DESIGN §16.10): the car's two dials top right with its warning
+// lights under them, the lap timer top centre, the race order and the tyres top left, the map bottom
+// right. Drawn with ImGui's draw list, sized for a 1600 x 900 picture and scaled to the window.
+#include "Game.h"
+#include "sim/MenuWalk.h"
+#include "sim/Touch.h"
+#include "es/Synth.h"
+#include <string>
+#include <vector>
+
+struct ImFont;
+struct ImVec2;
+
+namespace race {
+
+std::string fmtTime(float t);                    // 1:23.456; dashes for none
+std::string damageText(const RaceCar&);          // what a driver would notice; empty for none
+
+// the start menu's contents: the cars, and the choices in sections, each with what changes it: a letter, which is also its shortcut, or
+// a name of its own ("Car", "Paint"; "12", "34": less and more)
+struct MenuCar { std::string title, desc; float best = 0; };
+struct MenuChoice { std::string key, name, value; };
+// a place to tap or click in the menu: a choice, changed by `step`; a car, by its place in the list or (step) the next; or a section
+struct MenuTap { TouchRect at; std::string key; int step = 1; int page = -1, row = -1, car = -1; };
+struct MenuGroup { std::string title; std::vector<MenuChoice> rows; };
+
+class Hud {
+ public:
+  void menu(const std::string& heading, const std::vector<MenuCar>&, int sel, const std::vector<MenuGroup>&, const MenuWalk&, const std::string& note);
+  // the same for fingers: one car at a time and a page of choices, all large enough to tap
+  void touchMenu(const std::vector<MenuCar>&, int sel, const std::vector<MenuGroup>&, const MenuWalk&, const std::string& note, bool shiftsItself);
+  // while the game loads: its name over a picture (a GL texture, w x h; 0: none), and how far it has got, 0 .. 1
+  void splash(unsigned picture, float w, float h, float done);
+  // over a race shown while nobody is there: what it is, how to end it; black: 0 .. 1, between two of them
+  void showNote(const char* what, float black);
+  // over the stopped game: what to do next, one above the other, for keys and fingers alike
+  void pauseMenu(const std::vector<MenuChoice>&, int sel);
+  const MenuTap* tapped(float x, float y) const;
+  void setTouch(const Touch* t) { touch_ = t; }  // drawn while driving; null: none
+  // each frame, before the ImGui backends' NewFrame: the lettering at the window's size (made again
+  // when that changes)
+  void fit();
+  void draw(const Game&, const es::Meters&);
+  float scale() const { return k_; }
+  void setMainBeam(bool on) { mainBeam_ = on; }
+  ImFont* face() const { return small_; }
+
+ private:
+  bool mainBeam_ = false;
+  void dials(const Game&, const es::Meters&);
+  void cockpit(const Game&);
+  void lights(const Game&, const es::Meters&, float right, float y);
+  void timer(const Game&);
+  void order(const Game&);
+  void tyres(const Game&, float x, float y);
+  void notices(const Game&);
+  void paceNotes(const Game&);  // the co-driver's, on a stage
+  void map(const Game&);
+  void thumbs(const Game&);
+  const Touch* touch_ = nullptr;
+  std::vector<MenuTap> taps_;
+  float k_ = 0.f;       // the picture's size against 1600 x 900
+  float made_ = 0.f;    // the pixel scale the fonts were made at
+  float left_ = 0.f;    // how far down the left column reaches
+  ImFont *small_ = nullptr, *mid_ = nullptr, *big_ = nullptr, *huge_ = nullptr;
+};
+
+}  // namespace race

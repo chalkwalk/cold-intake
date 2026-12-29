@@ -1,0 +1,95 @@
+# Build and test on Linux, Windows and macOS, and the browser version. Runners have no graphics chip: pictures are checked by hand.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: One system alone
+        type: choice
+        options: [all, Linux, Windows, macOS, Browser]
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.only || github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux
+    # (while the repositories are private a run cannot fetch the submodule: by hand only, on a branch that has it as plain files)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "Linux"]'), inputs.only) || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev bc
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 4
+      - run: tools/run-tests build
+      - run: cmake --install build --prefix cold-intake
+      - uses: actions/upload-artifact@v4
+        with: { name: cold-intake-linux, path: cold-intake }
+
+  # Unproven: may fail without failing the run, until each has passed. Never to make a real breakage look green.
+  # In a private repository only when started by hand: there a minute of macOS counts as ten, one of Windows as two.
+  unproven:
+    name: ${{ matrix.os }} (unproven)
+    if: github.event_name == 'workflow_dispatch' && inputs.only != 'Linux' && inputs.only != 'Browser' || !github.event.repository.private
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.only == 'Windows' && '["windows-latest"]' || inputs.only == 'macOS' && '["macos-latest"]' || '["windows-latest", "macos-latest"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      # (Windows with GCC: Microsoft's compiler allows no text as long as the game's shaders)
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static
+      - name: Configure (macOS)
+        if: runner.os == 'macOS'
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 4
+      # the quick ones: all of them take most of an hour here
+      - name: Test
+        shell: bash
+        run: |
+          build/libs/vehicle/vehicle_tests
+          for t in track tyre_heat gears ground touch lap_timer quick_play banking car; do build/tests/es_tests -sf="*test_race_$t*,*test_$t*" -m; done
+      - run: cmake --install build --prefix cold-intake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cold-intake-${{ runner.os }}
+          path: cold-intake
+
+  web:
+    name: Browser
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "Browser"]'), inputs.only) || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.69
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil python3-numpy
+      - run: emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-web -j 4 --target es-race
+      - run: tools/game-into-site build-web
+      - uses: actions/upload-artifact@v4
+        with: { name: play, path: website/static/play }

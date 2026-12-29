@@ -1,0 +1,26 @@
+/* an ember orange, dark enough for links on white */
+
+:root {
+  --ifm-color-primary: #a84a12;
+  --ifm-color-primary-dark: #97430f;
+  --ifm-color-primary-darker: #8f3f0f;
+  --ifm-color-primary-darkest: #75340c;
+  --ifm-color-primary-light: #b95113;
+  --ifm-color-primary-lighter: #c25514;
+  --ifm-color-primary-lightest: #db6017;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #f0a35c;
+  --ifm-color-primary-dark: #ed9340;
+  --ifm-color-primary-darker: #ec8b32;
+  --ifm-color-primary-darkest: #d67215;
+  --ifm-color-primary-light: #f3b378;
+  --ifm-color-primary-lighter: #f4bb86;
+  --ifm-color-primary-lightest: #fad9bb;
+  --ifm-background-color: #121110;
+  --docusaurus-highlighted-code-line-bg: rgba(240, 163, 92, 0.1);
+}
+

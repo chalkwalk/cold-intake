@@ -1,0 +1,9 @@
+# course car setup seconds: the computer driver's, written by es-race-laps; a car not here does not get round alone
+8 i6_pushrod 0 521.8
+8 i6_pushrod 2 520.3
+8 v8_crossplane_tube_headers 2 500.3
+9 i6_pushrod 0 647.9
+9 i6_pushrod 2 643.9
+9 v8_crossplane_tube_headers 2 616.4
+10 i6_pushrod 0 1024.8
+10 i6_pushrod 2 1016.9

@@ -1,0 +1,9 @@
+# (a hash of the presets is taken: the same bytes on every system)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.voice binary
+*.light binary
+*.otf binary
+*.esd binary

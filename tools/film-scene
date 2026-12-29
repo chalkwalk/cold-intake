@@ -1,0 +1,11 @@
+#!/bin/bash
+# film-scene OUT.mp4 CAR TRACK SECONDS [CAMERA]: a computer driver filmed, with sound, no window (race/main.cpp has the settings that pass
+# through the environment: ES_START_S, ES_HOUR, ES_WEATHER, ES_RACE, ES_SIZE, ES_VIDEO_FPS, ES_STANDING ...). ES_SETUP: 0 stock, 1 track, 2 rally, 3 drift.
+# ES_BIN: another build than build-$USER's.
+set -e
+[ $# -ge 4 ] || { sed -n 2,4p "$0"; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+mkdir -p "$t/es-race"; printf 'track %s\ncar %s\nsetup %s\n' "$3" "$2" "${ES_SETUP:-0}" > "$t/es-race/choices.txt"
+fps=${ES_VIDEO_FPS:-60}
+cd "$root"; XDG_DATA_HOME=$t SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ES_AUTODRIVE=${ES_AUTODRIVE:-lap} ES_CAMERA=${5:-tv} ES_NO_HUD=${ES_NO_HUD-1} \
+  ES_VIDEO_FPS=$fps ES_VIDEO_FRAMES=$(($4 * fps)) ES_VIDEO="$1" "${ES_BIN:-$root/build-$USER/race/cold-intake}" > "$1.log" 2>&1 || { tail -5 "$1.log" >&2; exit 1; }

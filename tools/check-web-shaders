@@ -1,0 +1,18 @@
+#!/bin/sh
+# Check every shader of the game against the browser's language (GLSL ES 3.00), without a browser: the native game writes
+# them out as the web build would send them, and glslangValidator reads them.
+set -e
+cd "$(dirname "$0")/.."
+D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+for q in "2 0 13" "3 3 22"; do set -- $q
+  mkdir -p "$D/$1"
+  ES_WEB_SHADERS="$D/$1" ES_TRACK=$1 ES_WEATHER=$2 ES_HOUR=$3 ES_BLUR=1 ES_RACE=1 SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=offscreen ES_SCREENSHOT="$D/s.ppm" ES_SCREENSHOT_AFTER=1 "build-$USER/race/cold-intake" i6 > /dev/null 2>> "$D/said"
+done
+bad=0
+for f in "$D"/*/*.vert "$D"/*/*.frag; do
+  if ! glslangValidator "$f" > "$D/log"; then bad=$((bad + 1)); grep ERROR "$D/log" | head -${LINES_EACH:-4}; [ -n "$KEEP" ] && cp "$f" "$KEEP/"; fi
+done
+echo "$(ls "$D"/*/*.vert "$D"/*/*.frag | wc -l) shaders, $bad refused"
+# (a value one program copies from another that no longer has it, or too many textures)
+! grep "^shader:" "$D/said" || bad=1
+[ $bad = 0 ]

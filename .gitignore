@@ -1,0 +1,11 @@
+/build-*/
+/build/
+__pycache__/
+*.wav
+/.superpowers/
+/shots/
+/dist/
+/website/node_modules/
+/website/build/
+/website/.docusaurus/
+/website/static/play/

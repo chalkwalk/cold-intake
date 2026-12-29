@@ -1,0 +1,266 @@
+# Parts every car shares: one corner (left front) of wheels, brakes and
+# suspension, each at its own pivot, and the steering wheel. build.sh puts this
+# in front of each body file (coupe.sculta, hatch.sculta, ...).
+#   tyre, rim, disc, caliper, upright: pivot at the wheel centre (axle along y)
+#   arm_lower, arm_upper: pivot at the inner (chassis) pivot; the arm lies along +y
+#   spring, damper: pivot at the top mount; the axis runs along -z, length 1
+#   wheel_steer: pivot at the hub, axis along +x
+# Right-side corners are the left ones turned 180 degrees about z.
+
+smooth(40)
+
+# the steering wheel turns: modelled at its hub, axis along +x
+wheel_steer = torus(0.18, 0.017, segs=40, rings=10) | rot(0, 90, 0)
+  | add(box(0.03, 0.34, 0.03))
+  | add(box(0.03, 0.03, 0.17, at=(0, 0, -0.085)))
+  | add(cyl(0.05, 0.06, axis=x))
+  | mat("wheel_leather", color=(0.04, 0.04, 0.04), metallic=0.0, roughness=0.7)
+
+# ---------- one corner (left front), each at its own pivot ----------
+# The wheel kit: every body calls these with its own sizes and spokes (2026-12-21).
+# R tyre radius, rb the bead's (rim) radius, w half the section width; lathe parts
+# are turned about z with the outboard face at +z, then laid over (+z -> +y).
+# tyre: a rim-protector rib at the bead, a bulged sidewall, a rounded shoulder
+def tyre_m(R, rb, w) = revolve([(rb, -(w-0.014)), (rb+0.005, -(w-0.003)), (rb+0.014, -(w+0.001)), (rb+0.022, -(w-0.002)), (rb+0.45*(R-rb), -(w+0.001)), (R-0.024, -(w-0.006)), (R-0.011, -(w-0.016)), (R-0.004, -(w-0.030)), (R-0.001, -(w-0.052)), (R, 0), (R-0.001, w-0.052), (R-0.004, w-0.030), (R-0.011, w-0.016), (R-0.024, w-0.006), (rb+0.45*(R-rb), w+0.001), (rb+0.022, w-0.002), (rb+0.014, w+0.001), (rb+0.005, w-0.003), (rb, w-0.014), (rb, -(w-0.014))], segs=64) | rot(90, 0, 0)
+  | mat("rubber", color=(0.035, 0.035, 0.035), metallic=0.0, roughness=0.85)
+# barrel with a rolled outer flange, a bead seat step and a drop centre
+def barrel_m(rb, w) = revolve([(rb, w-0.016), (rb+0.004, w-0.004), (rb+0.003, w+0.003), (rb-0.003, w+0.006), (rb-0.010, w+0.004), (rb-0.013, w-0.004), (rb-0.015, w-0.020), (rb-0.024, w-0.050), (rb-0.027, 0), (rb-0.022, -w), (rb, -w), (rb-0.010, 0), (rb, w-0.016)], segs=64)
+# a spoke's section at radius r: face at height f, half-width h, depth t, edges chamfered
+def spk(r, f, h, t) = (r, [(-f+0.011, h), (-f+0.0035, h*0.92), (-f, h*0.74), (-f, -h*0.74), (-f+0.0035, -h*0.92), (-f+0.011, -h), (-f+t, -h*0.60), (-f+t, h*0.60)])
+# a concave spoke from the hub (face f0, half-width h0) to the flange (f1, h1), flared where it lands
+def spoke_m(rb, f0, f1, h0, h1, t) = loft([spk(0.040, f0-0.004, h0*1.15, t), spk(0.040+0.30*(rb-0.052), f0+0.12*(f1-f0), h0, t), spk(0.040+0.62*(rb-0.052), f0+0.50*(f1-f0), 0.5*(h0+h1), t*0.86), spk(0.040+0.88*(rb-0.052), f0+0.90*(f1-f0), h1, t*0.7), spk(rb-0.014, f1, h1*1.22, t*0.7)], segs=8) | rot(0, 90, 0)
+# hub pad with n lug pockets and hex nuts at radius rp, and a domed centre cap
+def hub_m(f, r, n, rp) = revolve([(0, f-0.045), (r, f-0.045), (r, f-0.010), (r-0.005, f-0.004), (0.036, f-0.003), (0.034, f+0.003), (0.030, f+0.007), (0, f+0.009)], segs=40) | cut(cyl(0.0125, 0.03, segs=16), at=[(rp*cos(6.28319*(i+0.5)/n), rp*sin(6.28319*(i+0.5)/n), f+0.002) for i in range(n)]) | add(union([cyl(0.0088, 0.018, segs=6, at=(rp*cos(6.28319*(i+0.5)/n), rp*sin(6.28319*(i+0.5)/n), f-0.009)) for i in range(n)]))
+# n single spokes, or n close pairs spread by +-a degrees
+def spokes_m(n, sp) = union([sp | rot(0, 0, 360*i/n) for i in range(n)])
+def twins_m(n, sp, a) = union([sp | rot(0, 0, 360*i/n + a) for i in range(n)]) | add(union([sp | rot(0, 0, 360*i/n - a) for i in range(n)]))
+def lay(m) = m | rot(-90, 0, 0)
+# brakes: a vented rotor of radius R with a hat, centred at height yy on the axle, and
+# a four-pot caliper over its rear edge with a window over the pads
+def arcp(r, a0, a1, n) = [(r*cos(a0 + (a1-a0)*k/n), r*sin(a0 + (a1-a0)*k/n)) for k in range(n+1)]
+def rotor_m(R, yy) = (revolve([(R-0.075, -0.015), (R, -0.015), (R, -0.005), (R-0.02, -0.005), (R-0.02, 0.005), (R, 0.005), (R, 0.015), (R-0.075, 0.015), (R-0.075, -0.015)], segs=64) | rot(-90, 0, 0) | move(0, yy, 0) | mat("disc", color=(0.56, 0.56, 0.57), metallic=1.0, roughness=0.34))
+  | add(revolve([(R-0.076, -0.010), (R-0.076, 0.008), (R-0.086, 0.030), (0.040, 0.034), (0.040, 0.010), (R-0.092, 0.010), (R-0.092, -0.010), (R-0.076, -0.010)], segs=40) | rot(-90, 0, 0) | move(0, yy, 0) | mat("steel", color=(0.20, 0.20, 0.21), metallic=0.8, roughness=0.45))
+def caliper_m(R, yy) = extrude2d(arcp(R+0.017, 2.05, 3.05, 10) + arcp(R-0.062, 2.98, 2.12, 8), -(yy+0.052), -(yy-0.052)) | rot(90, 0, 0) | bevel("sharp", 0.006, 1) | cut(cyl(R+0.006, 0.036, axis="y", segs=64, at=(0, yy, 0))) | cut(extrude2d(arcp(R+0.03, 2.38, 2.72, 5) + arcp(R-0.030, 2.72, 2.38, 5), -(yy+0.030), -(yy-0.030)) | rot(90, 0, 0))
+
+# the default 18" wheel: five broad concave spokes
+tyre = tyre_m(0.320, 0.229, 0.112)
+rim = lay(barrel_m(0.229, 0.106) | add(spokes_m(5, spoke_m(0.229, 0.078, 0.096, 0.038, 0.027, 0.040))) | add(hub_m(0.080, 0.074, 5, 0.053)))
+  | mat("alloy", color=(0.36, 0.37, 0.40), metallic=0.90, roughness=0.30)
+disc = rotor_m(0.180, -0.030)
+caliper = caliper_m(0.180, -0.030) | mat("caliper", color=(0.80, 0.55, 0.04), metallic=0.0, roughness=0.35)
+upright = box(0.07, 0.05, 0.34, at=(0, -0.105, 0.0))
+  | add(cyl(0.05, 0.08, axis=y, at=(0, -0.08, 0)))
+  | mat("steel", color=(0.30, 0.31, 0.33), metallic=0.8, roughness=0.45)
+# arms from the inner pivot (origin) out along +y to the ball joint
+arm_lower = tube([(0.16, 0, 0), (0, 0.42, 0), (-0.16, 0, 0)], r=0.018)
+  | mat("steel", color=(0.30, 0.31, 0.33), metallic=0.8, roughness=0.45)
+arm_upper = tube([(0.12, 0, 0), (0, 0.31, 0), (-0.12, 0, 0)], r=0.015)
+  | mat("steel", color=(0.30, 0.31, 0.33), metallic=0.8, roughness=0.45)
+# coil spring and damper, from the top mount (origin) down 1 unit
+spring = tube([(0.055*cos(0.35*i), 0.055*sin(0.35*i), -0.05 - 0.9*i/130) for i in range(131)], r=0.009)
+  | mat("spring", color=(0.08, 0.14, 0.28), metallic=0.2, roughness=0.55)
+damper = cyl(0.026, 0.60, z0=-0.62)
+  | add(cyl(0.012, 0.42, z0=-0.98))
+  | mat("steel", color=(0.30, 0.31, 0.33), metallic=0.8, roughness=0.45)
+
+# pivots for the renderer (set last)
+tyre = tyre | pivot((0, 0, 0))
+rim = rim | pivot((0, 0, 0))
+disc = disc | pivot((0, 0, 0))
+caliper = caliper | pivot((0, 0, 0))
+upright = upright | pivot((0, 0, 0))
+arm_lower = arm_lower | pivot((0, 0, 0))
+arm_upper = arm_upper | pivot((0, 0, 0))
+spring = spring | pivot((0, 0, 0))
+damper = damper | pivot((0, 0, 0))
+wheel_steer = wheel_steer | pivot((0, 0, 0))
+
+# ---------- interior macros (the bodies place and colour them) ----------
+# dash with its lower panel and the firewall below, front face at x
+def dash_m(x, z) = box(0.35, 1.50, 0.18, at=(x, 0, z)) | add(box(0.25, 1.40, 0.05, at=(x - 0.12, 0, z - 0.10))) | add(box(0.05, 1.50, 0.56, at=(x + 0.04, 0, z - 0.35)))
+# door cards, floor and rear bulkhead of a cabin from xr to xf, half-width w
+def cabin_m(xf, xr, zf, zb, w) = box(xf - xr, 0.04, zb - zf, at=((xf + xr) / 2, w, (zf + zb) / 2)) | add(box(xf - xr, 0.04, zb - zf, at=((xf + xr) / 2, -w, (zf + zb) / 2))) | add(box(xf - xr, 2 * w, 0.04, at=((xf + xr) / 2, 0, zf))) | add(box(0.04, 2 * w - 0.1, zb - zf + 0.1, at=(xr, 0, (zf + zb) / 2 + 0.05)))
+# a bolstered seat with a headrest: cushion front at x + 0.25, back raked 14 degrees
+def seat_m(x, y, z) = (box(0.50, 0.32, 0.11) | bevel("all", 0.022, 2) | move(x, y, z))
+  | add(union([box(0.46, 0.085, 0.16) | bevel("all", 0.026, 2) | move(x + 0.005, y + s*0.195, z + 0.018) for s in [1, -1]]))
+  | add((box(0.11, 0.31, 0.60) | bevel("all", 0.024, 2) | add(union([box(0.17, 0.085, 0.46) | bevel("all", 0.028, 2) | move(0.028, s*0.190, -0.03) for s in [1, -1]])) | add(box(0.085, 0.25, 0.16) | bevel("all", 0.026, 2) | move(-0.005, 0, 0.395)) | add(cyl(0.007, 0.12, segs=8), at=[(-0.01, 0.06, 0.32), (-0.01, -0.06, 0.32)])) | rot(0, -14, 0) | move(x - 0.29, y, z + 0.32))
+def headliner_m(xf, xr, z, w) = box(xf - xr, 2 * w, 0.02, at=((xf + xr) / 2, 0, z))
+def gauges_m(gx, gy, gz) = [cyl(0.055, 0.02, axis=x, at=(gx, gy + d, gz)) for d in [-0.07, 0.07]]
+
+# ---------- cabin kit ----------
+# All in the model frame. (x, z): the dash's middle, as in dash_m. (gx, gy, gz): the
+# middle of the two dials. (hx, hy, hz): the steering wheel's hub (CarStyle). Each piece is
+# raw; the body clips them to its inside (its own `incab`) and gives them their materials.
+def xsec_m(pts, y0, y1) = extrude2d(pts, -y1, -y0) | rot(90, 0, 0)
+def pair_y_(m) = m | add(m | scale(1, -1, 1))
+def cbox_m(x0, x1, y0, y1, z0, z1, r) = box(x1-x0, y1-y0, z1-z0) | bevel("all", r, 2) | move((x0+x1)/2, (y0+y1)/2, (z0+z1)/2)
+# padded top with a rolled edge; the accent strip under it; the knee roll and bulkhead
+def dashtop_m(x, z) = xsec_m([(x+0.175, z+0.006), (x+0.175, z+0.088), (x-0.070, z+0.090), (x-0.125, z+0.083), (x-0.160, z+0.066), (x-0.177, z+0.042), (x-0.179, z+0.022), (x-0.170, z+0.006)], -0.75, 0.75)
+def dashstrip_m(x, z) = xsec_m([(x+0.10, z-0.034), (x+0.10, z+0.0055), (x-0.176, z+0.0055), (x-0.178, z-0.002), (x-0.177, z-0.030), (x-0.174, z-0.034)], -0.75, 0.75)
+def dashknee_m(x, z) = xsec_m([(x+0.065, z-0.300), (x+0.170, z-0.0345), (x-0.160, z-0.0345), (x-0.166, z-0.060), (x-0.162, z-0.105), (x-0.135, z-0.165), (x-0.060, z-0.235), (x+0.015, z-0.285)], -0.75, 0.75)
+def firewall_m(x, z) = box(0.05, 1.50, 0.40, at=(x + 0.10, 0, z - 0.43))
+# instrument hood: a rounded shroud round both dials, open to the driver
+def hoodsec_(gy, gz, g) = [(gy-0.148+g, gz-0.066+g), (gy+0.148-g, gz-0.066+g), (gy+0.150-g, gz+0.030), (gy+0.132-g, gz+0.062-g), (gy+0.085, gz+0.078-g), (gy, gz+0.082-g), (gy-0.085, gz+0.078-g), (gy-0.132+g, gz+0.062-g), (gy-0.150+g, gz+0.030)]
+def hood_m(gx, gy, gz) = extrude2d(hoodsec_(gy, gz, 0), gx - 0.052, gx + 0.16) | rot(90, 0, 90)
+def hoodcut_m(gx, gy, gz) = extrude2d(hoodsec_(gy, gz, 0.0095), gx - 0.17, gx - 0.003) | rot(90, 0, 90)
+# dial marks: eleven, 0 to 10, over 250 degrees; the last two are the red ones
+def tick_(gx, y, gz, i) = box(0.001, 0.0030 - 0.0012*(i % 2), 0.0120 - 0.0045*(i % 2), at=(0, 0, 0.0455 + 0.0022*(i % 2))) | rot(25*i - 125, 0, 0) | move(gx - 0.0112, y, gz)
+def ticks_m(gx, gy, gz, i0, i1) = union([tick_(gx, gy - 0.07, gz, i) for i in range(i0, i1)] + [tick_(gx, gy + 0.07, gz, i) for i in range(i0, i1)])
+def bezels_m(gx, gy, gz) = union([torus(0.0596, 0.0032, segs=40, rings=8) | rot(0, 90, 0) | move(gx - 0.011, gy + d, gz) for d in [-0.07, 0.07]])
+# air vents: slatted oblongs, or eyeballs
+def ventr_(x, y, z) = (box(0.020, 0.135, 0.040) | cut(box(0.03, 0.123, 0.028, at=(-0.008, 0, 0))) | add(union([box(0.012, 0.126, 0.0035) | rot(0, 25, 0) | move(-0.001, 0, k*0.0085) for k in [-1, 0, 1]])) | add(box(0.008, 0.006, 0.030, at=(-0.006, 0, 0)))) | move(x, y, z)
+def vento_(x, y, z) = (torus(0.029, 0.005, segs=32, rings=8) | rot(0, 90, 0) | add(union([box(0.008, 2*sqrt(0.0009 - k*k*0.0001), 0.0035, at=(0, 0, k*0.010)) for k in [-2, -1, 0, 1, 2]]))) | move(x, y, z)
+def ventsr_m(x, z) = union([ventr_(x - 0.176, y, z + 0.032) for y in [-0.64, -0.077, 0.077, 0.655]])
+def ventso_m(x, z) = union([vento_(x - 0.178, y, z + 0.034) for y in [-0.64, -0.055, 0.055, 0.655]])
+# centre stack, and what is on it: radio or screen, and three knobs
+def stack_m(x, z, zf) = xsec_m([(x+0.02, z-0.036), (x-0.176, z-0.036), (x-0.192, z-0.058), (x-0.206, z-0.200), (x-0.200, z-0.300), (x-0.130, zf+0.10), (x+0.02, zf+0.10)], -0.118, 0.118)
+def onstack_(m, x, z, dz) = m | rot(0, 5.8, 0) | move(x - 0.1945 - 0.1*(0 - dz - 0.085), 0, z + dz)
+def screen_m(x, z) = onstack_(box(0.008, 0.196, 0.098) | bevel("all", 0.003, 1), x, z, -0.112)
+def radio_m(x, z) = onstack_(box(0.008, 0.180, 0.050) | bevel("all", 0.002, 1), x, z, -0.092)
+def knobs_m(x, z, dz) = onstack_(union([cyl(0.0165, 0.020, axis="x", segs=20, at=(-0.010, y, 0)) | add(box(0.024, 0.0035, 0.026, at=(-0.011, y, 0))) for y in [-0.066, 0, 0.066]]), x, z, dz)
+def switches_m(x, z, dz) = onstack_(union([box(0.014, 0.019, 0.026, at=(-0.006, 0.030*(k % 7 - 3), 0.040*(k // 7))) for k in range(14)]), x, z, dz)
+# tunnel between the seats, from under the stack to xr: armrest box, lever, handbrake
+def tunnel_m(x, xr, zf) = xsec_m([(x, zf+0.02), (x, zf+0.215), (x-0.36, zf+0.190), (xr+0.02, zf+0.190), (xr+0.02, zf+0.02)], -0.088, 0.088)
+def armrest_m(xa, zf) = cbox_m(xa - 0.30, xa, -0.080, 0.080, zf + 0.195, zf + 0.265, 0.016)
+def gaiter_m(xl, zf) = loft([(zf + 0.186, [(xl+0.052, -0.045), (xl+0.052, 0.045), (xl-0.052, 0.045), (xl-0.052, -0.045)]), (zf + 0.225, [(xl+0.030, -0.026), (xl+0.030, 0.026), (xl-0.034, 0.026), (xl-0.034, -0.026)]), (zf + 0.268, [(xl+0.008, -0.010), (xl+0.008, 0.010), (xl-0.014, 0.010), (xl-0.014, -0.010)])])
+def lever_m(xl, zf, h) = tube([(xl - 0.003, 0, zf + 0.262), (xl - 0.012, 0, zf + 0.262 + h)], r=0.0065)
+def knob_m(xl, zf, h) = sphere(0.0235, segs=20, rings=12) | scale(1, 1, 1.12) | move(xl - 0.013, 0, zf + 0.275 + h)
+def handbrake_m(xh, zf) = tube([(xh, 0.046, zf + 0.200), (xh - 0.19, 0.046, zf + 0.262)], r=0.0125)
+# steering column behind the wheel (tilted as the wheel, 20 degrees) with two stalks
+def column_m(hx, hy, hz) = (cyl(0.034, 0.40, axis="x", at=(0.25, 0, 0)) | add(box(0.13, 0.082, 0.088) | bevel("all", 0.018, 2) | move(0.115, 0, -0.004)) | add(tube([(0.085, 0.035, 0.010), (0.070, 0.150, 0.026)], r=0.0055)) | add(tube([(0.085, -0.035, 0.010), (0.070, -0.150, 0.026)], r=0.0055))) | rot(0, 20.05, 0) | move(hx, hy, hz)
+def pedals_m(x, hy, zf) = union([box(0.014, w, 0.075) | rot(0, 24, 0) | move(x + 0.02, hy + d, zf + 0.165) | add(tube([(x + 0.028, hy + d, zf + 0.19), (x + 0.075, hy + d, zf + 0.36)], r=0.007)) for d, w in [(0.085, 0.062), (0.0, 0.066), (0.0 - 0.080, 0.046)]])
+# door furniture on the card at half-width w: padded insert, armrest, pull, speaker, pocket
+def doorsoft_m(xc, w, zb) = union([cbox_m(xc - 0.40, xc + 0.34, s*(w - 0.026) - 0.012, s*(w - 0.026) + 0.012, zb - 0.225, zb - 0.075, 0.006) | add(cbox_m(xc - 0.34, xc + 0.12, s*(w - 0.055) - 0.036, s*(w - 0.055) + 0.036, zb - 0.285, zb - 0.236, 0.013)) for s in [1, -1]])
+def doortrim_m(xc, w, zb) = union([tube(bezier([(xc + 0.27, s*(w - 0.030), zb - 0.105), (xc + 0.25, s*(w - 0.062), zb - 0.105), (xc + 0.17, s*(w - 0.062), zb - 0.105), (xc + 0.15, s*(w - 0.030), zb - 0.105)], segs=10), r=0.0065) | add(torus(0.070, 0.004, segs=32, rings=8) | rot(90, 0, 0) | move(xc + 0.22, s*(w - 0.023), zb - 0.40)) for s in [1, -1]])
+def speakers_m(xc, w, zb) = pair_y_(cyl(0.0655, 0.012, axis="y", segs=32, at=(xc + 0.22, w - 0.024, zb - 0.40)))
+# pleats of a seat_m: seven cross rolls up the backrest, five along the cushion
+def pleats_m(x, y, z) = union([cyl(0.029, 0.255, axis="y", segs=14) | scale(1, 1, 0.50) | rot(0, 0, 0) | move(x - 0.17 + 0.082*k, y, z + 0.052) for k in range(5)])
+  | add(union([cyl(0.029, 0.245, axis="y", segs=14) | scale(0.50, 1, 1) | move(0.050, 0, -0.17 + 0.066*k) for k in range(7)]) | rot(0, -14, 0) | move(x - 0.29, y, z + 0.32))
+# a door mirror's housing: a flat back (its glass, at x0), rounded corners, and a front that curves away to every side; and its foot
+def mirror_m(x0, x1, y0, y1, z0, z1) = bx(x0, x1, y0, y1, z0, z1) | bevel("all", 0.007, 2)
+  | intersect(sphere(1.0, segs=40, rings=24) | scale(1.05 * (x1 - x0), 0.545 * (y1 - y0), 0.55 * (z1 - z0)) | move(x0 + 0.02 * (x1 - x0), 0.5 * (y0 + y1), 0.5 * (z0 + z1)))
+def mirrorfoot_m(x0, x1, y0, y1, z0, z1) = bx(x0, x1, y0, y1, z0, z1) | bevel("all", 0.42 * (z1 - z0), 3)
+# interior mirror hung from the screen's top rail at (x, z)
+def mirrorin_m(x, z) = box(0.026, 0.235, 0.062) | bevel("all", 0.011, 2) | rot(0, 8, 0) | move(x, 0, z)
+# ---------- cabin kit, second part: what makes each car's cabin its own ----------
+# dials: D is a list of (y, radius); the rev counter first (the left one)
+def dials_m(gx, gz, D) = union([cyl(r, 0.02, axis="x", segs=48, at=(gx, y, gz)) for y, r in D])
+def tickr_(gx, y, gz, r, i) = box(0.001, 0.0030 - 0.0012*(i % 2), 0.0120 - 0.0045*(i % 2), at=(0, 0, 0.0455 + 0.0022*(i % 2))) | rot(25*i - 125, 0, 0) | scale(1, r/0.055, r/0.055) | move(gx - 0.0112, y, gz)
+def dmarks_m(gx, gz, D, i0, i1) = union([union([tickr_(gx, y, gz, r, i) for i in range(i0, i1)]) for y, r in D])
+def dbezels_m(gx, gz, D) = union([torus(r + 0.0040, 0.0030, segs=48, rings=8) | rot(0, 90, 0) | move(gx - 0.011, y, gz) for y, r in D])
+# small gauges (oil, water, volts) in a row: discs, rims, and marks with a needle at rest near the middle
+def sdials_m(gx, gz, Y, r) = union([cyl(r, 0.012, axis="x", segs=32, at=(gx, y, gz)) for y in Y])
+def srims_m(gx, gz, Y, r) = union([torus(r + 0.0026, 0.0024, segs=32, rings=8) | rot(0, 90, 0) | move(gx - 0.007, y, gz) for y in Y])
+def smark_(r, a, l, w) = box(0.0008, w, l, at=(0, 0, r*0.84 - l/2)) | rot(a, 0, 0)
+def smarks_m(gx, gz, Y, r) = union([union([smark_(r, a, r*0.20, 0.0016) for a in [-60, -30, 0, 30, 60]]) | add(smark_(r, -12, r*0.78, 0.0018)) | move(gx - 0.0066, y, gz) for y in Y])
+# instrument housings: a square-cut box; a tube round one dial, its top drawn out as a visor
+def boxhood_m(gx, gy, gz, w, lo, hi) = cbox_m(gx - 0.062, gx + 0.16, gy - w, gy + w, gz - lo, gz + hi, 0.007)
+def boxcut_m(gx, gy, gz, w, lo, hi) = box(0.17, 2*w - 0.020, lo + hi - 0.020, at=(gx - 0.088, gy, gz + (hi - lo)/2))
+def podhood_m(gx, gz, D) = union([cyl(r + 0.0150, 0.205, axis="x", segs=48, at=(gx + 0.0475, y, gz)) for y, r in D])
+def podcut_m(gx, gz, D) = union([cyl(r + 0.0080, 0.17, axis="x", segs=48, at=(gx - 0.088, y, gz)) for y, r in D])
+# dash sections, face at x - 0.18 and top at z + 0.09 as dashtop_m's. Upright and square, with an open
+# shelf under it; a tall flat face under a padded brow; a thin wing, dished below
+def dashbox_m(x, z, w) = xsec_m([(x+0.175, z-0.030), (x+0.175, z+0.088), (x-0.165, z+0.090), (x-0.179, z+0.084), (x-0.183, z+0.074), (x-0.183, z+0.004), (x-0.179, z-0.030)], -w, w)
+def dashshelf_m(x, z, w) = xsec_m([(x+0.120, z-0.170), (x+0.120, z-0.150), (x-0.150, z-0.140), (x-0.152, z-0.112), (x-0.168, z-0.112), (x-0.172, z-0.156), (x-0.160, z-0.168)], -w, w)
+def dashbrow_m(x, z, w) = xsec_m([(x+0.175, z+0.0705), (x+0.175, z+0.088), (x-0.120, z+0.095), (x-0.185, z+0.092), (x-0.204, z+0.083), (x-0.206, z+0.074), (x-0.198, z+0.0705)], -w, w)
+def dashface_m(x, z, lo, w) = xsec_m([(x-0.120, z-lo), (x-0.120, z+0.0700), (x-0.176, z+0.0700), (x-0.180, z-lo)], -w, w)
+def dashwing_m(x, z, w) = xsec_m([(x+0.175, z+0.030), (x+0.175, z+0.088), (x-0.060, z+0.090), (x-0.130, z+0.080), (x-0.170, z+0.060), (x-0.182, z+0.040), (x-0.180, z+0.026), (x-0.150, z+0.012), (x-0.060, z+0.006)], -w, w)
+# air vents where a body wants them: square, eyeball, and three-bladed turbines
+def ventsq_m(x, z, dz, Y) = union([ventr_(0, 0, 0) | scale(1, 0.80, 1.12) | move(x - 0.181, y, z + dz) for y in Y])
+def ventse_m(x, z, dz, Y) = union([vento_(x - 0.180, y, z + dz) for y in Y])
+def ventst_m(x, z, dz, Y) = union([torus(0.031, 0.0055, segs=32, rings=8) | rot(0, 90, 0) | add(cyl(0.010, 0.012, axis="x", segs=20, at=(-0.003, 0, 0))) | add(union([box(0.006, 0.0035, 0.026, at=(0, 0, 0.018)) | rot(60*k, 0, 0) for k in range(6)])) | move(x - 0.180, y, z + dz) for y in Y])
+# toggle switches in a row on a face at x0; a display standing on or in front of the dash, tilted to the driver
+def toggles_m(x0, z0, Y) = union([cyl(0.0075, 0.006, axis="x", segs=6, at=(x0 - 0.002, y, z0)) | add(tube([(x0 - 0.004, y, z0), (x0 - 0.024, y, z0 + 0.010)], r=0.0028)) for y in Y])
+def slab_m(x, y, z, w, h) = box(0.014, w, h) | bevel("all", 0.0045, 2) | rot(0, -8, 0) | move(x, y, z)
+# what is on a display w by h (thin, facing -x, about the origin): roads and a route; a list of lines
+def ln_(y, dz, a, l, t) = box(0.0012, t, l) | rot(a, 0, 0) | move(0, y, dz)
+def mapart_m(w, h) = union([ln_(0.18*w, -0.12*h, 8, 0.72*h, 0.0030), ln_(-0.05*w, 0.10*h, 74, 0.70*w, 0.0016), ln_(0.02*w, -0.26*h, 96, 0.80*w, 0.0016), ln_(-0.26*w, 0.0, -14, 0.84*h, 0.0016), ln_(0.34*w, 0.05*h, 20, 0.70*h, 0.0012)]) | intersect(box(0.01, w, h))
+def routeart_m(w, h) = union([ln_(0.055*w, -0.16*h, 0, 0.60*h, 0.0045), ln_(-0.10*w, 0.135*h, 90, 0.32*w, 0.0045), ln_(-0.255*w, 0.27*h, 0, 0.30*h, 0.0045)]) | add(cyl(0.0055, 0.0012, axis="x", segs=20, at=(0, 0.055*w, -0.42*h)))
+def listart_m(w, h) = union([box(0.0012, w*l, 0.0055, at=(0, 0.5*w*(1 - l), h*(0.36 - 0.18*k))) for k, l in [(0, 0.55), (1, 0.95), (2, 0.80), (3, 0.90), (4, 0.62)]])
+def onslab_(m, x, y, z) = m | rot(0, -8, 0) | move(x, y, z)
+# console between the seats: high and flat from the dash to xr; a bare tunnel hump
+def consolehi_m(x, xr, zf, w) = xsec_m([(x, zf+0.02), (x, zf+0.300), (x-0.24, zf+0.262), (xr+0.04, zf+0.250), (xr+0.02, zf+0.235), (xr+0.02, zf+0.02)], -w, w)
+def hump_m(x, xr, zf, h) = cbox_m(xr, x, -0.130, 0.130, zf + 0.02, zf + h, 0.028)
+# an open metal gate, its plate slotted for six ratios, and the lever standing in it
+def gate_m(xl, zt) = box(0.150, 0.098, 0.006) | cut(union([box(0.104, 0.009, 0.05, at=(0, y, 0)) for y in [-0.028, 0, 0.028]])) | cut(box(0.009, 0.062, 0.05)) | move(xl, 0, zt)
+# competition seat: a one-piece shell with deep sides, wings at the head and slots for the belts
+def bucket_m(x, y, z) = (cbox_m(x - 0.24, x + 0.25, y - 0.17, y + 0.17, z - 0.055, z + 0.020, 0.020)
+  | add(union([xsec_m([(x+0.235, z-0.050), (x+0.225, z+0.070), (x+0.02, z+0.135), (x-0.20, z+0.150), (x-0.25, z-0.050)], y + s*0.200 - 0.028, y + s*0.200 + 0.028) for s in [1, -1]]))
+  | add(((box(0.060, 0.360, 0.86) | bevel("all", 0.020, 2)) | cut(union([box(0.2, 0.070, 0.036, at=(0, s*0.085, 0.215)) for s in [1, -1]]))
+    | add(union([box(0.150, 0.042, 0.46) | bevel("all", 0.018, 2) | move(0.050, s*0.196, -0.15) for s in [1, -1]]))
+    | add(union([box(0.120, 0.036, 0.20) | bevel("all", 0.016, 2) | move(0.040, s*0.172, 0.325) for s in [1, -1]]))) | rot(0, -14, 0) | move(x - 0.32, y, z + 0.42)))
+def harness_m(x, y, z) = union([box(0.006, 0.050, 0.62) | move(0.036, s*0.075, -0.10) for s in [1, -1]]) | rot(0, -14, 0) | move(x - 0.32, y, z + 0.42) | add(box(0.040, 0.075, 0.010, at=(x - 0.14, y, z + 0.030)))
+# a bench across the cab
+def bench_m(x, z, w) = cbox_m(x - 0.27, x + 0.25, -w, w, z - 0.07, z + 0.075, 0.030) | add(box(0.13, 2*w, 0.56) | bevel("all", 0.034, 2) | rot(0, -13, 0) | move(x - 0.32, 0, z + 0.31))
+def benchpleats_m(x, z, w) = union([cbox_m(x - 0.20, x + 0.20, -w + 0.03 + 0.105*k, -w + 0.127 + 0.105*k, z + 0.060, z + 0.088, 0.010) for k in range(floor((2*w - 0.06)/0.105))])
+
+# needle: along +z from the dial's centre, laid on its face; the renderer turns it
+needle = (box(0.0014, 0.0032, 0.052, at=(0, 0, 0.019)) | add(cyl(0.0068, 0.004, axis="x", segs=18)))
+  | mat("gauge_mark", color=(0.95, 0.16, 0.03), metallic=0.0, roughness=0.5) | pivot((0, 0, 0))
+
+# ---------- steering wheels (hub at the origin, axis +x, the driver on the -x side) ----------
+def black_leather(m) = m | mat("wheel_leather", color=(0.055, 0.055, 0.058), metallic=0.0, roughness=0.62)
+def wrim_(r, t) = torus(r, t, segs=48, rings=12) | rot(0, 90, 0)
+def spoke_bar_(a, w, r0, r1, t) = box(t, w, r1 - r0, at=(0, 0, (r0 + r1)/2)) | rot(a, 0, 0)
+# three broad padded spokes and a round pad (hatch, coupe, supercar)
+def wheel_sport_m() = black_leather(wrim_(0.180, 0.0165) | add(union([spoke_bar_(a, 0.046, 0.03, 0.172, 0.018) for a in [90, -90, 180]])) | add(cyl(0.058, 0.040, axis="x", at=(-0.006, 0, 0)) | bevel("all", 0.007, 2)))
+  | add(union([spoke_bar_(a, 0.020, 0.070, 0.150, 0.004) | move(-0.0112, 0, 0) for a in [90, -90, 180]]) | add(cyl(0.017, 0.004, axis="x", at=(-0.0275, 0, 0))) | mat("alloy", color=(0.55, 0.56, 0.58), metallic=0.9, roughness=0.30)) | pivot((0, 0, 0))
+# thin rim, three drilled alloy spokes, small boss (muscle, gt); c: the rim's colour
+def wheel_classic_m(c, t) = (wrim_(0.182, t) | mat("wheel_leather", color=c, metallic=0.0, roughness=0.32))
+  | add(union([spoke_bar_(a, 0.034, 0.03, 0.178, 0.006) | cut(union([cyl(d, 0.05, axis="x", at=(0, 0, h)) for h, d in [(0.076, 0.0105), (0.106, 0.009), (0.133, 0.0075)]]) | rot(a, 0, 0)) for a in [90, -90, 180]]) | cut(wrim_(0.182, t)) | mat("alloy", color=(0.74, 0.75, 0.77), metallic=0.92, roughness=0.22))
+  | add(cyl(0.043, 0.030, axis="x", at=(-0.006, 0, 0)) | mat("lacquer", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.2)) | pivot((0, 0, 0))
+# thick rim, wide airbag pad, spokes at 9, 3 and a split 6, switches and bright edges (saloon, truck)
+def wheel_airbag_m() = black_leather(wrim_(0.182, 0.0180) | add(box(0.040, 0.152, 0.110) | bevel("all", 0.0185, 3) | move(-0.008, 0, -0.004)) | add(union([spoke_bar_(a, 0.048, 0.05, 0.174, 0.020) for a in [90, -90]] + [spoke_bar_(a, 0.026, 0.05, 0.174, 0.018) for a in [163, -163]])))
+  | add(union([box(0.006, 0.044, 0.030, at=(-0.0118, s*0.119, 0)) for s in [1, -1]]) | mat("lacquer", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.2))
+  | add(union([box(0.005, 0.006, 0.040, at=(-0.0116, s*0.148, 0)) for s in [1, -1]]) | add(torus(0.018, 0.0022, segs=28, rings=6) | rot(0, 90, 0) | move(-0.0285, 0, 0.006)) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.2)) | pivot((0, 0, 0))
+# competition: suede rim with a yellow top mark, flat drilled spokes, bolted boss (rally)
+def wheel_comp_m() = (wrim_(0.180, 0.0170) | mat("wheel_leather", color=(0.050, 0.050, 0.053), metallic=0.0, roughness=0.95))
+  | add(torus(0.180, 0.0176, segs=96, rings=12) | rot(0, 90, 0) | intersect(box(0.05, 0.028, 0.05, at=(0, 0, 0.18))) | cut(wrim_(0.180, 0.0170)) | mat("wheel_leather", color=(0.85, 0.62, 0.03), metallic=0.0, roughness=0.9))
+  | add(union([spoke_bar_(a, 0.040, 0.02, 0.172, 0.005) | cut(cyl(0.011, 0.05, axis="x", at=(0, 0, 0.100)) | rot(a, 0, 0)) for a in [90, -90, 180]]) | cut(wrim_(0.180, 0.0170)) | mat("lacquer", color=(0.02, 0.02, 0.022), metallic=0.0, roughness=0.35))
+  | add(cyl(0.040, 0.022, axis="x", at=(-0.008, 0, 0)) | add(union([cyl(0.005, 0.028, axis="x", segs=8, at=(-0.010, 0.031*cos(1.0472*k), 0.031*sin(1.0472*k))) for k in range(6)])) | mat("alloy", color=(0.60, 0.08, 0.05), metallic=0.8, roughness=0.3)) | pivot((0, 0, 0))
+
+# flat-bottomed, suede, two broad spokes low and a single one down: switches in the open face (fastback)
+def wheel_ev_m() = black_leather(wrim_(0.178, 0.0175) | cut(box(0.1, 0.4, 0.1, at=(0, 0, -0.190))) | add(tube([(0, -0.108, -0.141), (0, 0.108, -0.141)], r=0.0172)) | add(box(0.034, 0.128, 0.096) | bevel("all", 0.016, 3) | move(-0.006, 0, 0)) | add(union([box(0.020, 0.110, 0.036, at=(0, s*0.112, 0.004)) for s in [1, -1]])))
+  | add(union([box(0.006, 0.062, 0.026, at=(-0.0118, s*0.108, 0.004)) for s in [1, -1]]) | mat("lacquer", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.15))
+  | add(union([cyl(0.014, 0.012, axis="x", segs=24, at=(-0.012, s*0.066, -0.052)) for s in [1, -1]]) | mat("lacquer", color=(0.10, 0.34, 0.62), metallic=0.0, roughness=0.25))
+  | add(union([box(0.003, 0.006, 0.006, at=(-0.0240, 0.018*(k - 1), 0.010)) for k in range(3)]) | mat("alloy", color=(0.70, 0.72, 0.75), metallic=0.9, roughness=0.25)) | pivot((0, 0, 0))
+# small, thick, flat-bottomed, bolted boss, three solid spokes (supercar)
+def wheel_track_m() = (wrim_(0.172, 0.0175) | cut(box(0.1, 0.4, 0.1, at=(0, 0, -0.186))) | add(tube([(0, -0.102, -0.138), (0, 0.102, -0.138)], r=0.0172)) | mat("wheel_leather", color=(0.045, 0.045, 0.048), metallic=0.0, roughness=0.95))
+  | add(union([spoke_bar_(a, 0.036, 0.02, 0.164, 0.006) for a in [98, -98]] + [spoke_bar_(180, 0.044, 0.02, 0.130, 0.006)]) | cut(wrim_(0.172, 0.0175)) | mat("alloy", color=(0.14, 0.14, 0.15), metallic=0.85, roughness=0.38))
+  | add(cyl(0.040, 0.026, axis="x", at=(-0.010, 0, 0)) | mat("lacquer", color=(0.75, 0.52, 0.02), metallic=0.0, roughness=0.22))
+  | add(union([cyl(0.0042, 0.010, axis="x", segs=8, at=(-0.007, 0.052*cos(1.0472*k), 0.052*sin(1.0472*k))) for k in range(6)]) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.2)) | pivot((0, 0, 0))
+# big and thin, two wide flat spokes with a horn bar (truck)
+def wheel_truck_m() = black_leather(wrim_(0.200, 0.0135) | add(box(0.026, 0.150, 0.070) | bevel("all", 0.012, 2) | move(-0.004, 0, 0)) | add(union([box(0.014, 0.130, 0.040, at=(0, s*0.128, -0.004)) for s in [1, -1]]) | cut(wrim_(0.200, 0.010))))
+  | add(union([box(0.005, 0.100, 0.010, at=(-0.0085, s*0.122, -0.004)) for s in [1, -1]]) | add(cyl(0.020, 0.005, axis="x", segs=28, at=(-0.0185, 0, 0))) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.2)) | pivot((0, 0, 0))
+
+# ---------- body fittings ----------
+# A wheel-arch flare: a ring about the axle at (ax, az) whose outer face stands at
+# half-width yo at the opening (radius r) and falls away under the skin at r + d, so it
+# grows out of the side; rolled 22 mm inboard at the lip. Both sides; cut the ring's
+# hidden inboard part with the skin.
+def flare_m(ax, az, r, d, yo, drop) = union([revolve([(r, yo-0.075), (r, yo-0.004), (r+0.004, yo), (r+0.016, yo+0.001), (r+0.36*d, yo-0.16*drop), (r+0.70*d, yo-0.52*drop), (r+d, yo-drop), (r+d, yo-0.075-drop), (r, yo-0.075)], segs=72) | rot(-90*s, 0, 0) | move(ax, 0, az) for s in [1, -1]])
+# Registration characters, standing 1.5 mm off a plate: straight strokes only (the
+# letters and digits that have no curves), 66 mm tall. seg_: one stroke on a 2 x 4 grid;
+# ch_N at place k of eight; platetext_m centres eight places at (xx, zz), s = 1 front
+# (faces +x), -1 rear.
+def seg_(k, a, b, c, d) = box(sqrt((c-a)*(c-a)+(d-b)*(d-b))*0.0142 + 0.0095, 0.0095, 0.004) | rot(0, 0, atan2(d-b, c-a)*57.29578) | move((a+c)*0.0071 + 0.048*(k-3.5) - 0.0142, (b+d)*0.0071 - 0.0284, 0)
+def ch_A(k) = seg_(k, 0, 0, 1, 4) | add(seg_(k, 1, 4, 2, 0)) | add(seg_(k, 0.4, 1.3, 1.6, 1.3))
+def ch_E(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 4, 2, 4)) | add(seg_(k, 0, 2, 1.6, 2)) | add(seg_(k, 0, 0, 2, 0))
+def ch_F(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 4, 2, 4)) | add(seg_(k, 0, 2, 1.6, 2))
+def ch_H(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 2, 0, 2, 4)) | add(seg_(k, 0, 2, 2, 2))
+def ch_K(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 1.7, 2, 4)) | add(seg_(k, 0.7, 2.4, 2, 0))
+def ch_L(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 0, 2, 0))
+def ch_M(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 4, 1, 1.8)) | add(seg_(k, 1, 1.8, 2, 4)) | add(seg_(k, 2, 4, 2, 0))
+def ch_N(k) = seg_(k, 0, 0, 0, 4) | add(seg_(k, 0, 4, 2, 0)) | add(seg_(k, 2, 0, 2, 4))
+def ch_T(k) = seg_(k, 1, 0, 1, 4) | add(seg_(k, 0, 4, 2, 4))
+def ch_V(k) = seg_(k, 0, 4, 1, 0) | add(seg_(k, 1, 0, 2, 4))
+def ch_X(k) = seg_(k, 0, 0, 2, 4) | add(seg_(k, 0, 4, 2, 0))
+def ch_Y(k) = seg_(k, 0, 4, 1, 2) | add(seg_(k, 2, 4, 1, 2)) | add(seg_(k, 1, 2, 1, 0))
+def ch_Z(k) = seg_(k, 0, 4, 2, 4) | add(seg_(k, 2, 4, 0, 0)) | add(seg_(k, 0, 0, 2, 0))
+def ch_1(k) = seg_(k, 1, 0, 1, 4) | add(seg_(k, 1, 4, 0.3, 3.2))
+def ch_4(k) = seg_(k, 1.5, 0, 1.5, 4) | add(seg_(k, 1.5, 4, 0, 1.3)) | add(seg_(k, 0, 1.3, 2, 1.3))
+def ch_7(k) = seg_(k, 0, 4, 2, 4) | add(seg_(k, 2, 4, 0.7, 0))
+def platetext_m(chars, xx, zz, s) = chars | rot(90, 0, 90*s) | move(xx, 0, zz)
+  | mat("trim", color=(0.012, 0.012, 0.014), metallic=0.0, roughness=0.5)
+# a wiper from its spindle (x0, y0, z0) to the tip, blade 14 mm proud
+def wiper_m(x0, y0, z0, x1, y1, z1) = tube([(x0, y0, z0), (0.5*(x0+x1), 0.5*(y0+y1), 0.5*(z0+z1) + 0.012), (x1, y1, z1)], r=0.0055) | add(tube([(x0 + 0.22*(x1-x0), y0 + 0.22*(y1-y0), z0 + 0.22*(z1-z0) - 0.004), (x1 + 0.10*(x1-x0), y1 + 0.10*(y1-y0), z1 + 0.10*(z1-z0) - 0.004)], r=0.006)) | add(cyl(0.013, 0.022, segs=16, at=(x0, y0, z0)))

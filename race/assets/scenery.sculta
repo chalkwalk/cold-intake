@@ -1,0 +1,341 @@
+# Track scenery for the race test bed, built with sculta:
+#   sculta eval --strict --scene --out scenery.glb scenery.sculta
+# Frame: x along the part's length, y across (+y faces the track for the
+# buildings and fence), z up, metres; every part stands on z = 0 centred on the
+# origin. race/sim/Scenery places instances of them round the circuit.
+
+smooth(40)
+
+# ---------- trees ----------
+# Ragged star-frond pine bough whorls & airy asymmetric crowns (low triangle count
+# so even the 5,112-tree Forest stage stays well under the 112 MB scenery budget).
+def whorl(r, n, s) = [(r * (0.71 + 0.29 * cos(3.14159 * k)) * (0.82 + 0.36 * rand(k, s)) * cos(6.2832 * k / (2 * n)), r * (0.71 + 0.29 * cos(3.14159 * k)) * (0.82 + 0.36 * rand(k, s)) * sin(6.2832 * k / (2 * n))) for k in range(2 * n)]
+def bough(r, h, n, s) = loft([(0.0, whorl(r, n, s)), (h, whorl(r * 0.18, n, s))], segs=1)
+pine_trunk = cone(0.26, 0.06, 11.8, segs=6, at=(0, 0, 5.9))
+  | mat("bark", color=(0.24, 0.17, 0.12), metallic=0.0, roughness=0.95)
+pine_leaves = union([bough(2.85 - 0.34 * i, 2.75, 4, i + 1) | rot(4 * (rand(i, 6) - 0.5), 4 * (rand(i, 7) - 0.5), 360 * rand(i, 1)) | move(0.18 * (rand(i, 4) - 0.5), 0.18 * (rand(i, 5) - 0.5), 1.9 + 1.48 * i) for i in range(7)])
+  | add(cone(0.62, 0.03, 2.5, segs=5, at=(0, 0, 12.6)))
+  | mat("foliage", color=(0.09, 0.21, 0.09), metallic=0.0, roughness=0.9)
+broad_trunk = cone(0.34, 0.15, 5.2, segs=7, at=(0, 0, 2.6))
+  | add(tube([(0, 0, 3.3), (1.4, 0.7, 5.9)], r=0.11, segs=6))
+  | add(tube([(0, 0, 3.7), (-1.2, -0.9, 6.1)], r=0.10, segs=6))
+  | add(tube([(0, 0, 4.1), (0.3, -1.3, 6.7)], r=0.08, segs=6))
+  | add(tube([(0, 0, 4.0), (-0.8, 1.1, 6.4)], r=0.08, segs=6))
+  | mat("bark", color=(0.24, 0.17, 0.12), metallic=0.0, roughness=0.95)
+# airy asymmetric bough clusters revealing forked limbs beneath
+broad_leaves = union([icosphere(1.0, subdiv=1) | scale(1.75 + 0.45 * rand(i, 2), 1.55 + 0.45 * rand(i, 3), 1.05 + 0.35 * rand(i, 4)) | rot(22 * (rand(i, 5) - 0.5), 22 * (rand(i, 6) - 0.5), 360 * rand(i, 1)) | move(1.75 * cos(6.2832 * i / 6.0), 1.65 * sin(6.2832 * i / 6.0), 6.2 + 1.4 * rand(i, 7)) for i in range(6)])
+  | add(icosphere(1.0, subdiv=1) | scale(2.0, 1.8, 1.35) | move(0.1, -0.1, 7.9))
+  | mat("foliage_broad", color=(0.15, 0.29, 0.10), metallic=0.0, roughness=0.9)
+# light versions for the 5,112-tree Forest rally stage
+pine_lo_trunk = cone(0.24, 0.06, 10.2, segs=4, at=(0, 0, 5.1))
+  | mat("bark", color=(0.24, 0.17, 0.12), metallic=0.0, roughness=0.95)
+pine_lo_leaves = union([bough(2.75 - 0.80 * i, 5.1, 4, i + 11) | rot(3 * (rand(i, 14) - 0.5), 3 * (rand(i, 15) - 0.5), 360 * rand(i, 11)) | move(0, 0, 1.9 + 3.6 * i) for i in range(2)])
+  | add(cone(0.85, 0.03, 3.2, segs=4, at=(0, 0, 10.8)))
+  | mat("foliage", color=(0.09, 0.21, 0.09), metallic=0.0, roughness=0.9)
+birch_trunk = cone(0.17, 0.07, 9.2, segs=5, at=(0, 0, 4.6))
+  | add(tube([(0, 0, 5.0), (0.8, 0.4, 7.2)], r=0.06, segs=6))
+  | add(tube([(0, 0, 5.8), (-0.7, -0.5, 7.9)], r=0.05, segs=6))
+  | mat("birch_bark", color=(0.78, 0.76, 0.70), metallic=0.0, roughness=0.9)
+birch_leaves = (icosphere(1.0, subdiv=0) | scale(1.55, 1.45, 1.55) | move(0.15, 0.1, 8.6))
+  | add(icosphere(1.0, subdiv=0) | scale(1.25, 1.15, 1.05) | move(0.75, 0.35, 7.1))
+  | add(icosphere(1.0, subdiv=0) | scale(1.15, 1.25, 1.00) | move(-0.65, -0.45, 6.2))
+  | add(icosphere(1.0, subdiv=0) | scale(0.95, 1.05, 0.90) | move(0.1, -0.55, 9.5))
+  | mat("foliage_broad", color=(0.19, 0.33, 0.11), metallic=0.0, roughness=0.9)
+bush = union([icosphere(0.52 + 0.34 * rand(i, 4), subdiv=0) | scale(1.25, 1.1, 0.78) | move(1.7 * (rand(i, 1) - 0.5), 1.5 * (rand(i, 2) - 0.5), 0.38 + 0.36 * rand(i, 3)) for i in range(4)])
+  | mat("foliage_bush", color=(0.13, 0.25, 0.09), metallic=0.0, roughness=0.9)
+
+# ---------- catch fence: one 5 m bay with tension cables & baseplate ----------
+fence_post = cyl(0.05, 3.4, segs=6, z0=0)
+  | add(box(0.24, 0.24, 0.06, z0=0))
+  | add(tube([(0, 0, 3.3), (0, 0.45, 3.75)], r=0.04, segs=6))
+  | mat("galvanised", color=(0.62, 0.64, 0.66), metallic=0.25, roughness=0.6)
+fence_rails = box(5.0, 0.04, 0.05, at=(2.5, 0, 0.30))
+  | add(box(5.0, 0.04, 0.05, at=(2.5, 0, 3.30)))
+  | add(union([box(5.0, 0.025, 0.025, at=(2.5, 0, z)) for z in [0.85, 1.90, 2.60]]))
+  # (plain wires on the posts' arms)
+  | add(union([box(5.0, 0.009, 0.009, at=(2.5, y, y + 3.30)) for y in [0.22, 0.43]]))
+  | mat("galvanised", color=(0.48, 0.50, 0.52), metallic=0.25, roughness=0.6)
+fence_mesh = box(5.0, 0.01, 3.1, at=(2.5, 0.0, 1.75))
+  | mat("fence_mesh", color=(0.55, 0.57, 0.58), metallic=0.8, roughness=0.5)
+
+# a street's bay, on the back of its wall: a square post with its arm, and two rails (plain, there are over a thousand)
+fence_town = box(0.07, 0.07, 3.4, z0=0)
+  | add(box(0.06, 0.06, 0.62, z0=0) | rot(-45, 0, 0) | move(0, 0, 3.32))
+  | add(box(5.0, 0.04, 0.05, at=(2.5, 0, 1.05))) | add(box(5.0, 0.04, 0.05, at=(2.5, 0, 3.27)))
+  | mat("galvanised", color=(0.55, 0.57, 0.59), metallic=0.25, roughness=0.6)
+
+# (the pits, grandstand, tower, gantry, light poles, marshal post, trucks and marquee: make_buildings.py)
+
+# ---------- landmarks ----------
+# a circuit hotel: 13 floors of glass between concrete slabs, a roof plant room
+hotel = box(90, 18, 49, z0=0)
+  | add(box(92, 20, 0.45, z0=3.6, at=[(0, 0, 3.6 * k) for k in range(13)]))
+  | add(box(0.8, 19.2, 49, z0=0, at=[(-45 + 10.0 * i, 0, 0) for i in range(10)]))
+  | add(box(30, 12, 4, z0=49))
+  | mat("concrete", color=(0.80, 0.79, 0.76), metallic=0.0, roughness=0.8)
+hotel_glass = box(90.6, 18.6, 3.0, z0=0.5, at=[(0, 0, 3.6 * k) for k in range(14)])
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+# (z0 puts the lowest of the copies there: give the first one's height as z0, and `at` from it)
+# city blocks for the street circuits: x along the street, the front (+y) to
+# it; shopfronts on the ground floor, vertical facade piers, parapet
+block_a = box(30, 16, 19, z0=0)
+  | add(box(31.0, 17.0, 0.4, z0=4.2, at=[(0, 0, 3.3 * k) for k in range(5)]))
+  | add(box(0.55, 17.0, 19, z0=0, at=[(-15 + 6.0 * i, 0, 0) for i in range(6)]))
+  | add(box(31.2, 17.2, 0.8, z0=19))
+  | mat("block_stone", color=(0.72, 0.66, 0.56), metallic=0.0, roughness=0.85)
+# (none in the end walls: there it stood 15 mm behind their piers and showed through them from afar. Faces that look the same way
+# want 60 mm between them: a depth buffer cannot tell 15 apart past 200 m)
+block_a_glass = box(29.9, 16.52, 1.7, z0=5.2, at=[(0, 0, 3.3 * k) for k in range(4)])
+  | add(box(28, 16.50, 3.2, z0=0.4))
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+block_b = box(22, 14, 28, z0=0)
+  | add(box(23.0, 15.0, 0.35, z0=4.5, at=[(0, 0, 3.4 * k) for k in range(7)]))
+  | add(box(0.5, 15.0, 28, z0=0, at=[(-11 + 5.5 * i, 0, 0) for i in range(5)]))
+  | add(box(10, 8, 3, z0=28))
+  | mat("block_render", color=(0.84, 0.82, 0.78), metallic=0.0, roughness=0.8)
+block_b_glass = box(22.64, 14.52, 2.0, z0=5.3, at=[(0, 0, 3.4 * k) for k in range(7)])
+  | add(box(20, 14.50, 3.4, z0=0.4))
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+block_c = box(36, 18, 11, z0=0)
+  | add(box(37.0, 19.0, 0.5, z0=4.4, at=[(0, 0, 0), (0, 0, 3.4)]))
+  | add(box(0.55, 19.0, 11, z0=0, at=[(-18 + 6.0 * i, 0, 0) for i in range(7)]))
+  | add(box(37.2, 19.2, 0.7, z0=11))
+  | mat("block_brick", color=(0.52, 0.30, 0.22), metallic=0.0, roughness=0.9)
+block_c_glass = box(35.9, 18.52, 1.8, z0=5.4, at=[(0, 0, 0), (0, 0, 3.2)])
+  | add(box(34, 18.50, 3.3, z0=0.4))
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+# an aircraft hangar (the circuit on an old airfield): barrel roof, doors
+hangar = box(120, 56, 14, z0=0)
+  | mat("concrete", color=(0.70, 0.70, 0.68), metallic=0.0, roughness=0.85)
+hangar_roof = cyl(30, 121, segs=28, axis=x, at=(0, 0, 4)) | cut(box(130, 70, 40, z0=-36))
+  | intersect(box(122, 57, 40, z0=13.5))
+  | mat("cladding", color=(0.52, 0.55, 0.56), metallic=0.6, roughness=0.5)
+hangar_doors = box(0.4, 44, 12, z0=0, at=(60.1, 0, 0))
+  | mat("doors", color=(0.36, 0.40, 0.44), metallic=0.5, roughness=0.6)
+# a water tower: a tank on four legs, each side cross-braced in three bays
+water_tower = cyl(0.6, 24, segs=8, z0=0, at=[(-4, -4, 0), (-4, 4, 0), (4, -4, 0), (4, 4, 0)])
+  | add(box(9, 0.3, 0.3, z0=8, at=[(0, s * 4, z - 8) for (s, z) in [(1, 8), (-1, 8), (1, 16), (-1, 16)]]))
+  | add(box(0.3, 9, 0.3, z0=8, at=[(s * 4, 0, z - 8) for (s, z) in [(1, 8), (-1, 8), (1, 16), (-1, 16)]]))
+  | add(union([tube([(a*4, b*4, 0.3), (c*4, d*4, 7.9)], r=0.11, segs=4) for (a, b, c, d) in [(1, 1, 1, -1), (1, -1, 1, 1), (-1, 1, -1, -1), (-1, -1, -1, 1), (1, 1, -1, 1), (-1, 1, 1, 1), (1, -1, -1, -1), (-1, -1, 1, -1)]]))
+  | add(union([tube([(a*4, b*4, 8.2), (c*4, d*4, 15.8)], r=0.11, segs=4) for (a, b, c, d) in [(1, 1, 1, -1), (1, -1, 1, 1), (-1, 1, -1, -1), (-1, -1, -1, 1), (1, 1, -1, 1), (-1, 1, 1, 1), (1, -1, -1, -1), (-1, -1, 1, -1)]]))
+  | add(union([tube([(a*4, b*4, 16.2), (c*4, d*4, 23.8)], r=0.11, segs=4) for (a, b, c, d) in [(1, 1, 1, -1), (1, -1, 1, 1), (-1, 1, -1, -1), (-1, -1, -1, 1), (1, 1, -1, 1), (-1, 1, 1, 1), (1, -1, -1, -1), (-1, -1, 1, -1)]]))
+  | mat("steel", color=(0.55, 0.57, 0.58), metallic=0.8, roughness=0.5)
+water_tank = cyl(7.5, 9, segs=28, z0=24) | add(cone(7.6, 0.6, 3.5, at=(0, 0, 34.7)))
+  | mat("tank", color=(0.86, 0.86, 0.84), metallic=0.2, roughness=0.5)
+# a wind turbine: an 80 m tower, nacelle and three 40 m blades
+turbine = cone(2.1, 1.3, 80, at=(0, 0, 40))
+  | add(box(9, 3.6, 3.8, at=(0.8, 0, 81.5)))
+  | add(icosphere(1.6, subdiv=2, at=(-4.4, 0, 81.5)))
+  | add(box(0.8, 2.6, 40, at=(0, 0, 20)) | move(-4.8, 0, 81.5))
+  | add(box(0.8, 2.6, 40, at=(0, 0, 20)) | rot(120, 0, 0) | move(-4.8, 0, 81.5))
+  | add(box(0.8, 2.6, 40, at=(0, 0, 20)) | rot(240, 0, 0) | move(-4.8, 0, 81.5))
+  | mat("turbine_white", color=(0.92, 0.93, 0.93), metallic=0.1, roughness=0.4)
+
+# ---------- marshal post and billboard ----------
+billboard = box(12, 0.3, 3.0, z0=2.0)
+  | add(cyl(0.12, 2.1, segs=8, z0=0, at=[(-5, 0, 0), (5, 0, 0)]))
+  | mat("billboard", color=(0.90, 0.88, 0.80), metallic=0.0, roughness=0.5)
+
+# ---------- start-line gantry: open cross-braced lattice truss over 20 m ----------
+gantry_lights = box(0.5, 0.35, 0.7, z0=6.10, at=[(-2.4 + 1.2 * i, -0.35, 0) for i in range(5)])
+  | mat("gantry_lamp", color=(0.06, 0.06, 0.06), metallic=0.0, roughness=0.4)
+
+gantry_panel = box(16, 0.12, 1.0, z0=7.3)
+  | add(box(0.12, 0.16, 0.5, z0=7.0, at=[(-7 + 3.5 * i, 0, 0) for i in range(5)]))
+  | mat("billboard", color=(0.30, 0.31, 0.33), metallic=0.0, roughness=0.5)
+# an advert on the catch fence, one bay (x from its start), its face to the track (+y)
+hoarding = box(4.8, 0.05, 1.2, z0=0.95, at=(2.5, 0.09, 0))
+  | mat("billboard", color=(0.30, 0.31, 0.33), metallic=0.0, roughness=0.5)
+
+# ---------- sector checkpoint: a truss 34 m over the track (x across) ----------
+checkpoint = box(0.6, 0.6, 7.2, z0=0, at=[(-17, 0, 0), (17, 0, 0)])
+  | add(box(34.6, 0.5, 0.5, z0=6.4)) | add(box(34.6, 0.5, 0.5, z0=7.6))
+  | add(box(0.25, 0.4, 1.3, z0=6.6, at=[(-16 + 2 * i, 0, 0) for i in range(17)]))
+  | mat("galvanised", color=(0.62, 0.64, 0.66), metallic=0.25, roughness=0.6)
+checkpoint_panel = box(14, 0.12, 1.4, z0=6.5, at=[(0, 0.33, 0), (0, -0.33, 0)])
+  | mat("billboard", color=(0.30, 0.31, 0.33), metallic=0.0, roughness=0.5)
+
+# ---------- footbridge: 34 m over the track (x across), deck at 6 m ----------
+bridge = box(3, 3, 7.4, z0=0, at=[(-17, 0, 0), (17, 0, 0)])
+  | add(box(37, 2.6, 0.5, z0=6.0))
+  | add(box(37, 0.1, 1.1, z0=6.5, at=[(0, 1.25, 0), (0, -1.25, 0)]))
+  | mat("concrete", color=(0.78, 0.77, 0.74), metallic=0.0, roughness=0.8)
+bridge_panel = box(30, 3.0, 1.6, z0=7.6)
+  | mat("billboard", color=(0.90, 0.88, 0.80), metallic=0.0, roughness=0.5)
+
+# ---------- countdown boards: white, 3 / 2 / 1 slanted stripes, faces -x ----------
+def board(n) = box(0.08, 1.2, 1.6, z0=0.9) | add(cyl(0.05, 0.9, segs=6, z0=0)) | mat("board_white", color=(0.92, 0.92, 0.90), metallic=0.0, roughness=0.6)
+def stripes(n) = [box(0.02, 0.22, 2.4) | rot(36, 0, 0) | move(-0.05, (i - (n - 1) / 2) * 0.36, 1.70) | intersect(box(0.04, 1.16, 1.56, z0=0.92, at=(-0.05, 0, 0))) for i in range(n)]
+board3 = board(3)
+board3_stripes = union(stripes(3)) | mat("board_black", color=(0.04, 0.04, 0.04), metallic=0.0, roughness=0.6)
+board2 = board(2)
+board2_stripes = union(stripes(2)) | mat("board_black", color=(0.04, 0.04, 0.04), metallic=0.0, roughness=0.6)
+board1 = board(1)
+board1_stripes = union(stripes(1)) | mat("board_black", color=(0.04, 0.04, 0.04), metallic=0.0, roughness=0.6)
+
+# ---------- pit wall: 120 m, concrete with a screen on top, track side +y (no circuit has it now; a test measures it) ----------
+pit_wall = box(120, 0.5, 1.2, z0=0)
+  | mat("concrete", color=(0.78, 0.77, 0.74), metallic=0.0, roughness=0.8)
+pit_wall_screen = box(120, 0.03, 2.0, z0=1.2, at=(0, 0.1, 0))
+  | mat("fence_mesh", color=(0.55, 0.57, 0.58), metallic=0.8, roughness=0.5)
+
+# ---------- paddock: race transporter (x along) and a marquee ----------
+
+# ---------- floodlight pole and camera tower ----------
+# its lamps: the face of the head toward the track, lit at night
+light_pole_lamp = box(0.92, 0.03, 0.74, z0=17.64, at=[(-0.62, 0.515, 0), (0.62, 0.515, 0)])
+  | mat("flood_lamp", color=(0.92, 0.92, 0.88), metallic=0.0, roughness=0.3)
+camera_tower = box(0.08, 0.08, 6, z0=0, at=[(-1, -1, 0), (-1, 1, 0), (1, -1, 0), (1, 1, 0)])
+  | add(box(2.4, 2.4, 0.15, z0=6))
+  | add(box(2.2, 0.06, 1.0, z0=6.15, at=[(0, 1.1, 0), (0, -1.1, 0)]))
+  | add(union([tube([(a, b, 0.3), (c, d, 2.9)], r=0.024, segs=3) for (a, b, c, d) in [(1, 1, 1, -1), (-1, 1, -1, -1), (1, 1, -1, 1), (1, -1, -1, -1)]]))
+  | add(union([tube([(a, b, 3.1), (c, d, 5.9)], r=0.024, segs=3) for (a, b, c, d) in [(1, 1, 1, -1), (-1, 1, -1, -1), (1, 1, -1, 1), (1, -1, -1, -1)]]))
+  | add(union([box(2.0, 0.05, 0.05, at=(0, y, 3.0)) for y in [1, -1]]) | add(union([box(0.05, 2.0, 0.05, at=(x, 0, 3.0)) for x in [1, -1]])))
+  | mat("galvanised", color=(0.62, 0.64, 0.66), metallic=0.25, roughness=0.6)
+camera_box = box(0.6, 0.35, 0.4, z0=6.6) | add(cyl(0.1, 0.4, axis=y, at=(0, 0.3, 6.8)))
+  | mat("truck_dark", color=(0.04, 0.04, 0.05), metallic=0.0, roughness=0.6)
+
+# ---------- parked cars: light ones for rows of them (the game's own are 60,000 triangles and up) ----------
+# x forward; `_paint` takes the instance's tint. Sections: half width, sill, waist, half width and height of the roof
+def pkSec(x, w, z0, zb, wt, zt) = (x, [(w*0.92, z0), (w*0.99, z0 + 0.35*(zb-z0)), (w, z0 + 0.72*(zb-z0)), (w*0.955, zb), (wt, zt - 0.07), (wt*0.82, zt - 0.012), (wt*0.4, zt),
+  (-wt*0.4, zt), (-wt*0.82, zt - 0.012), (-wt, zt - 0.07), (-w*0.955, zb), (-w, z0 + 0.72*(zb-z0)), (-w*0.99, z0 + 0.35*(zb-z0)), (-w*0.92, z0)])
+def pkSide(pts) = extrude2d(pts, -1.3, 1.3) | rot(90, 0, 0)
+def pkBox(x0, x1, y, z0, z1) = box(x1-x0, 2*y, z1-z0, at=((x0+x1)/2, 0, (z0+z1)/2))
+def pkWheels(a, b, y, r) = cyl(r, 0.2, axis="y", segs=18, at=[(a, y, r), (a, -y, r), (b, y, r), (b, -y, r)])
+def pkArch(a, b, y, r) = cyl(r, 0.34, axis="y", segs=16, at=[(a, y, r*0.94), (a, -y, r*0.94), (b, y, r*0.94), (b, -y, r*0.94)])
+def pkPaint(skin, a, b, y, r) = skin | cut(pkArch(a, b, y, r + 0.055)) | mat("parked_paint", color=(1, 1, 1), metallic=0.25, roughness=0.3)
+def pkGlass(skin, side, x0, x1, x2, x3, yf, yr, zb, zt) = (skin | scale(1, 1.012, 1) | intersect(pkSide(side)))
+  | add(skin | move(0.006, 0, 0.006) | intersect(pkBox(x2, x3, yf, zb, zt))) | add(skin | move(-0.006, 0, 0.006) | intersect(pkBox(x0, x1, yr, zb, zt)))
+  | mat("parked_glass", color=(0.012, 0.015, 0.018), metallic=0.0, roughness=0.06)
+def pkDark(a, b, y, r, x0, x1, w, trim) = pkWheels(a, b, y, r) | add(pkBox(x0, x1, w, 0.24, 0.44)) | add(pkBox(b - 0.2, a + 0.2, w*0.7, 0.2, 0.36)) | add(trim) | mat("parked_dark", color=(0.022, 0.022, 0.024), metallic=0.0, roughness=0.75)
+# (the wheels' spokes are the game's: Scenery.cpp bakeWheels, with the same places)
+# dark besides the tyres: the pillar between the doors, cut from the skin a little swollen, and a grille
+def pkTrim(skin, xp, zb, zt, xg, yg, zg, hg) = (skin | scale(1, 1.02, 1) | intersect(pkBox(xp - 0.045, xp + 0.045, 1.2, zb, zt))) | add(box(0.06, 2*yg, hg, at=(xg, 0, zg)))
+def pkMirror(x, y, z) = box(0.11, 0.17, 0.12, at=[(x, y, z), (x, -y, z)])
+def pkPlate(xf, zf, xr, zr) = box(0.012, 0.52, 0.11, at=[(xf, 0, zf), (xr, 0, zr)]) | mat("parked_plate", color=(0.78, 0.76, 0.62), metallic=0.0, roughness=0.5)
+def pkLamp(x, y, z, sy, sz) = box(0.1, sy, sz, at=[(x, y, z), (x, -y, z)])
+def pkFront(x, y, z) = pkLamp(x, y, z, 0.30, 0.13) | mat("parked_clear", color=(0.62, 0.65, 0.68), metallic=0.2, roughness=0.1)
+def pkRear(x, y, z, h) = pkLamp(x, y, z, 0.2, h) | mat("parked_red", color=(0.40, 0.015, 0.012), metallic=0.0, roughness=0.15)
+
+_hs = loft([pkSec(-1.96, 0.74, 0.34, 0.80, 0.66, 0.92), pkSec(-1.86, 0.82, 0.26, 0.90, 0.66, 1.02), pkSec(-1.50, 0.86, 0.22, 0.93, 0.62, 1.40), pkSec(-0.7, 0.87, 0.2, 0.93, 0.62, 1.47), pkSec(0.1, 0.87, 0.2, 0.92, 0.61, 1.46),
+  pkSec(0.42, 0.87, 0.2, 0.91, 0.64, 1.33), pkSec(1.0, 0.87, 0.2, 0.89, 0.74, 0.985), pkSec(1.6, 0.85, 0.22, 0.80, 0.72, 0.87), pkSec(1.9, 0.79, 0.26, 0.68, 0.64, 0.75), pkSec(2.04, 0.66, 0.34, 0.60, 0.52, 0.65)]) | rot(90, 0, 90)
+parked_hatch = pkPaint(_hs | add(pkMirror(0.6, 0.93, 1.0)), 1.27, -1.25, 0.77, 0.30)
+parked_hatch_glass = pkGlass(_hs, [(-1.42, 0.98), (0.80, 0.96), (0.28, 1.36), (-0.2, 1.385), (-1.2, 1.36)], -1.9, -1.52, 0.36, 0.95, 0.60, 0.54, 1.0, 1.38)
+parked_hatch_dark = pkDark(1.27, -1.25, 0.77, 0.30, -2.0, 2.06, 0.62, pkTrim(_hs, 0.02, 0.97, 1.4, 2.0, 0.42, 0.56, 0.09))
+parked_hatch_clear = pkFront(1.90, 0.56, 0.62)
+parked_hatch_red = pkRear(-1.87, 0.66, 0.84, 0.26)
+parked_hatch_plate = pkPlate(2.075, 0.42, -1.965, 0.64)
+
+_es = loft([pkSec(-2.30, 0.76, 0.36, 0.84, 0.68, 0.98), pkSec(-2.20, 0.85, 0.30, 0.95, 0.68, 1.15), pkSec(-1.98, 0.89, 0.27, 0.99, 0.65, 1.55), pkSec(-0.9, 0.91, 0.26, 0.99, 0.66, 1.66), pkSec(0.05, 0.91, 0.26, 0.98, 0.65, 1.65),
+  pkSec(0.40, 0.91, 0.26, 0.97, 0.68, 1.50), pkSec(0.98, 0.91, 0.26, 0.96, 0.78, 1.07), pkSec(1.7, 0.89, 0.28, 0.90, 0.77, 0.98), pkSec(2.06, 0.83, 0.32, 0.78, 0.68, 0.86), pkSec(2.20, 0.72, 0.38, 0.68, 0.58, 0.74)]) | rot(90, 0, 90)
+parked_estate = pkPaint(_es | add(pkMirror(0.6, 0.98, 1.08)), 1.40, -1.35, 0.80, 0.34)
+parked_estate_glass = pkGlass(_es, [(-1.90, 1.05), (0.78, 1.03), (0.26, 1.53), (-0.2, 1.565), (-1.75, 1.50)], -2.2, -1.99, 0.36, 0.94, 0.64, 0.58, 1.1, 1.56)
+parked_estate_dark = pkDark(1.40, -1.35, 0.80, 0.34, -2.33, 2.22, 0.66, pkTrim(_es, -0.06, 1.05, 1.58, 2.24, 0.46, 0.66, 0.12))
+parked_estate_clear = pkFront(2.06, 0.60, 0.74)
+parked_estate_red = pkRear(-2.21, 0.70, 0.90, 0.34)
+parked_estate_plate = pkPlate(2.235, 0.42, -2.31, 0.68)
+
+_ss = loft([pkSec(-2.32, 0.74, 0.34, 0.78, 0.62, 0.90), pkSec(-2.22, 0.84, 0.26, 0.88, 0.70, 0.98), pkSec(-1.62, 0.88, 0.22, 0.92, 0.70, 1.04), pkSec(-1.0, 0.89, 0.2, 0.92, 0.60, 1.38), pkSec(-0.5, 0.89, 0.2, 0.91, 0.61, 1.43), pkSec(0.1, 0.89, 0.2, 0.90, 0.61, 1.42),
+  pkSec(0.45, 0.89, 0.2, 0.90, 0.65, 1.28), pkSec(1.02, 0.89, 0.2, 0.88, 0.76, 0.965), pkSec(1.75, 0.87, 0.22, 0.80, 0.74, 0.87), pkSec(2.15, 0.80, 0.26, 0.70, 0.64, 0.76), pkSec(2.28, 0.68, 0.34, 0.60, 0.54, 0.66)]) | rot(90, 0, 90)
+parked_saloon = pkPaint(_ss | add(pkMirror(0.66, 0.95, 0.99)), 1.42, -1.35, 0.79, 0.32)
+parked_saloon_glass = pkGlass(_ss, [(-1.36, 0.97), (0.84, 0.95), (0.30, 1.32), (-0.2, 1.345), (-0.86, 1.31)], -1.58, -1.04, 0.38, 0.98, 0.62, 0.58, 1.0, 1.35)
+parked_saloon_dark = pkDark(1.42, -1.35, 0.79, 0.32, -2.35, 2.30, 0.64, pkTrim(_ss, 0.02, 0.96, 1.355, 2.29, 0.44, 0.56, 0.09))
+parked_saloon_clear = pkFront(2.14, 0.58, 0.64)
+parked_saloon_red = pkRear(-2.23, 0.68, 0.80, 0.18)
+parked_saloon_plate = pkPlate(2.315, 0.42, -2.33, 0.62)
+
+_vs = loft([pkSec(-2.55, 0.88, 0.32, 1.05, 0.78, 1.92), pkSec(-2.45, 0.94, 0.28, 1.08, 0.82, 1.98), pkSec(-0.6, 0.95, 0.26, 1.08, 0.83, 2.0), pkSec(0.95, 0.95, 0.26, 1.08, 0.82, 1.98),
+  pkSec(1.22, 0.95, 0.26, 1.07, 0.82, 1.86), pkSec(1.86, 0.94, 0.28, 1.04, 0.85, 1.20), pkSec(2.28, 0.90, 0.30, 0.88, 0.76, 1.00), pkSec(2.42, 0.78, 0.36, 0.76, 0.64, 0.84)]) | rot(90, 0, 90)
+parked_van = pkPaint(_vs | add(pkMirror(1.45, 1.04, 1.22)), 1.62, -1.55, 0.84, 0.34)
+parked_van_glass = pkGlass(_vs, [(0.36, 1.15), (1.70, 1.13), (1.20, 1.74), (0.36, 1.80)], -2.7, -2.46, 1.24, 1.80, 0.74, 0.62, 1.22, 1.84)
+parked_van_dark = pkDark(1.62, -1.55, 0.84, 0.34, -2.6, 2.44, 0.74, box(0.06, 1.1, 0.14, at=(2.41, 0, 0.72)))
+parked_van_clear = pkFront(2.28, 0.68, 0.86)
+parked_van_red = pkRear(-2.47, 0.84, 1.0, 0.42)
+parked_van_plate = pkPlate(2.455, 0.44, -2.56, 0.62)
+
+# ---------- a pop-up gazebo, 4 m square, open to the front (+y), with a table ----------
+gazebo = (cone(2.86, 0.06, 0.85, segs=4) | rot(0, 0, 45) | move(0, 0, 2.625) | cut(cone(2.80, 0.03, 0.82, segs=4) | rot(0, 0, 45) | move(0, 0, 2.60)))
+  | add(box(4.04, 4.04, 0.26, z0=2.0) | cut(box(3.98, 3.98, 0.5, z0=1.9)))
+  | mat("gazebo_canvas", color=(1, 1, 1), metallic=0.0, roughness=0.8)
+gazebo_walls = box(3.9, 0.03, 1.95, z0=0.08, at=(0, -1.96, 0)) | add(box(0.03, 3.9, 1.95, z0=0.08, at=(-1.96, 0, 0)))
+  | mat("canvas", color=(0.80, 0.80, 0.77), metallic=0.0, roughness=0.8)
+gazebo_frame = box(0.05, 0.05, 2.2, z0=0, at=[(1.90, 1.90, 0), (-1.90, 1.90, 0), (1.90, -1.90, 0), (-1.90, -1.90, 0)])
+  | add(box(1.8, 0.7, 0.04, z0=0.72, at=(0, 0.6, 0))) | add(box(0.05, 0.6, 0.72, z0=0, at=[(0.8, 0.6, 0), (-0.8, 0.6, 0)]))
+  | mat("galvanised", color=(0.62, 0.64, 0.66), metallic=0.25, roughness=0.6)
+# a flag's pole (the cloth is People.h's)
+flagpole = cyl(0.035, 5.2, segs=6, z0=0) | mat("galvanised", color=(0.62, 0.64, 0.66), metallic=0.25, roughness=0.6)
+
+# ---------- more kinds of block ----------
+# an old terrace: tall narrow windows between broad piers, string courses, a slate mansard with dormers, chimneys (tinted by the
+# game: painted render)
+block_d = box(26, 15, 16.4, z0=0)
+  | add(box(26.7, 15.7, 0.25, z0=4.7, at=[(0, 0, 0), (0, 0, 3.9), (0, 0, 7.8)]))
+  | add(box(1.45, 15.9, 11.7, z0=4.7, at=[(-13 + 2.6 * i, 0, 0) for i in range(11)]))
+  | add(box(0.7, 16.0, 4.7, z0=0, at=[(-13 + 5.2 * i, 0, 0) for i in range(6)]))
+  | add(box(27.0, 16.4, 0.55, z0=16.1))
+  | mat("stucco", color=(0.86, 0.84, 0.80), metallic=0.0, roughness=0.85)
+block_d_glass = box(25.9, 15.52, 2.1, z0=5.5, at=[(0, 0, 0), (0, 0, 3.9), (0, 0, 7.4)])
+  | add(box(24.6, 15.50, 3.3, z0=0.4))
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+block_d_roof = loft([(16.6, [(-13.3, -8.0), (13.3, -8.0), (13.3, 8.0), (-13.3, 8.0)]), (20.2, [(-12.0, -5.6), (12.0, -5.6), (12.0, 5.6), (-12.0, 5.6)]), (20.9, [(-11.2, -4.6), (11.2, -4.6), (11.2, 4.6), (-11.2, 4.6)])], segs=1)
+  | mat("slate", color=(0.14, 0.15, 0.17), metallic=0.0, roughness=0.6)
+block_d_dormers = box(1.5, 2.2, 2.1, z0=17.1, at=[(-10.4, 6.2, 0), (-5.2, 6.2, 0), (0, 6.2, 0), (5.2, 6.2, 0), (10.4, 6.2, 0), (-10.4, -6.2, 0), (-5.2, -6.2, 0), (0, -6.2, 0), (5.2, -6.2, 0), (10.4, -6.2, 0)])
+  | add(box(1.0, 2.6, 2.9, z0=19.6, at=[(-12.0, 0, 0), (12.0, 0, 0), (-2.6, 0, 0)]))
+  | mat("stucco", color=(0.80, 0.78, 0.73), metallic=0.0, roughness=0.85)
+block_d_panes = box(1.1, 0.06, 1.5, z0=17.4, at=[(-10.4, 7.37, 0), (-5.2, 7.37, 0), (0, 7.37, 0), (5.2, 7.37, 0), (10.4, 7.37, 0), (-10.4, -7.37, 0), (-5.2, -7.37, 0), (0, -7.37, 0), (5.2, -7.37, 0), (10.4, -7.37, 0)])
+  | mat("window", color=(0.10, 0.14, 0.17), metallic=0.0, roughness=0.05)
+# offices behind a curtain wall: glass from floor to floor, dark spandrels, fins of aluminium
+block_e = box(28, 17, 25.2, z0=0)
+  | add(box(28.9, 17.9, 0.85, z0=4.0, at=[(0, 0, 3.5 * k) for k in range(7)]))
+  | mat("spandrel", color=(0.10, 0.115, 0.13), metallic=0.3, roughness=0.4)
+# (its foot faced in pale stone: the piers between the shops and the end walls)
+block_e_foot = box(28.3, 17.2, 4.2, z0=0) | add(box(0.96, 18.0, 4.2, z0=0, at=[(-14 + 5.6 * i, 0, 0) for i in range(6)]))
+  | mat("block_stone", color=(0.70, 0.68, 0.63), metallic=0.0, roughness=0.8)
+block_e_glass = box(28.4, 17.4, 2.7, z0=4.82, at=[(0, 0, 3.5 * k) for k in range(6)])
+  | add(box(26.4, 17.40, 3.3, z0=0.4))
+  | mat("window", color=(0.08, 0.13, 0.17), metallic=0.0, roughness=0.05)
+# (its fins of aluminium, which stand on the outside alone, are the game's)
+block_e_crown = box(29.2, 18.2, 0.5, z0=25.7)
+  | mat("cladding", color=(0.60, 0.62, 0.64), metallic=0.6, roughness=0.4)
+
+# ---------- street furniture ----------
+# traffic lights: x along the road the way the driver goes, the post at the kerb, the arm out over the road (+y); its faces look back (-x)
+signal = cyl(0.09, 5.9, segs=10, z0=0) | add(cyl(0.16, 0.9, segs=10, z0=0)) | add(box(0.10, 4.6, 0.10, z0=5.65, at=(0, 2.2, 0)))
+  | add(tube([(0, 0, 4.6), (0, 1.2, 5.65)], r=0.035, segs=6))
+  | mat("galvanised", color=(0.42, 0.44, 0.45), metallic=0.25, roughness=0.6)
+signal_head = box(0.26, 0.34, 1.02, z0=4.95, at=(-0.14, 4.3, 0)) | add(box(0.26, 0.34, 1.02, z0=2.5, at=(-0.22, 0, 0)))
+  | add(box(0.04, 0.56, 1.26, z0=4.83, at=(0.0, 4.3, 0)))
+  | add(box(0.17, 0.27, 0.03, z0=5.255, at=[(-0.35, 4.3, 0.31 * k) for k in range(3)]))
+  | add(box(0.17, 0.27, 0.03, z0=2.805, at=[(-0.43, 0, 0.31 * k) for k in range(3)]))
+  | mat("signal_black", color=(0.025, 0.027, 0.03), metallic=0.0, roughness=0.6)
+signal_red = cyl(0.105, 0.03, segs=8, axis=x, at=[(-0.285, 4.3, 5.79), (-0.365, 0, 3.34)]) | mat("lens_red", color=(0.30, 0.02, 0.015), metallic=0.0, roughness=0.25)
+signal_amber = cyl(0.105, 0.03, segs=8, axis=x, at=[(-0.285, 4.3, 5.48), (-0.365, 0, 3.03)]) | mat("lens_amber", color=(0.34, 0.15, 0.01), metallic=0.0, roughness=0.25)
+signal_green = cyl(0.105, 0.03, segs=8, axis=x, at=[(-0.285, 4.3, 5.17), (-0.365, 0, 2.72)]) | mat("lens_green", color=(0.01, 0.20, 0.10), metallic=0.0, roughness=0.25)
+# a bus shelter, open to the road (+y): a bench inside; its end's poster is the game's
+shelter = box(0.07, 0.07, 2.35, z0=0, at=[(-2.0, -0.65, 0), (0, -0.65, 0), (2.0, -0.65, 0), (-2.0, 0.55, 0), (0, 0.55, 0), (2.0, 0.55, 0)])
+  | add(box(4.5, 1.75, 0.12, z0=2.35))
+  | add(box(4.0, 0.05, 0.06, z0=0.25, at=[(0, -0.65, 0), (0, -0.65, 1.95)]))
+  | add(box(3.0, 0.32, 0.06, z0=0.46, at=(-0.3, -0.38, 0))) | add(box(0.06, 0.25, 0.46, z0=0, at=[(-1.5, -0.4, 0), (0.9, -0.4, 0)]))
+  | add(box(0.16, 1.25, 1.95, z0=0.2, at=(2.05, -0.05, 0)))
+  | mat("shelter_grey", color=(0.10, 0.11, 0.12), metallic=0.4, roughness=0.5)
+# an advertising column (its posters are the game's) and a kiosk
+column = cyl(0.66, 0.35, segs=20, z0=0) | add(cyl(0.60, 3.0, segs=20, z0=0.3)) | add(cyl(0.74, 0.14, segs=20, z0=3.25)) | add(cone(0.70, 0.10, 0.75, segs=20, at=(0, 0, 3.76)))
+  | mat("column_green", color=(0.03, 0.11, 0.07), metallic=0.2, roughness=0.45)
+kiosk = box(2.7, 2.1, 2.4, z0=0) | add(box(3.1, 2.5, 0.16, z0=2.4)) | add(box(2.2, 1.6, 0.3, z0=2.56)) | add(box(2.2, 0.35, 0.06, z0=1.0, at=(0, 1.2, 0)))
+  | mat("kiosk_green", color=(0.07, 0.24, 0.16), metallic=0.2, roughness=0.5)
+kiosk_front = box(2.1, 0.06, 1.05, z0=1.15, at=(0, 1.09, 0)) | mat("kiosk_dark", color=(0.02, 0.022, 0.025), metallic=0.0, roughness=0.5)
+kiosk_awning = extrude2d([(1.05, 2.30), (1.95, 1.98), (1.95, 1.92), (1.05, 2.24)], -1.25, 1.25) | rot(90, 0, 90) | mat("canvas", color=(0.55, 0.10, 0.07), metallic=0.0, roughness=0.8)
+# a direction board on two posts: names struck off to bars, for no real place
+road_sign = box(0.09, 0.09, 3.9, z0=0, at=[(-1.0, 0, 0), (1.0, 0, 0)]) | add(box(2.7, 0.05, 1.5, z0=2.4, at=(0, 0.03, 0)))
+  | mat("galvanised", color=(0.50, 0.52, 0.53), metallic=0.25, roughness=0.6)
+road_sign_blue = box(2.7, 0.03, 1.5, z0=2.4, at=(0, 0.10, 0)) | mat("sign_blue", color=(0.01, 0.10, 0.36), metallic=0.0, roughness=0.4)
+road_sign_white = box(2.62, 0.02, 0.04, z0=2.45, at=[(0, 0.13, 0), (0, 0.13, 1.36)]) | add(box(0.04, 0.02, 1.40, z0=2.45, at=[(-1.29, 0.13, 0), (1.29, 0.13, 0)]))
+  | add(box(1.25, 0.02, 0.17, z0=3.35, at=(0.35, 0.13, 0))) | add(box(0.85, 0.02, 0.17, z0=2.85, at=(0.55, 0.13, 0)))
+  | add(box(0.09, 0.02, 0.62, z0=2.75, at=(-0.85, 0.13, 0))) | add(box(0.34, 0.02, 0.08, z0=3.37, at=[(-0.85, 0.13, 0), (-0.85, 0.13, 0.09)])) | add(box(0.17, 0.02, 0.09, z0=3.55, at=(-0.85, 0.13, 0)))
+  | mat("sign_white", color=(0.82, 0.83, 0.82), metallic=0.0, roughness=0.5)
+# a bench, a litter bin, a planter (its bush: the game's)
+bench = box(1.8, 0.10, 0.04, z0=0.44, at=[(0, -0.18 + 0.13 * i, 0) for i in range(4)]) | add(box(1.8, 0.04, 0.10, z0=0.62, at=[(0, -0.27, 0), (0, -0.30, 0.15)]))
+  | mat("slats", color=(0.24, 0.14, 0.07), metallic=0.0, roughness=0.7)
+bench_legs = box(0.06, 0.46, 0.44, z0=0, at=[(-0.75, 0, 0), (0.75, 0, 0)]) | add(box(0.06, 0.05, 0.9, z0=0, at=[(-0.75, -0.25, 0), (0.75, -0.25, 0)]))
+  | mat("shelter_grey", color=(0.06, 0.06, 0.065), metallic=0.4, roughness=0.5)
+litter_bin = cyl(0.26, 0.85, segs=12, z0=0) | add(cyl(0.29, 0.08, segs=12, z0=0.85)) | mat("column_green", color=(0.03, 0.08, 0.06), metallic=0.2, roughness=0.5)

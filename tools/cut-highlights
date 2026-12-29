@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""cut-highlights DIR OUT.mp4 [CUTS]: the highlights film from tools/film-highlights' scenes in DIR. CUTS (tools/highlights.txt): a line
+for each piece: scene, from, to (s), and a caption for the first of a scene's. Each scene's sound is brought to one loudness."""
+import os, re, subprocess, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+src, out = sys.argv[1:3]
+cuts = sys.argv[3] if len(sys.argv) > 3 else os.path.join(here, "highlights.txt")
+font = os.path.join(here, "..", "race", "assets", "fonts", "InterDisplay-SemiBold.otf")
+FADE = 0.08  # s: the sound's ends, so that no cut clicks
+
+
+def loudness(name):  # integrated, LUFS
+    e = subprocess.run(["ffmpeg", "-hide_banner", "-i", os.path.join(src, name + ".mp4"), "-vn", "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True).stderr
+    return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", e)[-1])
+
+
+pieces = []
+for line in open(cuts):
+    if line.strip() and not line.startswith("#"):
+        name, a, b, *title = line.split(None, 3)
+        pieces.append((name, float(a), float(b), title[0].strip() if title else ""))
+level = {n: loudness(n) for n in {p[0] for p in pieces}}
+args, graph, joins = [], [], ""
+for i, (name, a, b, title) in enumerate(pieces):
+    d = b - a
+    args += ["-ss", str(a), "-t", str(d), "-i", os.path.join(src, name + ".mp4")]
+    text = ""
+    if title:
+        big, _, small = title.partition("|")
+        alpha = f"alpha='min(1,max(0,min((t-0.3)/0.3,({min(d, 4.0):.2f}-t)/0.4)))'"
+        for t, size, y in ((big.strip(), 46, "h-150"), (small.strip(), 30, "h-92")):
+            t = t.replace("'", "\u2019").replace(":", "\\:")
+            text += f",drawtext=fontfile={font}:text='{t}':fontsize={size}:fontcolor=white:shadowcolor=black@0.6:shadowx=2:shadowy=2:x=80:y={y}:{alpha}"
+    first = ",fade=in:d=0.5" if i == 0 else ""
+    graph.append(f"[{i}:v]fps=60,setsar=1{text}{first}[v{i}]")
+    graph.append(f"[{i}:a]volume={-16.0 - level[name]:.2f}dB,afade=in:d={FADE},afade=out:st={d - FADE:.3f}:d={FADE}[a{i}]")
+    joins += f"[v{i}][a{i}]"
+n = len(pieces)
+end = 4.0
+args += ["-f", "lavfi", "-t", str(end), "-i", "color=c=0x0b0d10:s=1920x1080:r=60", "-f", "lavfi", "-t", str(end), "-i", "anullsrc=r=48000:cl=stereo"]
+graph.append(f"[{n}:v]drawtext=fontfile={font}:text='Cold Intake':fontsize=120:fontcolor=white:x=(w-tw)/2:y=h/2-110,"
+             f"drawtext=fontfile={font}:text='intake.chalkwalkmusic.com':fontsize=40:fontcolor=0xb8c4d0:x=(w-tw)/2:y=h/2+50,fade=in:d=0.4,fade=out:st={end - 0.6}:d=0.6[v{n}]")
+joins += f"[v{n}][{n + 1}:a]"
+graph.append(f"{joins}concat=n={n + 1}:v=1:a=1[v][a0x];[a0x]alimiter=limit=0.89:level=0[a]")
+subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *args, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
+                "-preset", os.environ.get("PRESET", "medium"), "-crf", os.environ.get("CRF", "18"), "-pix_fmt", "yuv420p", "-threads", "4",
+                "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", out], check=True)
+print(f"{out}: {sum(p[2] - p[1] for p in pieces) + end:.1f} s;", " ".join(f"{k} {v:.1f}" for k, v in sorted(level.items())), "LUFS before")

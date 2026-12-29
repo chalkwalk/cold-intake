@@ -1,0 +1,7 @@
+# the game's (the sound library has its own: libs/enginesound/tests)
+file(GLOB ES_TEST_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+add_executable(es_tests ${ES_TEST_SRC})
+target_include_directories(es_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/enginesound/tests)  # (TestConfigs.h)
+target_link_libraries(es_tests PRIVATE es_race_sim es::core es::io doctest)
+target_compile_definitions(es_tests PRIVATE ES_SOURCE_DIR="${PROJECT_SOURCE_DIR}" ES_SOUND_DIR="${PROJECT_SOURCE_DIR}/libs/enginesound")
+add_test(NAME es_tests COMMAND es_tests)

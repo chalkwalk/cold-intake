@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""web-textures IN PACK SERVE [--report]: the game's textures for the browser version, small enough to download.
+
+Each PNG becomes NAME.jpg (its colours, quality 92, no chroma subsampling: they hold normals and roughness as well as
+colour) and NAME.a.jpg (its fourth channel, grey, quality 92). They go into SERVE, from where the page (web/race.html) fetches
+and decodes them itself, and at half the size each way into SERVE/small, for telephones; SERVE/list.json names them with their
+sizes in bytes, and a mark that changes when they do. A picture that is no smaller so is copied into PACK as it is, to be
+packed with the game. Only what has changed is done again."""
+import hashlib, io, json, os, shutil, sys
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image, ImageFile
+
+ImageFile.MAXBLOCK = 1 << 25  # (an optimised JPEG is written in one piece)
+
+src, pack, serve, report = sys.argv[1], sys.argv[2], sys.argv[3], "--report" in sys.argv
+small = os.path.join(serve, "small")
+for d in (pack, small):
+    os.makedirs(d, exist_ok=True)
+for f in os.listdir(pack):  # (packed here until 2026-12-26)
+    if f.endswith(".jpg"):
+        os.remove(os.path.join(pack, f))
+
+
+def jpeg(part):
+    b = io.BytesIO()
+    part.save(b, "JPEG", quality=92, subsampling=0, optimize=True)
+    return b.getvalue()
+
+
+def one(name):
+    path, stem = os.path.join(src, name), name[:-4]
+    png, last = os.path.join(pack, stem + ".png"), os.path.join(small, stem + ".jpg")
+    made = png if os.path.exists(png) and not os.path.exists(last) else last
+    if not report and os.path.exists(made) and os.path.getmtime(made) >= max(os.path.getmtime(path), os.path.getmtime(__file__)):
+        return 0, 0, ""
+    im = Image.open(path)
+    im.load()
+    parts = [im.convert("RGB"), im.getchannel("A")] if "A" in im.mode else [im]
+    whole = [jpeg(p) for p in parts]
+    was, now = os.path.getsize(path), sum(map(len, whole))
+    for d in (serve, small):
+        for e in (".jpg", ".a.jpg"):
+            if os.path.exists(os.path.join(d, stem + e)):
+                os.remove(os.path.join(d, stem + e))
+    if now >= was:
+        shutil.copyfile(path, png)
+        return was, was, ""
+    if os.path.exists(png):
+        os.remove(png)
+    # (the small .jpg last: it is what says the work is done)
+    for d, made in ((serve, whole), (small, [jpeg(p.reduce(2)) for p in parts])):
+        for b, e in reversed(list(zip(made, (".jpg", ".a.jpg")))):
+            with open(os.path.join(d, stem + e), "wb") as h:
+                h.write(b)
+    line = ""
+    if report:
+        import numpy as np
+        rms = [float(np.sqrt(np.mean((np.asarray(p, float) - np.asarray(Image.open(io.BytesIO(b)), float)) ** 2))) for p, b in zip(parts, whole)]
+        line = "%-16s %.2f -> %.2f MB, rms error %s of 255" % (stem, was / 1e6, now / 1e6, " ".join("%.1f" % r for r in rms))
+    return was, now, line
+
+
+names = sorted(f for f in os.listdir(src) if f.endswith(".png"))
+with ThreadPoolExecutor(4) as pool:
+    done = list(pool.map(one, names))
+for d in done:
+    if d[2]:
+        print(d[2])
+if any(d[0] for d in done):
+    print("textures for the browser: %.1f MB from %.1f" % (sum(d[1] for d in done) / 1e6, sum(d[0] for d in done) / 1e6))
+
+mark, sizes = hashlib.sha256(), {}
+for stem in sorted(f[:-4] for f in os.listdir(serve) if f.endswith(".jpg") and not f.endswith(".a.jpg")):
+    parts = [stem + e for e in (".jpg", ".a.jpg") if os.path.exists(os.path.join(serve, stem + e))]
+    for f in parts:
+        with open(os.path.join(serve, f), "rb") as h:
+            mark.update(h.read())
+    sizes[stem] = [[os.path.getsize(os.path.join(d, f)) for f in parts] for d in (serve, small)]
+with open(os.path.join(serve, "list.json"), "w") as h:
+    json.dump({"mark": mark.hexdigest()[:12], "sizes": sizes}, h)  # stem: [the whole's bytes, the small one's], each its colours and, if it has one, its fourth channel

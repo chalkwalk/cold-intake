@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""web-late PRESETS PACK LATE: what the browser version fetches once it runs, not before: the cars' models (put in LATE by
+tools/web-models), and, only once a race or a stage wants them, the engines' cheap sounds for the other cars (PRESETS/direct/*.esd) and the
+co-driver's voice (race/assets). Takes them out of PACK, which is
+packed with the game, and writes LATE/list.json: a mark that changes when any of them does, and each one's path in the game."""
+import hashlib, json, os, shutil, sys
+
+presets, pack, late = sys.argv[1:4]
+os.makedirs(late, exist_ok=True)
+direct = os.path.join(presets, "direct")
+sounds = sorted(f for f in os.listdir(direct) if f.endswith(".esd"))
+for f in sounds:
+    shutil.copyfile(os.path.join(direct, f), os.path.join(late, f))
+voice = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "race", "assets", "codriver.voice")
+if os.path.exists(voice):
+    shutil.copyfile(voice, os.path.join(late, "codriver.voice"))
+if os.path.exists(os.path.join(pack, "assets", "codriver.voice")):
+    os.remove(os.path.join(pack, "assets", "codriver.voice"))
+for d, end in ((os.path.join(pack, "assets"), ".glb"), (os.path.join(pack, "presets", "direct"), ".esd")):
+    for f in os.listdir(d) if os.path.isdir(d) else []:
+        if f.endswith(end) and (end == ".esd" or f.startswith("car_")):
+            os.remove(os.path.join(d, f))
+mark, files = hashlib.sha256(), {}
+for f in sorted(os.listdir(late)):
+    if f.endswith((".glb", ".esd", ".voice")):
+        with open(os.path.join(late, f), "rb") as h:
+            mark.update(h.read())
+        files[f] = ("/presets/direct/" if f.endswith(".esd") else "/assets/") + f
+with open(os.path.join(late, "list.json"), "w") as h:
+    json.dump({"mark": mark.hexdigest()[:12], "files": files}, h)

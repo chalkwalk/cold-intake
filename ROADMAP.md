@@ -1,0 +1,73 @@
+# Roadmap
+
+Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/ROADMAP.md`; the physics': `libs/vehicle/ROADMAP.md`.
+
+## Scenery and surfaces, toward photographs (the owner, 2026-12-23)
+"We are getting there with the car and sky, and lighting, but not so much for the rest of the scenery and surfaces." What gives it away, in order:
+- [ ] Stills that pass for photographs (DESIGN §16.57), clear midday first (the circuits' buildings and the crowd are done, §16.58; the stand's back rows are still dark; the cabins too, §16.59, but for sun patches where they fall and light through a moonroof's tint): the other cars' outsides brought to the rally car's (done, 2026-12-26); from the first blind round (docs/COMPLETED.md): how much sky each place sees (done, §16.61; not yet: what a surface mirrors dimmed by it, and the lit ground's colour on a wall beyond the mean), paint and rims (done, §16.62), then baked occlusion that is finer (wheels and tyre walls done, §16.63), light passed on by direction (done, §16.64), pines and trunks (done, §16.65), tree crowns' own depth (done, §16.66), far trees drawn from many angles, more birches (done, §16.68), a gravel road's stones and edge (done, §16.67), lamps, mirrors, hands and tarmac (done, §16.68), a circuit's grass (done, §16.69); then a second round;
+      then a blind round against photographs; then rain, then early and late.
+- [ ] The third blind round (scored 2026-12-27): ours 7.5 to 9, mean 8.4 (8.0 the round before, 7.7 the first); every photograph and both generated pictures 10. Done: side windows (DESIGN §16.70, its end), glass over other cars, stripes that looked peeled off a door, the creases along the front of the muscle car's bonnet, the hatch's boot lid flicking up over its bumper, the pickup's tread standing out past its sidewalls, white lines whose wear stopped short of their edges, tyre walls that looked flat, half a shadow under a car on the grid, the hatch's bonnet, wings and windscreen foot not sitting together, grass detail ending at a line, lone trees like cut-outs, shopfronts lit from behind and their giant bricks, people on chairs and rugs. Race cars' scuffs and tape are in (no oil). Left:
+- [ ] The second blind round's notes (DESIGN §16.70, "Not done"): kerbs' relief, the coupe's shape, more kinds of vehicle in the paddock.
+- [ ] From the ten photograph pairs (generated, so no names or badges from them; compared 2026-12-27). In all ten the photograph has more fine detail (mean luminance step 1.2 to 2.3 times ours), deeper blacks (1st percentile 0.004 to 0.040, ours 0.016 to 0.084) and brighter lights (99th 0.83 to 0.95, ours 0.73 to 0.94). By how often it shows: people in twos and threes along the fences and tape; road cracks, repairs, layered tyre marks, a broken edge with litter; rain: sheen and lamp streaks on the road, puddles in the ruts, spray, beads on paint, mud up the sides; evening: shade far too dark and flat under the trees, paint with no reflections; dirt roads: stones and ruts, not smooth sand; cockpit: worn wood, leather gloves, knitted cuffs, dials with depth. Since done (DESIGN §16.70, its end): the people, the hill road's cracks and wheel lines, the golden road in evening shade. Left: a street's road in evening shade is half as bright as the photograph's (0.036 against 0.086); verges' ferns in shade; puddles in ruts; dials with depth under glass.
+- [ ] From the third set, six pairs (compared 2026-12-28, DESIGN §16.70). Left: **people close up** (faces, hands and cloth still look like a game's: the furthest off of the six); the crowd in a stand is a third as bright as the photograph's (its light was looked into, no fault found); a street's concrete in shade is still darker and bluer (red 0.042, red/blue 0.69, against 0.106 and 1.26, after the road's own colour went into the light map); its fence's mesh is closer than the photograph's (no source for the size yet, looked for twice).
+- [ ] The owner, 2026-12-27: view 01 of the twelve (race start, clear midday) "at very first glance, almost read as a photo", the first still to. Its car fills a fifth of the width, a quarter of it is open sky and 4 % is foliage. The same view in rain, and close cars at midday, did not. A guess to test in the next blind round: distance and sun hide what is weak (foliage, people, bare paint close up).
+- [ ] Matched photographs (the owner's idea, 2026-12-27): real photographs of the same kind of car, copied in angle and distance with `ES_SHOT` (`tools/race-shot`), for a truer blind round. Begun. Rough matches only. The first pairs show: real side windows are dark, with a sun strip across the screen, where ours show bright seats; liveries of many stickers in all sizes, following the body's lines; tarmac darker, smoother and streaked along the way they drive, where ours is pale and speckled; plain grass behind, not boards; aerials. After the stills: how it looks in motion, for most photographs of racing are of moving cars. Then eight more, six of them in `photo-or-not-v3`: act on its scores and notes first.
+- [ ] Rain by day, 1.3 ms for the lamps' streaks (docs/perf.md): cheaper by leaving out lamps whose streak a pixel cannot see.
+- [ ] Left from the twelve enhanced stills (compared 2026-12-27, DESIGN §16.70): the roadster's race number; the coupe's creases; boot pins, plate lamps and stickers in rear windows; clearer window glass; floodlight heads in pairs; creased banners; vans, cars and photographers beyond the fences; crowd-control barriers; scuffed and chipped paint.
+- [ ] How it looks in motion (the owner: "once we get the stills up to par"). Begun 2026-12-27 (DESIGN §16.70, its end): film offscreen (`ES_VIDEO`, `ES_CAMERA=tv`, `ES_BLUR=1`), then compare each frame with its neighbours: a place that flips back and forth flickers (compare with a film at twice the size, shrunk), one that jumps and stays has popped. Looked at: 20 s each of the Grand Prix, Downs, Harbour, Forest, Pass, Moor. Rain, dusk, night and the roadster's cockpit 15 s each. Not yet: people and flags close by, the other cockpits, the other cars' suspension. For the owner: motion blur is off by default (1.5 to 2.5 ms); trackside films look much more like television with it on.
+- [ ] Rain and low sun, as closely as midday: a first look (2026-12-27) found little wrong; umbrellas are in. Ten new scenes with prompts, most of them rain and low sun, wait for the owner to have photographs made of them; the first twelve as they look now. Then a blind round.
+- [ ] Frame rate on this machine: the Forest by day with eight cars is at about 36 fps, under the floor of 40, and the Grand Prix circuit is right at it, with nothing to spare (docs/perf.md, 2026-12-27). It was 52 at `95effc5`; no one change did it.
+- [ ] The ground's light on walls and trees (DESIGN §16.41) leaves out what headlamps and lit windows throw on it at night (floodlights are in).
+
+## A game people want to play (the owner, 2026-12-28)
+**Before going public** (the owner: "get key features in before going public"; which ones is the agent's choice): done 2026-12-28 (docs/COMPLETED.md, "A game people want to play").
+Then: replays, times to beat, help for beginners, controls, hear the engine, photo mode.
+
+Asked for by the owner:
+- [ ] **Controls (G15).** One layer of actions (throttle, steer, clutch, gear ...) that any device can be bound to, with a page to bind them, dead zones and curves; pictures of the device in use in the hints. Then, on it:
+    - [ ] Mouse steering: G15 has it as a goal; there is none in the game yet.
+    - [ ] Gamepad: the basics are in (sticks, triggers, gears, camera). Left: everything else on it, rumble from the tyres, kerbs and ABS, and somebody to try it (no hardware here).
+    - [ ] Steering wheel and pedals: as SDL joysticks, with force feedback from the front tyres' own aligning torque. No hardware here: needs a tester. In a browser: axes only, no force.
+    - [ ] Clutch: a pedal or a key, and an H-pattern gate. The car's physics has a clutch input already (`RaceInput::clutch`), but `Game.cpp` holds it at 1. Stalling, a missed gear, bump starts; "automatic clutch" stays the default.
+
+- [ ] A button to look back on a telephone; the single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
+- [ ] **Help for beginners**: a braking and racing line on the road (the computer drivers' own plan), steering help, automatic gears; each its own switch, noted beside a lap time. The computer drivers get nothing (A4).
+- [ ] **Replay from the trackside cameras**: the best lap of this session, offered afterwards, and the best of all time, from the menu. The ghost laps (`LapTimer.h`, 30 poses a second, the best ones saved) are most of what
+      the picture needs; to be heard, a lap must also keep the engine's speed, load and gear. Then the trackside view leaves the C key: it is for watching, not driving.
+- [ ] **Times to beat** on each track for each car, other than one's own best: bronze, silver, gold from the computer drivers' reference laps (`Field.h`, `referenceLap`).
+
+For later (the owner: "consider for future"):
+- [ ] A challenge that is the same for everybody: track, car and weather made from the date, no server; or carried in a link, to send to a friend, that opens in the browser version.
+
+Not wanted (the owner, 2026-12-28): a cup of several races.
+
+Also wanted, after those:
+- [ ] Hear the engine: from the car menu, rev it, and see what makes its sound. A door to the sound lab.
+- [ ] Photo mode: stop, move the camera, choose the lens, save.
+
+## The game
+- [ ] Drift scoring: the computer's drifter to aim for the zones (DESIGN §16.26). Tried 2026-12-25 and taken out: bending the point they steer for toward each zone and clip
+      (by 0.4, 0.7 and all of the way, four circuits, dry and wet) filled no more of them (0 to 19 % with it or without) and lost slides and the road. It needs a line planned through the zones, with its own speeds.
+- [ ] Computer drivers: measured reaction times to a knock (priors now); sliding on gravel was
+      tried and taken out. They crash in a rally setup on tarmac circuits: matters only if setups can be chosen for them.
+- [ ] Damage: a measured level for a wing or a board landing (blows, scrapes, glass, landings and sliding pieces are in: DESIGN §6.11, §6.12); pieces striking a windscreen (they dent a nose: §17.12); a damaged engine's sound short of
+      stopping; suspension, aero and engine thresholds to calibrate.
+- [ ] Rally: grip as fresh snow falls (DESIGN §16.45, §16.48; searched again 2026-12-25: reports of the first car losing time, no figure by depth).
+- [ ] 4x4 (DESIGN §16.46): races with drivers in the wrong car, and more than one way round an obstacle to pass on; measured levels for a ford's splash and for tyres on sand and mud (priors now); a source for a bog's yield stress; the engine speed at which water bends a rod.
+- [ ] Physics priors to calibrate (A2): each body's mass split and CoM height, tyre coefficients, ride frequencies and damping, surface grip, aero, debris rates, LSD settings.
+- [ ] Levels to calibrate: tyre squeal (1 Pa at 1 m, ~0.9 kHz) against a CC0 squeal; wind; the electric drivetrain. Kerbs and wet roads: levels above 27 m/s and by water depth; other cars' kerb tones.
+- [ ] For the owner: a number seen from behind on the saloon?
+
+## Browser version of the game (G8)
+- [ ] The first frame logs `glUniform1i: Uniform type does not match uniform method` (seen 2026-12-28, cause not found; the picture is right).
+- [ ] The game runs in the browser (docs/COMPLETED.md, "The game in the browser"). Left before others could use it: a smaller download still (31 MB before the first picture, 11 on a telephone; 9 of cars after it; the co-driver's voice, 2 MB, and the opponents' sounds, half a MB a car, come only when a stage or a race wants them); other browsers and machines than Chrome on this one (a phone: DESIGN §16.55, its frame rate not known yet); hosting with the isolation headers.
+- [ ] The interface library's questions to WebGL are answered in `web/race.html`; if ImGui gains a way not to ask, drop that.
+
+## Performance
+- [ ] Races keep 40 fps at normal quality: 42-47 on a wet night with 7 opponents since 2026-12-25 (docs/perf.md), 47-57 by day. Confirmed on a quiet
+      machine over 60 s (Harbour 49, Forest 43). The Forest's uneven frames were the timing's own (docs/perf.md). New work on the ground's shader: time it, one line can cost 3 ms.
+- [ ] Multi-core partitioning (per bank or per layer) only if a layered V12 no longer runs live; today a V12 is 12× real time on one core.
+- [ ] Per-layer timings in the browser read 0 (no high-resolution clock in the worklet).
+
+## Later
+- [ ] Engine visual: WebGL cutaway of pistons and turbo (N6).

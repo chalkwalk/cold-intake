@@ -1,0 +1,6 @@
+#!/bin/sh
+# Native build into build-$USER (workspace rule: own build tree, -j4).
+set -e
+cd "$(dirname "$0")/.."
+cmake -S . -B "build-$USER" -DCMAKE_BUILD_TYPE=${BUILD_TYPE:-RelWithDebInfo} "$@"
+cmake --build "build-$USER" -j4

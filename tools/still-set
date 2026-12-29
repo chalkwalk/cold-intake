@@ -1,0 +1,27 @@
+#!/bin/bash
+# still-set OUTDIR [NAME ...]  -- the fixed stills that are judged as photographs (DESIGN 16.57): the flat-4 car on the
+# start line, dry, at midday under a clear sky, from the driver's seat, the chase view and a television camera's place, on the
+# Grand Prix circuit (gp-) and the Forest stage (forest-); gp-grid is a race's grid. No interface, highest quality, 1920x1080.
+# ES_HOUR, ES_WEATHER, ES_QUALITY and CAR=preset change them. Two at a time; about 40 s in all.
+set -e
+[ $# -ge 1 ] || { sed -n 2,5p "$0"; exit 2; }
+out=$1; shift; mkdir -p "$out"
+here=$(cd "$(dirname "$0")" && pwd)
+export ES_CUMULUS=${ES_CUMULUS:-0} ES_CIRRUS=${ES_CIRRUS:-0.1} ES_NO_HUD=1 ES_HOUR=${ES_HOUR:-13} ES_WEATHER=${ES_WEATHER:-0} ES_QUALITY=${ES_QUALITY:-2} ES_SIZE=${ES_SIZE:-1920x1080} ES_SCREENSHOT_AFTER=2
+one() {
+  local name=$1 cam=$2 track=$3; shift 3
+  env "$@" "$here/race-shot" "${CAR:-flat4_turbo_unequal}" "$cam" "$out/$name.png" "$track" && echo "$out/$name.png"
+}
+export -f one; export here out CAR
+while read -r line; do
+  [ $# -eq 0 ] || [[ " $* " == *" ${line%% *} "* ]] || continue
+  echo "$line"
+done <<'L' | xargs -P2 -d '\n' -I{} bash -c 'one {}'
+gp-seat cockpit 0
+gp-chase chase 0
+gp-tv tv 0
+gp-grid chase 0 ES_RACE=1
+forest-seat cockpit 4
+forest-chase chase 4
+forest-tv tv 4
+L

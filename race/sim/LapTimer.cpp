@@ -1,0 +1,232 @@
+#include "LapTimer.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace race {
+
+CarPose GhostLap::at(float t) const {
+  if (poses_.empty()) return {};
+  if (poses_.size() == 1) return poses_[0];
+  const float x = std::clamp(t * kRate, 0.f, float(poses_.size() - 1));
+  const size_t i = std::min(size_t(x), poses_.size() - 2);
+  const float f = x - float(i);
+  const CarPose& a = poses_[i];
+  const CarPose& b = poses_[i + 1];
+  CarPose p;
+  p.pos = a.pos + (b.pos - a.pos) * f;
+  // nlerp, the short way round
+  Quat q2 = b.rot;
+  if (a.rot.w * q2.w + a.rot.x * q2.x + a.rot.y * q2.y + a.rot.z * q2.z < 0.f) q2 = {-q2.w, -q2.x, -q2.y, -q2.z};
+  p.rot = Quat{a.rot.w + (q2.w - a.rot.w) * f, a.rot.x + (q2.x - a.rot.x) * f, a.rot.y + (q2.y - a.rot.y) * f,
+               a.rot.z + (q2.z - a.rot.z) * f}
+              .normalized();
+  p.steer = a.steer + (b.steer - a.steer) * f;
+  // wheel spin angles wrap at 2π: step the short way
+  auto ang = [f](float u, float v) {
+    float d = std::remainder(v - u, 2.f * 3.14159265f);
+    return u + d * f;
+  };
+  p.spinF = ang(a.spinF, b.spinF);
+  p.spinR = ang(a.spinR, b.spinR);
+  return p;
+}
+
+LapTimer::LapTimer(float trackLength, int sectors, float finish) : length_(trackLength), finish_(finish), sectors_(std::max(sectors, 1)) {
+  bestSectors_.assign(size_t(sectors_), 0.f);
+}
+
+void LapTimer::startStanding() {
+  timing_ = true;
+  standing_ = !stage();  // (a stage's records are from a standing start)
+  finished_ = false;
+  void_ = false;
+  lapTime_ = 0;
+  sampleT_ = 0;
+  splits_.clear();
+  recording_.clear();
+  recordingS_.clear();
+}
+
+void LapTimer::abandon() {
+  standing_ = false;
+  timing_ = false;
+  finished_ = false;
+  lapTime_ = 0;
+  lastS_ = -1;
+  splits_.clear();
+  recording_.clear();
+  recordingS_.clear();
+}
+
+void LapTimer::update(float s, float dt, const CarPose& pose, bool onTrack) {
+  if (stage() && !timing_) splitAge_ += dt;
+  if (lastS_ < 0.f) { lastS_ = s; return; }
+  if (timing_) {
+    lapTime_ += dt;
+    splitAge_ += dt;
+    // the ghost: a pose every 1/kRate s of lap time
+    while (sampleT_ <= lapTime_) {
+      recording_.add(pose);
+      recordingS_.push_back(recordingS_.empty() ? s : std::max(s, recordingS_.back()));
+      sampleT_ += 1.f / GhostLap::kRate;
+    }
+  }
+  const bool wrapped = stage() ? timing_ && lastS_ < finish_ && s >= finish_ && s - lastS_ < 0.1f * length_
+                               : lastS_ > 0.9f * length_ && s < 0.1f * length_;
+  // sector lines inside the lap (k·L/n, k = 1..n-1), crossed forwards
+  if (timing_ && s > lastS_) {  // (not over the line: s falls there)
+    for (int k = int(splits_.size()) + 1; k < sectors_; ++k) {
+      const float line = run() * float(k) / float(sectors_);
+      if (lastS_ < line && s >= line && s - lastS_ < 0.1f * length_) {
+        if (!onTrack) void_ = true;
+        splits_.push_back(lapTime_);
+        lastSplit_ = k - 1;
+        lastDelta_ = !standing_ && bestSplits_.size() > size_t(k - 1) ? lapTime_ - bestSplits_[size_t(k - 1)] : 0.f;
+        splitAge_ = 0;
+      } else {
+        break;
+      }
+    }
+  }
+  // from the grid, behind the line: the first crossing begins the lap already being timed
+  if (wrapped && timing_ && standing_ && splits_.empty()) { lastS_ = s; return; }
+  if (wrapped) {
+    // a lap counts only if every sector line was passed on the way, and
+    // every checkpoint (this line too) on the track
+    if (timing_ && (!onTrack || void_ || int(splits_.size()) != sectors_ - 1)) {
+      lastVoid_ = true;
+      lastSplit_ = sectors_ - 1;
+      lastDelta_ = 0;
+      splitAge_ = 0;
+    } else if (timing_ && standing_) {
+      lastVoid_ = false;
+      lastStanding_ = true;
+      splits_.push_back(lapTime_);
+      lastLap_ = lapTime_;
+      lastSplit_ = sectors_ - 1;
+      lastDelta_ = 0;
+      splitAge_ = 0;
+      ++laps_;
+    } else if (timing_) {
+      lastVoid_ = false;
+      lastStanding_ = false;
+      splits_.push_back(lapTime_);
+      lastLap_ = lapTime_;
+      lastSplit_ = sectors_ - 1;
+      lastDelta_ = bestLap_ > 0.f ? lapTime_ - bestLap_ : 0.f;
+      splitAge_ = 0;
+      for (int k = 0; k < sectors_; ++k) {
+        const float t = splits_[size_t(k)] - (k ? splits_[size_t(k - 1)] : 0.f);
+        float& b = bestSectors_[size_t(k)];
+        if (b <= 0.f || t < b) b = t;
+      }
+      recording_.add(pose);
+      recordingS_.push_back(run());  // on the line: the whole lap
+      if (bestLap_ <= 0.f || lastLap_ < bestLap_) {
+        bestLap_ = lastLap_;
+        bestSplits_ = splits_;
+        ghost_ = recording_;  // the ghost is the best lap
+        ghostS_ = recordingS_;
+        ++bestVersion_;
+      }
+      ++laps_;
+    }
+    timing_ = !stage();
+    finished_ = stage();
+    standing_ = false;
+    void_ = false;
+    lapTime_ = 0;
+    sampleT_ = 0;
+    splits_.clear();
+    recording_.clear();
+  recordingS_.clear();
+  }
+  lastS_ = s;
+}
+
+namespace {
+constexpr char kMagic[8] = {'E', 'S', 'L', 'A', 'P', '0', '0', '1'};
+}
+
+bool LapTimer::saveBest(const std::string& path, uint32_t track) const {
+  if (bestLap_ <= 0.f) return false;
+  const std::string tmp = path + ".tmp";
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+  if (!f) return false;
+  const uint32_t n = uint32_t(sectors_), poses = uint32_t(ghost_.poses().size());
+  bool ok = std::fwrite(kMagic, 1, 8, f) == 8 && std::fwrite(&track, 4, 1, f) == 1 && std::fwrite(&n, 4, 1, f) == 1 &&
+            std::fwrite(&bestLap_, 4, 1, f) == 1 && std::fwrite(bestSplits_.data(), 4, n, f) == n &&
+            std::fwrite(bestSectors_.data(), 4, n, f) == n && std::fwrite(&poses, 4, 1, f) == 1;
+  for (const CarPose& p : ghost_.poses()) {
+    const float v[11] = {p.pos.x, p.pos.y, p.pos.z, p.rot.w, p.rot.x, p.rot.y, p.rot.z, p.steer, p.spinF, p.spinR, 0.f};
+    ok = ok && std::fwrite(v, 4, 11, f) == 11;
+  }
+  ok = std::fclose(f) == 0 && ok;
+  // (written aside and renamed, so a crash never leaves half a record)
+  return ok && std::rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+bool LapTimer::loadBest(const std::string& path, uint32_t track) {
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (!f) return false;
+  char magic[8];
+  uint32_t tr = 0, n = 0, poses = 0;
+  float best = 0;
+  bool ok = std::fread(magic, 1, 8, f) == 8 && std::equal(magic, magic + 8, kMagic) && std::fread(&tr, 4, 1, f) == 1 &&
+            tr == track && std::fread(&n, 4, 1, f) == 1 && n == uint32_t(sectors_) && std::fread(&best, 4, 1, f) == 1 &&
+            best > 0.f;
+  std::vector<float> splits(n), sectors(n);
+  ok = ok && std::fread(splits.data(), 4, n, f) == n && std::fread(sectors.data(), 4, n, f) == n &&
+       std::fread(&poses, 4, 1, f) == 1 && poses < 200000;
+  GhostLap g;
+  for (uint32_t i = 0; ok && i < poses; ++i) {
+    float v[11];
+    ok = std::fread(v, 4, 11, f) == 11;
+    CarPose p;
+    p.pos = {v[0], v[1], v[2]};
+    p.rot = Quat{v[3], v[4], v[5], v[6]};
+    p.steer = v[7]; p.spinF = v[8]; p.spinR = v[9];
+    g.add(p);
+  }
+  std::fclose(f);
+  if (!ok) return false;
+  setBest(best, splits, g);
+  bestSectors_ = sectors;
+  return true;
+}
+
+void LapTimer::setBest(float time, const std::vector<float>& splits, const GhostLap& ghost) {
+  bestLap_ = time;
+  bestSplits_ = splits;
+  ghost_ = ghost;
+  ghostS_.clear();
+}
+
+void LapTimer::setGhostDistances(const std::function<float(V3)>& distanceOf) {
+  ghostS_.clear();
+  for (const CarPose& p : ghost_.poses()) {
+    float s = distanceOf(p.pos);
+    // the first poses sit just over the line; one behind it reads as nearly a lap
+    if (ghostS_.empty() && s > 0.5f * length_) s = 0.f;
+    ghostS_.push_back(ghostS_.empty() ? s : std::max(s, ghostS_.back()));
+  }
+}
+
+bool LapTimer::hasLiveDelta() const {
+  return timing_ && !standing_ && bestLap_ > 0.f && ghostS_.size() >= 2 && ghostS_.size() == ghost_.poses().size();
+}
+
+float LapTimer::liveDelta() const {
+  if (!hasLiveDelta()) return 0.f;
+  const float s = lastS_ > 0.5f * length_ && lapTime_ < 5.f ? 0.f : lastS_;
+  const auto it = std::lower_bound(ghostS_.begin(), ghostS_.end(), s);
+  if (it == ghostS_.end()) return lapTime_ - ghost_.duration();
+  const size_t i = size_t(it - ghostS_.begin());
+  float t = float(i) / GhostLap::kRate;
+  if (i > 0 && ghostS_[i] > ghostS_[i - 1])
+    t -= (ghostS_[i] - s) / (ghostS_[i] - ghostS_[i - 1]) / GhostLap::kRate;
+  return lapTime_ - t;
+}
+
+}  // namespace race

@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Serve the WebAssembly build with the cross-origin isolation headers that
+Wasm Audio Worklets need (shared memory). Local use only.
+
+    serve-local [race|app] [port]     the game, or the sound app (the default)"""
+import functools, http.server, os, sys
+args = sys.argv[1:]
+which = args.pop(0) if args and args[0] in ("race", "app") else "app"
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", f"build-wasm-{os.environ.get('USER', 'user')}", *(("race",) if which == "race" else ("libs", "enginesound", "app")))
+port = int(args[0]) if args else 8000
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript"}
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+print(f"serving {os.path.normpath(root)} on http://localhost:{port}/")
+http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=root)).serve_forever()

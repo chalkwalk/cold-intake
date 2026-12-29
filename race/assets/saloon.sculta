@@ -1,0 +1,329 @@
+# A four-door 3-box executive sports saloon, 4.85 m x 1.94 m (over rear arches)
+# x 1.49 m; wheelbase 3.02 m, track 1.62 m, 20" wheels (tyre r = 0.355 m).
+# Built by build.sh into car_saloon.glb (common.sculta goes in front).
+# Styled toward pictures generated from our own renders.
+# iter2: taller roofline, larger wheels & longer wheelbase, flared visible wheel
+# arches, extended cabin (rear screen moved back), parabolic domed bonnet,
+# narrower curved nose and tail behind the arches, wrap-around clear headlamps
+# with U-shaped DRLs, slim upper horizontal grille above the plate, protruding
+# rear bumper shelf with recessed plate pocket, wrap-around 2-piece tail lamps,
+# diffuser w/ fins & twin black-core exhausts, mirrors at front window corner.
+
+def zc(z0, zb) = zb - 0.12
+def secSmooth(x, w, z0, zb, wt, zt, b, sd=0.072) = (x, [
+  (w*0.93, z0), (w*0.982, z0+0.16*(zc(z0,zb)-z0)), (w*0.968, z0+0.5*(zc(z0,zb)-z0)), (w*0.970, z0+0.80*(zc(z0,zb)-z0)),
+  (w, zc(z0,zb)), (w*0.966, zb), (wt, max(zt-sd, zb+0.02)), (wt*0.79, zt),
+  (wt*0.50, zt+b*0.65), (wt*0.20, zt+b*0.96), (-wt*0.20, zt+b*0.96), (-wt*0.50, zt+b*0.65),
+  (-wt*0.79, zt), (-wt, max(zt-sd, zb+0.02)), (-w*0.966, zb),
+  (-w, zc(z0,zb)), (-w*0.970, z0+0.80*(zc(z0,zb)-z0)), (-w*0.968, z0+0.5*(zc(z0,zb)-z0)), (-w*0.982, z0+0.16*(zc(z0,zb)-z0)), (-w*0.93, z0)])
+def sec(x, w, z0, zb, wt, zt) = secSmooth(x, w, z0, zb, wt, zt, 0.0)
+def secr(x, w, z0, zb, wt, zt) = secSmooth(x, w, z0, zb, wt, zt, 0.018)
+# Smooth domed bonnet section (no sharp ridges continuing into screen or roof)
+def secDome(x, w, z0, zb, wt, zt, b, sd=0.042) = (x, [
+  (w*0.93, z0), (w*0.982, z0+0.16*(zc(z0,zb)-z0)), (w*0.968, z0+0.5*(zc(z0,zb)-z0)), (w*0.970, z0+0.80*(zc(z0,zb)-z0)),
+  (w, zc(z0,zb)), (w*0.966, zb), (wt, max(zt-sd, zb+0.02)), (wt*0.76, zt+b*0.18),
+  (wt*0.48, zt+b*0.62), (wt*0.18, zt+b*0.96), (-wt*0.18, zt+b*0.96), (-wt*0.48, zt+b*0.62),
+  (-wt*0.76, zt+b*0.18), (-wt, max(zt-sd, zb+0.02)), (-w*0.966, zb),
+  (-w, zc(z0,zb)), (-w*0.970, z0+0.80*(zc(z0,zb)-z0)), (-w*0.968, z0+0.5*(zc(z0,zb)-z0)), (-w*0.982, z0+0.16*(zc(z0,zb)-z0)), (-w*0.93, z0)])
+def bx(x0, x1, y0, y1, z0, z1) = box(abs(x1-x0), abs(y1-y0), abs(z1-z0), at=((x0+x1)/2, (y0+y1)/2, (z0+z1)/2))
+def side(pts, y0, y1) = extrude2d(pts, -y1, -y0) | rot(90, 0, 0)
+def fview(pts, x0, x1) = extrude2d(pts, x0, x1) | rot(90, 0, 90)
+def pair(m) = m | add(m | scale(1, -1, 1))
+def ring(y, z, r) = [(y + r*cos(0.3927*k), z + r*sin(0.3927*k)) for k in range(16)]
+G = 0.0025
+# near-black metallic navy, as the reference pictures
+PAINT = (0.110, 0.165, 0.340)  # (it was 0.045, 0.085, 0.215, whose flanks were near black in shade. A prior); no channel under 0.01 of the light (a prior)
+TRIM = (0.032, 0.032, 0.036)
+CHROME = (0.78, 0.79, 0.82)
+def cavityTrim(m) = m | mat("interior", color=(0.08, 0.08, 0.09), metallic=0.0, roughness=0.8, faces="cavity")
+def painted(m) = cavityTrim(m | mat("paint", color=PAINT, metallic=0.25, roughness=0.22))
+def rin(x0, x1, y0, y1, z0, z1) = bx(x0+G, x1-G, y0+G, y1-G, z0+G, z1-G)
+def rout(x0, x1, y0, y1, z0, z1) = bx(x0-G, x1+G, y0-G, y1+G, z0-G, z1+G)
+
+# ---------- larger 20" executive sports saloon wheels (r = 0.355 m) ----------
+tyre = tyre_m(0.355, 0.254, 0.126) | pivot((0, 0, 0))
+rim = lay(barrel_m(0.254, 0.120) | add(twins_m(5, spoke_m(0.254, 0.084, 0.108, 0.018, 0.013, 0.036), 9.0)) | add(hub_m(0.087, 0.074, 5, 0.053)))
+  | mat("alloy", color=(0.23, 0.235, 0.25), metallic=0.85, roughness=0.30) | pivot((0, 0, 0))
+disc = rotor_m(0.200, -0.030) | pivot((0, 0, 0))
+caliper = caliper_m(0.200, -0.030) | mat("caliper", color=(0.80, 0.52, 0.03), metallic=0.0, roughness=0.35) | pivot((0, 0, 0))
+
+# ---------- body loft: taller, extended cabin, flared arches, tapered nose/tail,
+#            parabolic domed bonnet, protruding rear bumper shelf ----------
+_skin = loft([
+  sec(    -2.46, 0.700, 0.260, 0.520, 0.560, 0.580),
+  sec(    -2.42, 0.815, 0.215, 0.650, 0.695, 0.685),
+  sec(    -2.355, 0.832, 0.187, 0.690, 0.712, 0.712),
+  sec(    -2.29, 0.840, 0.180, 0.960, 0.705, 1.010),
+  sec(    -2.24, 0.885, 0.175, 0.985, 0.720, 1.055),
+  sec(    -1.95, 0.940, 0.170, 0.985, 0.735, 1.072),
+  sec(    -1.78, 0.975, 0.170, 0.985, 0.740, 1.080),
+  sec(    -1.51, 0.995, 0.165, 0.980, 0.700, 1.245),
+  secr(   -1.12, 0.955, 0.170, 0.970, 0.655, 1.425),
+  secr(   -0.62, 0.925, 0.175, 0.965, 0.635, 1.482),
+  secr(    0.00, 0.925, 0.175, 0.965, 0.635, 1.488),
+  secSmooth(0.42, 0.925, 0.175, 0.960, 0.640, 1.448, 0.042, 0.072),
+  secSmooth(0.66, 0.928, 0.175, 0.958, 0.720, 1.205, 0.055, 0.068),
+  secSmooth(0.84, 0.933, 0.175, 0.955, 0.778, 1.022, 0.058, 0.065),
+  secSmooth(0.92, 0.936, 0.175, 0.954, 0.786, 1.012, 0.022, 0.055),
+  secDome( 0.99, 0.939, 0.175, 0.953, 0.792, 1.032, 0.034, 0.054),
+  secDome( 1.18, 0.948, 0.172, 0.950, 0.806, 1.024, 0.036, 0.050),
+  secDome( 1.35, 0.958, 0.170, 0.945, 0.815, 1.012, 0.038, 0.048),
+  secDome( 1.51, 0.965, 0.170, 0.935, 0.822, 0.996, 0.038, 0.044),
+  secDome( 1.78, 0.940, 0.170, 0.900, 0.810, 0.958, 0.036, 0.040),
+  secDome( 1.94, 0.905, 0.170, 0.870, 0.785, 0.922, 0.032, 0.038),
+  secDome( 2.10, 0.872, 0.175, 0.828, 0.765, 0.872, 0.026, 0.034),
+  secDome( 2.26, 0.805, 0.185, 0.752, 0.715, 0.772, 0.018, 0.030),
+  secDome( 2.34, 0.725, 0.210, 0.640, 0.640, 0.655, 0.010, 0.026),
+  secDome( 2.38, 0.610, 0.240, 0.460, 0.540, 0.500, 0.005, 0.022)], segs=24) | subsurf(1, crease=true) | rot(90, 0, 90)
+_wall = _skin | shell(0.012, open_top=false)
+_cavity = _skin | cut(_wall)
+_inside = _skin | cut(_skin | shell(0.016, open_top=false))
+_arches = [(1.51, 0.68, 0.365), (1.51, -0.68, 0.365), (-1.51, 0.68, 0.365), (-1.51, -0.68, 0.365)]
+
+# ---------- lamps: wrap-around clear headlamps w/ U-DRLs & 2-piece wrap-around tail lamps ----------
+_hlOut = [(0.36, 0.660), (0.88, 0.660), (0.89, 0.775), (0.36, 0.775)]
+_hlOutG = [(0.36-2*G, 0.660-2*G), (0.88+2*G, 0.660-2*G), (0.89+2*G, 0.775+2*G), (0.36-2*G, 0.775+2*G)]
+_projCup = pair(fview(ring(0.735, 0.722, 0.031), 2.05, 2.50)) | add(pair(fview(ring(0.485, 0.722, 0.031), 2.05, 2.50)))
+_proj = pair(fview(ring(0.735, 0.722, 0.017), 2.05, 2.50)) | add(pair(fview(ring(0.485, 0.722, 0.017), 2.05, 2.50)))
+# crisp LED eyebrow + U-shaped DRL bars inside clear headlamp housing
+_drlBars = pair(fview([(0.375, 0.759), (0.865, 0.759), (0.865, 0.769), (0.375, 0.769)], 2.05, 2.50))
+  | add(pair(fview([(0.405, 0.668), (0.562, 0.668), (0.592, 0.735), (0.578, 0.735), (0.552, 0.681), (0.405, 0.681)], 2.05, 2.50)))
+  | add(pair(fview([(0.655, 0.668), (0.822, 0.668), (0.856, 0.735), (0.842, 0.735), (0.812, 0.681), (0.655, 0.681)], 2.05, 2.50)))
+reflectors = (_wall | intersect(pair(fview(_hlOut, 2.05, 2.50))) | cut(_projCup) | cut(_drlBars) | move(-0.012, 0, 0) | intersect(bx(2.082, 2.55, -1.1, 1.1, 0.55, 0.90)))
+  | mat("alloy", color=(0.105, 0.110, 0.120), metallic=0.70, roughness=0.30)
+proj_cups = _wall | intersect(_projCup) | cut(_proj) | move(-0.009, 0, 0) | intersect(bx(1.88, 2.55, -1.1, 1.1, 0.55, 0.90))
+  | mat("alloy", color=(0.84, 0.85, 0.88), metallic=0.92, roughness=0.16)
+lights_front = _wall | intersect(_proj | add(_drlBars)) | move(-0.006, 0, 0) | intersect(bx(1.88, 2.55, -1.1, 1.1, 0.55, 0.90))
+  | mat("headlight", color=(0.96, 0.96, 0.94), metallic=0.0, roughness=0.05, emissive=(0.95, 0.95, 0.92), emissive_strength=0.65)
+lamp_glass = _wall | intersect(pair(fview(_hlOut, 2.05, 2.50))) | cut(_skin | move(-0.003, 0, 0)) | cut(reflectors) | cut(proj_cups) | cut(lights_front)
+  | mat("glass", color=(0.32, 0.34, 0.36), metallic=0.0, roughness=0.04) | mat("hidden", faces="cavity")
+
+# fuller two-piece wrap-around tail lamps (wrapping forward to x = -2.14 on the flanks)
+_tlBox = pair(fview([(0.36, 0.892), (0.52, 0.880), (0.64, 0.835), (0.90, 0.835), (0.90, 0.985), (0.36, 0.985)], -2.60, -2.14))
+_rvBox = pair(fview([(0.366, 0.896), (0.49, 0.887), (0.49, 0.930), (0.366, 0.930)], -2.60, -2.22))
+_tlDiv = bx(-2.60, -2.10, -1.1, 1.1, 0.935, 0.940)
+_tlSplit = pair(bx(-2.60, -2.10, 0.515, 0.525, 0.86, 1.00))
+lights_rear = _wall | intersect(_tlBox) | cut(_rvBox) | cut(_tlDiv) | cut(_tlSplit) | move(0.008, 0, 0) | intersect(bx(-2.60, -2.145, -1.1, 1.1, 0.80, 1.05))
+  | mat("taillight", color=(0.55, 0.02, 0.02), metallic=0.0, roughness=0.10, emissive=(0.8, 0.02, 0.02), emissive_strength=0.8)
+lights_reverse = _wall | intersect(_rvBox) | move(0.008, 0, 0)
+  | mat("reverse_light", color=(0.86, 0.86, 0.84), metallic=0.0, roughness=0.05)
+# slim red lower rear bumper reflectors
+_refOut = pair(fview([(0.56, 0.445), (0.72, 0.445), (0.72, 0.468), (0.56, 0.468)], -2.60, -2.30))
+rear_reflectors = _wall | intersect(_refOut) | move(-0.004, 0, 0)
+  | mat("taillight", color=(0.52, 0.02, 0.02), metallic=0.0, roughness=0.18, emissive=(0.25, 0.01, 0.01), emissive_strength=0.2)
+_lampGap = pair(fview(_hlOutG, 2.05, 2.50))
+  | add(pair(fview([(0.36-2*G, 0.892-2*G), (0.52-G, 0.880-2*G), (0.64-G, 0.835-2*G), (0.90+2*G, 0.835-2*G), (0.90+2*G, 0.985+2*G), (0.36-2*G, 0.985+2*G)], -2.60, -2.14)))
+  | add(pair(fview([(0.56-2*G, 0.445-2*G), (0.72+2*G, 0.445-2*G), (0.72+2*G, 0.468+2*G), (0.56-2*G, 0.468+2*G)], -2.60, -2.30)))
+
+# ---------- curved front fascia: slim upper horizontal grille above plate,
+#            wide connected lower intake + outer vertical air-curtain pockets ----------
+_upG = fview([(-0.33, 0.650), (0.33, 0.650), (0.34, 0.775), (-0.34, 0.775)], 2.08, 2.55)
+_upFrame = fview([(-0.350, 0.630), (0.350, 0.630), (0.358, 0.792), (-0.358, 0.792)], 2.08, 2.55) | cut(_upG)
+_intake = fview([(-0.47, 0.245), (0.47, 0.245), (0.41, 0.385), (-0.41, 0.385)], 2.05, 2.55)
+_curtain = pair(fview([(0.585, 0.285), (0.775, 0.300), (0.785, 0.400), (0.620, 0.372)], 2.00, 2.55))
+# their dark surrounds, a step proud of the bumper
+_mouth = fview([(-0.505, 0.228), (0.505, 0.228), (0.430, 0.402), (-0.430, 0.402)], 2.05, 2.55) | add(pair(fview([(0.555, 0.268), (0.795, 0.286), (0.806, 0.419), (0.608, 0.388)], 2.00, 2.55)))
+mouths = (_skin | move(0.007, 0, 0)) | intersect(_mouth) | cut(_intake | add(_curtain)) | cut(_skin | move(-0.010, 0, 0))
+  | add(_skin | intersect(_intake) | intersect(_skin | move(-0.016, 0, 0)) | cut(_skin | move(-0.026, 0, 0)) | intersect(union([bx(2.05, 2.55, -0.5, 0.5, 0.278 + 0.036*i, 0.286 + 0.036*i) for i in range(3)])))
+  | mat("lacquer", color=(0.018, 0.018, 0.020), metallic=0.0, roughness=0.24)
+grille = (_skin | intersect(_upG | add(_intake) | add(_curtain)) | cut(_upG | add(_intake) | add(_curtain) | move(0.032, 0, 0)))
+  | mat("grille", color=(0.045, 0.045, 0.050), metallic=0.2, roughness=0.55)
+grille_trim = (_skin | intersect(_upFrame) | cut(_skin | move(-0.008, 0, 0)))
+  | mat("chrome", color=(0.36, 0.37, 0.39), metallic=1.0, roughness=0.26)
+grille_bars = (_skin | intersect(_upG) | intersect(_skin | move(-0.008, 0, 0)) | intersect(union([bx(2.06, 2.55, -0.35, 0.35, 0.659 + 0.024*i, 0.670 + 0.024*i) for i in range(5)])) | cut(grille))
+  | mat("lacquer", color=(0.020, 0.020, 0.022), metallic=0.0, roughness=0.20)
+
+# contoured curved front chin lip hugging the tapered nose + slim matte side skirts
+_lipPlan = extrude2d([(2.00, -0.82), (2.14, -0.78), (2.25, -0.66), (2.33, -0.44), (2.365, -0.22), (2.365, 0.22), (2.33, 0.44), (2.25, 0.66), (2.14, 0.78), (2.00, 0.82)], 0.165, 0.192)
+_skirtCut = _lipPlan | add(union([bx(-1.08, 1.08, s*0.76, s*0.945, 0.15, 0.24) for s in [1, -1]]))
+skirts = _lipPlan
+  | add(union([bx(-1.08, 1.08, s*0.76, s*0.935, 0.17, 0.235) for s in [1, -1]]) | cut(_skin) | cut(cyl(0.415, 0.70, axis=y), at=_arches))
+  | mat("trim", color=TRIM, metallic=0.0, roughness=0.68)
+
+# sleek dark carbon boot-lid spoiler on twin tidy swept uprights (pivoted locally!)
+wing = (box(0.20, 1.34, 0.022) | rot(0, 6, 0) | move(-2.14, 0, 1.150) | bevel("all", 0.005, 1))
+  | add(pair(side([(-2.24, 1.115), (-2.04, 1.135), (-2.04, 1.175), (-2.24, 1.168)], 0.665, 0.680)))
+  | add(pair(side([(-2.21, 1.02), (-2.12, 1.02), (-2.10, 1.150), (-2.18, 1.156)], 0.43, 0.456)) | cut(_skin | move(0, 0, -0.004)))
+  | mat("carbon", color=(0.04, 0.04, 0.045), metallic=0.1, roughness=0.38)
+
+# sculpted rear matte-carbon diffuser valance w/ upper lip trim & 4 vertical fins
+_diffR = fview([(-0.74, 0.16), (0.74, 0.16), (0.66, 0.372), (0.60, 0.386), (-0.60, 0.386), (-0.66, 0.372)], -2.60, -2.26)
+diffuser = (_skin | intersect(_diffR) | cut(_diffR | move(-0.032, 0, 0)) | cut(pair(cyl(0.068, 0.42, axis=x, at=(-2.42, 0.53, 0.285)))))
+  | add(_skin | intersect(_diffR) | intersect(_skin | move(0.012, 0, 0)) | intersect(bx(-2.60, -2.30, -0.70, 0.70, 0.18, 0.386)) | intersect(union([bx(-2.60, -2.26, -0.30 + 0.20*i - 0.006, -0.30 + 0.20*i + 0.006, 0.19, 0.34) for i in range(4)])))
+  | add(_skin | intersect(bx(-2.60, -2.30, -0.60, 0.60, 0.365, 0.382)) | cut(_skin | move(0.010, 0, 0)))
+  | mat("trim", color=(0.035, 0.035, 0.040), metallic=0.1, roughness=0.58)
+
+# twin larger thin-walled chrome exhaust tips w/ pitch-black inner cores
+exhaust = pair(cyl(0.056, 0.17, axis=x, at=(-2.375, 0.53, 0.285)) | cut(cyl(0.050, 0.30, axis=x, at=(-2.46, 0.53, 0.285))))
+  | mat("chrome", color=CHROME, metallic=1.0, roughness=0.16)
+# (a cup of soot from just inside the lip: bare chrome in there mirrored the sky)
+exhaust_core = pair((cyl(0.0495, 0.136, axis=x, at=(-2.3880, 0.53, 0.285)) | cut(cyl(0.0470, 0.136, axis=x, at=(-2.4000, 0.53, 0.285)))))
+  | mat("trim", color=(0.01, 0.01, 0.01), metallic=0.0, roughness=0.95)
+
+# front plate below upper grille; recessed trapezoidal rear plate pocket on boot lid
+_plateF = bx(2.14, 2.55, -0.26, 0.26, 0.470, 0.580)
+plate_front = _wall | intersect(_plateF) | move(0.006, 0, 0) | mat("plate", color=(0.92, 0.92, 0.90), metallic=0.0, roughness=0.4)
+_pocketR = fview([(-0.34, 0.730), (0.34, 0.730), (0.38, 0.860), (-0.38, 0.860)], -2.60, -2.24)
+_plateR = bx(-2.60, -2.20, -0.26, 0.26, 0.742, 0.848)
+boot_pocket = (_wall | intersect(_pocketR) | move(0.014, 0, 0) | cut(_skin | move(0.020, 0, 0)) | cut(_plateR))
+  | mat("paint", color=(0.035, 0.065, 0.165), metallic=0.25, roughness=0.28)
+plate_rear = _wall | intersect(_plateR) | move(0.010, 0, 0) | mat("plate", color=(0.95, 0.80, 0.10), metallic=0.0, roughness=0.4)
+
+# wing mirrors mounted at the front lower corner of the front side windows
+_sail = pair(side([(0.84, 0.97), (0.66, 0.97), (0.68, 1.045), (0.78, 1.045)], 0.55, 1.02))
+_mBody = sphere(0.1, segs=32) | scale(1.15, 1.28, 0.70) | intersect(bx(-0.052, 0.2, -0.2, 0.2, -0.2, 0.2)) | move(0.69, 0.985, 1.085)
+_mStem = bx(0.68, 0.74, 0.80, 0.96, 1.00, 1.05) | bevel("all", 0.008, 1)
+mirrors = pair(_mBody | add(_mStem)) | cut(_skin) | mat("paint", color=PAINT, metallic=0.25, roughness=0.22)
+
+# twin wiper blades following the curved lower windscreen edge (rotated locally)
+wipers = (box(0.026, 0.44, 0.042) | rot(0, 0, -14) | move(0.88, 0.24, 1.062))
+  | add(box(0.026, 0.44, 0.042) | rot(0, 0, 14) | move(0.88, -0.24, 1.062))
+  | cut(_skin)
+  | mat("trim", color=(0.03, 0.03, 0.035), metallic=0.0, roughness=0.72)
+
+# 4 flush body-coloured door handles with dark finger recesses
+_hCut = pair(union([bx(x - 0.006, x + 0.126, 0.900, 0.96, 0.842, 0.882) for x in [-0.10, -0.84]]))
+handles = pair(union([_wall | intersect(bx(x, x + 0.12, 0.904, 0.945, 0.850, 0.874)) | move(0, 0.008, 0) for x in [-0.10, -0.84]]))
+  | mat("paint", color=PAINT, metallic=0.25, roughness=0.22)
+  | add(pair(union([bx(x - 0.005, x + 0.125, 0.902, 0.922, 0.844, 0.880) for x in [-0.10, -0.84]])) | intersect(_skin) | cut(pair(union([bx(x + 0.01, x + 0.11, 0.904, 0.95, 0.852, 0.872) for x in [-0.10, -0.84]]))) | mat("trim", color=TRIM, metallic=0.0, roughness=0.7))
+
+_addons = wing | add(_skirtCut) | add(mirrors) | add(exhaust) | add(exhaust_core) | add(_hCut) | add(pair(cyl(0.068, 0.42, axis=x, at=(-2.42, 0.53, 0.285))))
+
+# ---------- glass: taller extended 4-door greenhouse + shifted rear screen + sunroof ----------
+# forward-curving windscreen lower & upper edges (peak pointing to the front)
+def cowlX(y) = 0.91 - 0.10 * (y / 0.74) * (y / 0.74)
+def topX(y) = 0.46 - 0.05 * (y / 0.60) * (y / 0.60)
+_screenPts = [(cowlX(0.725 * (i * 0.2 - 1.0)), 0.725 * (i * 0.2 - 1.0)) for i in range(11)] + [(topX(0.585 * (1.0 - i * 0.2)), 0.585 * (1.0 - i * 0.2)) for i in range(11)]
+_screen = extrude2d(_screenPts, 0.94, 1.58)
+# side windows (glaze.py): one smooth pane each, a few mm inside a slim gloss frame
+_dloP = pair(side([(0.2977, 0.9920), (0.7097, 0.9920), (0.7137, 0.9928), (0.7185, 0.9960), (0.7209, 1.0000), (0.7217, 1.0040), (0.7215, 1.0080), (0.7207, 1.0120), (0.7177, 1.0169), (0.6644, 1.0840), (0.6337, 1.1209), (0.6057, 1.1520), (0.5817, 1.1770), (0.5503, 1.2080), (0.5244, 1.2320), (0.5014, 1.2520), (0.4737, 1.2741), (0.4457, 1.2946), (0.4137, 1.3158), (0.3937, 1.3273), (0.3697, 1.3390), (0.3497, 1.3468), (0.3297, 1.3531), (0.3097, 1.3584), (0.2857, 1.3641), (0.2497, 1.3718), (0.2257, 1.3763), (0.2017, 1.3802), (0.1817, 1.3828), (0.1377, 1.3868), (0.0177, 1.3939), (-0.0183, 1.3958), (-0.0663, 1.3975), (-0.1143, 1.3982), (-0.2983, 1.3980), (-0.3743, 1.3965), (-0.4903, 1.3920), (-0.5823, 1.3879), (-0.6463, 1.3835), (-0.7823, 1.3708), (-0.8383, 1.3644), (-0.8663, 1.3603), (-0.8903, 1.3561), (-0.9583, 1.3428), (-1.0263, 1.3288), (-1.0583, 1.3214), (-1.0903, 1.3124), (-1.1263, 1.3003), (-1.2183, 1.2653), (-1.2623, 1.2473), (-1.2863, 1.2365), (-1.3122, 1.2240), (-1.3673, 1.1960), (-1.3783, 1.1895), (-1.3845, 1.1840), (-1.3877, 1.1800), (-1.3903, 1.1757), (-1.4343, 1.0673), (-1.4368, 1.0600), (-1.4378, 1.0520), (-1.4368, 1.0440), (-1.4343, 1.0369), (-1.4314, 1.0320), (-1.4263, 1.0260), (-1.4223, 1.0227), (-1.4177, 1.0200), (-1.4103, 1.0173), (-1.4023, 1.0155), (-1.3983, 1.0153), (-0.1263, 0.9925), (-0.0503, 0.9920)], 0.45, 1.15))
+_panesL = side([(-0.2663, 1.0119), (-0.1263, 1.0094), (-0.0503, 1.0089), (0.6697, 1.0089), (0.6737, 1.0095), (0.6788, 1.0120), (0.6832, 1.0160), (0.6852, 1.0200), (0.6858, 1.0240), (0.6852, 1.0280), (0.6807, 1.0360), (0.6650, 1.0560), (0.6426, 1.0840), (0.6257, 1.1042), (0.6047, 1.1280), (0.5861, 1.1480), (0.5617, 1.1731), (0.5377, 1.1966), (0.5124, 1.2200), (0.4937, 1.2363), (0.4643, 1.2600), (0.4457, 1.2738), (0.4257, 1.2878), (0.4097, 1.2983), (0.3937, 1.3079), (0.3697, 1.3204), (0.3457, 1.3302), (0.3177, 1.3389), (0.2777, 1.3485), (0.2257, 1.3591), (0.1857, 1.3653), (0.1417, 1.3695), (0.0177, 1.3769), (-0.0423, 1.3799), (-0.0903, 1.3810), (-0.1383, 1.3813), (-0.2943, 1.3811), (-0.3023, 1.3802), (-0.3063, 1.3782), (-0.3103, 1.3742), (-0.3119, 1.3720), (-0.3139, 1.3680), (-0.3145, 1.3640), (-0.2982, 1.0280), (-0.2976, 1.0240), (-0.2956, 1.0200), (-0.2903, 1.0148), (-0.2863, 1.0128), (-0.2823, 1.0122)], 0.45, 1.15)
+  | add(side([(-0.4863, 1.0159), (-0.4023, 1.0144), (-0.3983, 1.0148), (-0.3934, 1.0160), (-0.3903, 1.0176), (-0.3877, 1.0200), (-0.3852, 1.0240), (-0.3840, 1.0280), (-0.3835, 1.0320), (-0.3836, 1.0360), (-0.3993, 1.3600), (-0.4009, 1.3680), (-0.4030, 1.3720), (-0.4063, 1.3753), (-0.4103, 1.3772), (-0.4143, 1.3778), (-0.4183, 1.3778), (-0.5503, 1.3725), (-0.6103, 1.3692), (-0.6863, 1.3629), (-0.7823, 1.3538), (-0.8263, 1.3489), (-0.8583, 1.3444), (-0.9023, 1.3366), (-0.9783, 1.3214), (-0.9823, 1.3195), (-0.9873, 1.3160), (-0.9906, 1.3120), (-0.9921, 1.3080), (-0.9927, 1.3040), (-0.9923, 1.3000), (-0.9545, 1.0400), (-0.9537, 1.0360), (-0.9518, 1.0320), (-0.9481, 1.0280), (-0.9463, 1.0265), (-0.9423, 1.0246), (-0.9383, 1.0240)], 0.45, 1.15)
+  | add(side([(-1.1583, 1.0279), (-1.0143, 1.0253), (-1.0103, 1.0259), (-1.0063, 1.0278), (-1.0021, 1.0320), (-1.0002, 1.0360), (-0.9996, 1.0400), (-1.0006, 1.0480), (-1.0362, 1.2920), (-1.0383, 1.2973), (-1.0403, 1.3000), (-1.0423, 1.3017), (-1.0463, 1.3037), (-1.0503, 1.3043), (-1.0543, 1.3044), (-1.0583, 1.3039), (-1.0863, 1.2959), (-1.1143, 1.2866), (-1.2063, 1.2518), (-1.2503, 1.2340), (-1.2823, 1.2196), (-1.3183, 1.2020), (-1.3583, 1.1816), (-1.3663, 1.1771), (-1.3703, 1.1739), (-1.3743, 1.1690), (-1.3769, 1.1640), (-1.4174, 1.0640), (-1.4201, 1.0560), (-1.4207, 1.0520), (-1.4201, 1.0480), (-1.4183, 1.0438), (-1.4143, 1.0388), (-1.4109, 1.0360), (-1.4063, 1.0338), (-1.3983, 1.0323)], 0.45, 1.15)))
+_panesP = pair(_panesL)
+_paneO = loft([
+  (-1.4400, [(0.10, 0.9720), (0.9304, 0.9720), (0.8733, 1.0475), (0.8131, 1.1230), (0.7500, 1.1985), (0.6839, 1.2740), (0.6147, 1.3495), (0.5426, 1.4250), (0.10, 1.4250)]),
+  (-1.1611, [(0.10, 0.9720), (0.9059, 0.9720), (0.8564, 1.0475), (0.8038, 1.1230), (0.7483, 1.1985), (0.6897, 1.2740), (0.6282, 1.3495), (0.5637, 1.4250), (0.10, 1.4250)]),
+  (-0.8822, [(0.10, 0.9720), (0.8912, 0.9720), (0.8473, 1.0475), (0.8004, 1.1230), (0.7505, 1.1985), (0.6976, 1.2740), (0.6417, 1.3495), (0.5828, 1.4250), (0.10, 1.4250)]),
+  (-0.6034, [(0.10, 0.9720), (0.8834, 0.9720), (0.8432, 1.0475), (0.8000, 1.1230), (0.7538, 1.1985), (0.7046, 1.2740), (0.6524, 1.3495), (0.5972, 1.4250), (0.10, 1.4250)]),
+  (-0.3245, [(0.10, 0.9720), (0.8799, 0.9720), (0.8415, 1.0475), (0.8000, 1.1230), (0.7555, 1.1985), (0.7081, 1.2740), (0.6576, 1.3495), (0.6042, 1.4250), (0.10, 1.4250)]),
+  (-0.0456, [(0.10, 0.9720), (0.8778, 0.9720), (0.8392, 1.0475), (0.7975, 1.1230), (0.7528, 1.1985), (0.7052, 1.2740), (0.6545, 1.3495), (0.6009, 1.4250), (0.10, 1.4250)]),
+  (0.2332, [(0.10, 0.9720), (0.8744, 0.9720), (0.8336, 1.0475), (0.7898, 1.1230), (0.7429, 1.1985), (0.6931, 1.2740), (0.6403, 1.3495), (0.5845, 1.4250), (0.10, 1.4250)]),
+  (0.5121, [(0.10, 0.9720), (0.8668, 0.9720), (0.8219, 1.0475), (0.7740, 1.1230), (0.7231, 1.1985), (0.6692, 1.2740), (0.6123, 1.3495), (0.5524, 1.4250), (0.10, 1.4250)]),
+  (0.7910, [(0.10, 0.9720), (0.8523, 0.9720), (0.8014, 1.0475), (0.7474, 1.1230), (0.6904, 1.1985), (0.6305, 1.2740), (0.5675, 1.3495), (0.5016, 1.4250), (0.10, 1.4250)])], segs=2) | rot(90, 0, 90)
+_paneI = loft([
+  (-1.4400, [(0.10, 0.9720), (0.9264, 0.9720), (0.8693, 1.0475), (0.8091, 1.1230), (0.7460, 1.1985), (0.6799, 1.2740), (0.6107, 1.3495), (0.5386, 1.4250), (0.10, 1.4250)]),
+  (-1.1611, [(0.10, 0.9720), (0.9019, 0.9720), (0.8524, 1.0475), (0.7998, 1.1230), (0.7443, 1.1985), (0.6857, 1.2740), (0.6242, 1.3495), (0.5597, 1.4250), (0.10, 1.4250)]),
+  (-0.8822, [(0.10, 0.9720), (0.8872, 0.9720), (0.8433, 1.0475), (0.7964, 1.1230), (0.7465, 1.1985), (0.6936, 1.2740), (0.6377, 1.3495), (0.5788, 1.4250), (0.10, 1.4250)]),
+  (-0.6034, [(0.10, 0.9720), (0.8794, 0.9720), (0.8392, 1.0475), (0.7960, 1.1230), (0.7498, 1.1985), (0.7006, 1.2740), (0.6484, 1.3495), (0.5932, 1.4250), (0.10, 1.4250)]),
+  (-0.3245, [(0.10, 0.9720), (0.8759, 0.9720), (0.8375, 1.0475), (0.7960, 1.1230), (0.7515, 1.1985), (0.7041, 1.2740), (0.6536, 1.3495), (0.6002, 1.4250), (0.10, 1.4250)]),
+  (-0.0456, [(0.10, 0.9720), (0.8738, 0.9720), (0.8352, 1.0475), (0.7935, 1.1230), (0.7488, 1.1985), (0.7012, 1.2740), (0.6505, 1.3495), (0.5969, 1.4250), (0.10, 1.4250)]),
+  (0.2332, [(0.10, 0.9720), (0.8704, 0.9720), (0.8296, 1.0475), (0.7858, 1.1230), (0.7389, 1.1985), (0.6891, 1.2740), (0.6363, 1.3495), (0.5805, 1.4250), (0.10, 1.4250)]),
+  (0.5121, [(0.10, 0.9720), (0.8628, 0.9720), (0.8179, 1.0475), (0.7700, 1.1230), (0.7191, 1.1985), (0.6652, 1.2740), (0.6083, 1.3495), (0.5484, 1.4250), (0.10, 1.4250)]),
+  (0.7910, [(0.10, 0.9720), (0.8483, 0.9720), (0.7974, 1.0475), (0.7434, 1.1230), (0.6864, 1.1985), (0.6265, 1.2740), (0.5635, 1.3495), (0.4976, 1.4250), (0.10, 1.4250)])], segs=2) | rot(90, 0, 90)
+_sideGlassL = _panesL | intersect(_paneO) | cut(_paneI)
+_sideFrame = pair(_dloP | intersect(_paneO | move(0, 0.006, 0)) | cut(_paneO | move(0, -0.012, 0))) | cut(_panesP) | cut(pair(side([(-0.3386, 0.9420), (-0.3346, 0.9420), (-0.3594, 1.4550), (-0.3634, 1.4550)], 0.45, 1.15))) | cut(pair(side([(-0.9647, 0.9420), (-0.9607, 0.9420), (-1.0353, 1.4550), (-1.0393, 1.4550)], 0.45, 1.15)))
+def gloss_black(m) = m | mat("lacquer", color=(0.010, 0.010, 0.012), metallic=0.0, roughness=0.12)
+_dloIn = pair(side([(-0.0543, 1.0000), (0.7097, 1.0001), (0.7136, 1.0040), (0.7135, 1.0080), (0.7114, 1.0120), (0.6607, 1.0760), (0.6377, 1.1040), (0.6132, 1.1320), (0.5910, 1.1560), (0.5676, 1.1800), (0.5430, 1.2040), (0.5215, 1.2240), (0.4985, 1.2440), (0.4777, 1.2610), (0.4577, 1.2762), (0.4414, 1.2880), (0.4177, 1.3039), (0.3905, 1.3200), (0.3697, 1.3303), (0.3457, 1.3398), (0.3183, 1.3480), (0.2977, 1.3532), (0.2697, 1.3595), (0.2217, 1.3689), (0.1817, 1.3749), (0.1377, 1.3788), (0.0137, 1.3862), (-0.0423, 1.3889), (-0.0663, 1.3896), (-0.1143, 1.3902), (-0.2983, 1.3901), (-0.3743, 1.3885), (-0.4903, 1.3840), (-0.5823, 1.3799), (-0.6463, 1.3755), (-0.7823, 1.3628), (-0.8223, 1.3585), (-0.8463, 1.3553), (-0.8743, 1.3509), (-0.9063, 1.3450), (-0.9903, 1.3282), (-1.0343, 1.3189), (-1.0583, 1.3132), (-1.0783, 1.3077), (-1.0983, 1.3016), (-1.1183, 1.2947), (-1.2183, 1.2568), (-1.2463, 1.2455), (-1.2703, 1.2351), (-1.3063, 1.2181), (-1.3663, 1.1876), (-1.3743, 1.1826), (-1.3773, 1.1800), (-1.3808, 1.1760), (-1.3833, 1.1720), (-1.3850, 1.1680), (-1.4286, 1.0600), (-1.4298, 1.0520), (-1.4286, 1.0440), (-1.4270, 1.0400), (-1.4223, 1.0333), (-1.4183, 1.0296), (-1.4158, 1.0280), (-1.4103, 1.0256), (-1.4063, 1.0244), (-1.4023, 1.0236), (-1.3943, 1.0231), (-0.1263, 1.0004)], 0.45, 1.15))
+_frameParts = gloss_black(_sideFrame | intersect(_dloIn)) | add(_sideFrame | cut(_dloIn) | mat("chrome", color=(0.82, 0.83, 0.85), metallic=1.0, roughness=0.14))
+_backwin = extrude2d([(-1.14, -0.52), (-1.14, 0.52), (-1.76, 0.58), (-1.76, -0.58)], 1.08, 1.56)
+SEAL = 0.012
+def grownBy(m, d) = m | add(m | move(d, 0, 0)) | add(m | move(-d, 0, 0)) | add(m | move(0, d, 0)) | add(m | move(0, -d, 0)) | add(m | move(0, 0, d)) | add(m | move(0, 0, -d))
+def grown(m) = m | add(m | move(SEAL, 0, 0)) | add(m | move(-SEAL, 0, 0)) | add(m | move(0, SEAL, 0)) | add(m | move(0, -SEAL, 0)) | add(m | move(0, 0, SEAL)) | add(m | move(0, 0, -SEAL))
+_windows = _screen | add(_backwin) | add(_panesP)
+_windowsG = grown(_screen) | add(grownBy(_backwin, 0.020)) | add(_dloP)
+seals = _wall | intersect(grown(_screen) | add(grownBy(_backwin, 0.020))) | cut(_screen | add(_backwin)) | cut(_dloP) | cut(_addons)
+  | mat("trim", color=(0.03, 0.03, 0.03), metallic=0.0, roughness=0.6)
+pillar_trim = (_frameParts | add(gloss_black(_wall | intersect(_panesP) | intersect(_sail)))) | cut(_addons)
+glass = (_wall | intersect(_screen | add(_backwin)) | cut(_dloP) | cut(_addons) | mat("glass", color=(0.05, 0.07, 0.09), metallic=0.0, roughness=0.05) | mat("hidden", faces="cavity"))
+  | add(pair(_sideGlassL | cut(_sail) | cut(_addons) | mat("glass", color=(0.05, 0.07, 0.09), metallic=0.0, roughness=0.05) | mat("hidden", faces="front") | mat("hidden", faces="bottom")))
+# rounded body-coloured sunroof panel framed by a dark rubber perimeter trim seal
+def rrect(x0, x1, y0, y1, r) = [
+  (x1 - r, y0), (x1 - r*0.6173, y0 + r*0.0761), (x1 - r*0.2929, y0 + r*0.2929), (x1 - r*0.0761, y0 + r*0.6173),
+  (x1, y0 + r), (x1, y1 - r),
+  (x1 - r*0.0761, y1 - r*0.6173), (x1 - r*0.2929, y1 - r*0.2929), (x1 - r*0.6173, y1 - r*0.0761), (x1 - r, y1),
+  (x0 + r, y1), (x0 + r*0.6173, y1 - r*0.0761), (x0 + r*0.2929, y1 - r*0.2929), (x0 + r*0.0761, y1 - r*0.6173),
+  (x0, y1 - r), (x0, y0 + r),
+  (x0 + r*0.0761, y0 + r*0.6173), (x0 + r*0.2929, y0 + r*0.2929), (x0 + r*0.6173, y0 + r*0.0761), (x0 + r, y0)]
+_sunInner = extrude2d(rrect(-0.46, 0.24, -0.39, 0.39, 0.06), 1.40, 1.60)
+_sunOuter = extrude2d(rrect(-0.478, 0.258, -0.408, 0.408, 0.072), 1.40, 1.60)
+sunroof_trim = _wall | intersect(_sunOuter) | cut(_sunInner)
+  | mat("trim", color=(0.022, 0.022, 0.026), metallic=0.0, roughness=0.75)
+sunroof = painted(_wall | intersect(_sunInner))
+
+# forward-curving recessed matte-black plastic wiper cowl matching the windscreen curve
+# (it narrows to the pillar's foot)
+def cowlW(y) = 0.010 + 0.065 * (1.0 - (y / 0.74) * (y / 0.74) * (y / 0.74) * (y / 0.74))
+_cowlPts = [(cowlX(0.74 * (i * 0.125 - 1.0)) + cowlW(0.74 * (i * 0.125 - 1.0)), 0.74 * (i * 0.125 - 1.0)) for i in range(17)] + [(cowlX(0.74 * (1.0 - i * 0.25)) - 0.015, 0.74 * (1.0 - i * 0.25)) for i in range(9)]
+_cowl = extrude2d(_cowlPts, 0.96, 1.16)
+cowl = _wall | intersect(_cowl) | cut(_windowsG) | cut(_addons)
+  | mat("trim", color=(0.028, 0.028, 0.032), metallic=0.0, roughness=0.72)
+def bplan(g) = extrude2d([(cowlX((0.78 + g) * (i * 0.125 - 1.0)) + cowlW(0.78 * (i * 0.125 - 1.0)) - g, (0.78 + g) * (i * 0.125 - 1.0)) for i in range(17)] + [(2.55 + g, 0.78 + g), (2.55 + g, -0.78 - g)], 0.78 - g, 1.16 + g)
+
+# ---------- panels ----------
+_paint = _wall | cut(_windowsG) | cut(_lampGap) | cut(_addons) | cut(_upFrame) | cut(_upG | add(_mouth)) | cut(_diffR) | cut(_pocketR) | cut(_sunOuter) | cut(_cowl)
+  | cut(bx(2.14, 2.55, -0.26-2*G, 0.26+2*G, 0.470-2*G, 0.580+2*G))
+  | cut(cyl(0.392, 0.68, axis=y), at=_arches)
+bonnet = painted(_paint | intersect(bplan(-G)) | cut(rout(-0.34, 0.92, 0.50, 1.05, 0.24, 0.97)) | cut(rout(-0.34, 0.92, -1.05, -0.50, 0.24, 0.97)))
+bumper_front = painted(_paint | intersect(rin(2.08, 2.55, -1.05, 1.05, 0.00, 0.78)))
+wing_l = painted(_paint | intersect(rin(0.92, 2.08, 0.78, 1.05, 0.00, 1.14)))
+wing_r = painted(_paint | intersect(rin(0.92, 2.08, -1.05, -0.78, 0.00, 1.14)))
+door_l = painted(_paint | intersect(rin(-0.34, 0.92, 0.50, 1.05, 0.24, 0.97)))
+door_r = painted(_paint | intersect(rin(-0.34, 0.92, -1.05, -0.50, 0.24, 0.97)))
+door_rl = painted(_paint | intersect(rin(-1.12, -0.34, 0.50, 1.05, 0.24, 0.97)))
+door_rr = painted(_paint | intersect(rin(-1.12, -0.34, -1.05, -0.50, 0.24, 0.97)))
+boot = painted(_paint | intersect(rin(-2.60, -1.80, -0.52, 0.52, 0.70, 1.16)))
+bumper_rear = painted(_paint | intersect(rin(-2.60, -2.15, -1.05, 1.05, 0.00, 0.70)))
+body = painted(_paint | cut(union([bplan(G), rout(2.08, 2.55, -1.05, 1.05, 0.00, 0.78), rout(0.92, 2.08, 0.78, 1.05, 0.00, 1.14), rout(0.92, 2.08, -1.05, -0.78, 0.00, 1.14), rout(-0.34, 0.92, 0.50, 1.05, 0.24, 0.97), rout(-0.34, 0.92, -1.05, -0.50, 0.24, 0.97), rout(-1.12, -0.34, 0.50, 1.05, 0.24, 0.97), rout(-1.12, -0.34, -1.05, -0.50, 0.24, 0.97), rout(-2.60, -1.80, -0.52, 0.52, 0.70, 1.16), rout(-2.60, -2.15, -1.05, 1.05, 0.00, 0.70)])))
+# proud painted wheel-arch flares clearly visible from side, 3/4, front, and rear
+arch_lips = painted(flare_m(1.51, 0.365, 0.392, 0.027, 0.962, 0.080) | add(flare_m(-1.51, 0.365, 0.392, 0.027, 0.992, 0.080)) | intersect(bx(-3, 3, -2, 2, 0.20, 2)) | cut(_skin | scale(1, 1.0015, 1)) | cut(_skirtCut))
+housings = _cavity | intersect(_lampGap) | cut(pair(fview(_hlOut, 2.05, 2.50)) | cut(_skin | move(-0.024, 0, 0))) | cut(lights_front) | cut(reflectors) | cut(proj_cups) | cut(lamp_glass) | cut(lights_rear) | cut(lights_reverse) | cut(rear_reflectors)
+  | mat("trim", color=(0.03, 0.03, 0.03), metallic=0.0, roughness=0.6)
+# closed wheel-well tubs so no light leaks through arches
+arch_liners = union([cyl(0.404, 0.68, axis=y, at=a) | cut(cyl(0.3925, 0.70, axis=y, at=a)) for a in _arches])
+  | add(union([cyl(0.404, 0.012, axis=y, at=(1.51*i, 0.34*j, 0.365)) for i, j in [(1, 1), (1, -1), (-1, 1), (-1, -1)]])) | intersect(_inside)
+  | mat("underbody", color=(0.05, 0.05, 0.05), metallic=0.0, roughness=0.85)
+
+# ---------- interior (extended cabin, taller roofline) ----------
+# ---------- cabin (the kit in common.sculta) ----------
+def incab(m) = m | intersect(_inside) | cut(cyl(0.44, 0.72, axis=y), at=_arches)
+# an executive's dash: a broad wood band from door to door with a clock in it, a wide screen, a high console
+_house = hood_m(0.540, 0.380, 1.035)
+_hcut = hoodcut_m(0.540, 0.380, 1.035)
+gauges = dials_m(0.540, 1.035, [(0.450, 0.055), (0.310, 0.055)]) | mat("gauge", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.35)
+gauge_marks = (dmarks_m(0.540, 1.035, [(0.450, 0.055), (0.310, 0.055)], 0, 9) | mat("gauge_mark", color=(0.86, 0.86, 0.80), metallic=0.0, roughness=0.5))
+  | add(dmarks_m(0.540, 1.035, [(0.450, 0.055), (0.310, 0.055)], 9, 11) | mat("gauge_mark", color=(0.90, 0.05, 0.03), metallic=0.0, roughness=0.5))
+  | add(smarks_m(0.54, 0.924, [-0.400], 0.025) | mat("gauge_mark", color=(0.86, 0.86, 0.80), metallic=0.0, roughness=0.5))
+_display = onslab_(mapart_m(0.170, 0.086) | move(-0.0074, 0.045, 0) | add(listart_m(0.072, 0.080) | move(-0.0074, -0.092, 0)), 0.515, 0, 1.002)
+cabin_gloss = (incab(slab_m(0.515, 0, 1.002, 0.290, 0.108) | add(gaiter_m(0.3, 0.32)) | add(speakers_m(-0.01, 0.82, 0.94))) | cut(gauges) | cut(_display) | mat("lacquer", color=(0.014, 0.014, 0.016), metallic=0.0, roughness=0.16))
+  | add(sdials_m(0.54, 0.924, [-0.400], 0.025) | mat("gauge", color=(0.012, 0.012, 0.013), metallic=0.0, roughness=0.35))
+  | add(incab(knob_m(0.3, 0.32, 0.040)) | mat("lacquer", color=(0.23, 0.095, 0.035), metallic=0.0, roughness=0.22))
+  | add(incab(_display) | cut(gauges) | mat("gauge_mark", color=(0.42, 0.46, 0.50), metallic=0.0, roughness=0.5))
+  | add(incab(onslab_(routeart_m(0.170, 0.086) | move(-0.0080, 0.045, 0), 0.515, 0, 1.002)) | cut(_display) | mat("gauge_mark", color=(0.10, 0.50, 0.75), metallic=0.0, roughness=0.5))
+cabin_metal = incab(dbezels_m(0.540, 1.035, [(0.450, 0.055), (0.310, 0.055)]) | add(srims_m(0.54, 0.924, [-0.400], 0.025)) | add(ventsq_m(0.72, 0.94, 0.048, [-0.640, -0.222, 0.655])) | add(knobs_m(0.72, 0.94, -0.090)) | add(lever_m(0.3, 0.32, 0.040)) | add(xsec_m([(0.55, 0.8835), (0.55, 0.8875), (0.534, 0.8875), (0.534, 0.8835)], -0.75, 0.75)) | add(doortrim_m(-0.01, 0.82, 0.94)) | add(pedals_m(0.72, 0.380, 0.25))) | cut(cabin_gloss) | cut(gauges) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.18)
+cabin_soft = incab(dashknee_m(0.72, 0.94) | add(doorsoft_m(-0.01, 0.82, 0.94)) | add(cbox_m(-0.26, 0.14, -0.090, 0.090, 0.512, 0.568, 0.018))) | cut(stack_m(0.72, 0.94, 0.25)) | cut(_house) | cut(_hcut) | cut(cabin_metal) | cut(cabin_gloss) | cut(gauges) | mat("seat", color=(0.5, 0.31, 0.17), metallic=0.0, roughness=0.62)
+cabin_strip = incab(xsec_m([(0.62, 0.888), (0.62, 0.96), (0.538, 0.96), (0.534, 0.944), (0.534, 0.904), (0.538, 0.888)], -0.75, 0.75) | add(cbox_m(0.17, 0.44, -0.088, 0.088, 0.505, 0.522, 0.004))) | cut(stack_m(0.72, 0.94, 0.25)) | cut(_house) | cut(_hcut) | cut(gauges) | cut(cabin_metal) | cut(cabin_soft) | cut(cabin_gloss) | mat("lacquer", color=(0.23, 0.095, 0.035), metallic=0.0, roughness=0.22)
+dash = incab(dashtop_m(0.72, 0.94) | add(firewall_m(0.72, 0.94)) | add(box(0.05, 1.50, 0.26, at=(0.82, 0, 0.805))) | add(cabin_m(0.8, -1.78, 0.25, 0.94, 0.82)) | add(stack_m(0.72, 0.94, 0.25)) | add(consolehi_m(0.700, -0.90, 0.25, 0.105)) | add(column_m(0.190, 0.380, 1.000)) | add(_house)) | cut(_hcut)
+  | cut(cabin_strip) | cut(cabin_soft) | cut(cabin_metal) | cut(cabin_gloss) | cut(gauges) | mat("interior", color=(0.08, 0.08, 0.085), metallic=0.0, roughness=0.78)
+seat_inserts = incab(pleats_m(-0.140, 0.380, 0.460) | add(pleats_m(-0.140, -0.380, 0.460))) | mat("seat", color=(0.31, 0.192, 0.105), metallic=0.0, roughness=0.7)
+seats = incab(seat_m(-0.140, 0.380, 0.460) | add(seat_m(-0.140, -0.380, 0.460)) | add(bx(-1.58, -1.08, -0.70, 0.70, 0.40, 0.52)) | add(box(0.12, 1.40, 0.62) | rot(0, -14, 0) | move(-1.62, 0, 0.82))) | cut(seat_inserts) | cut(dash) | cut(cabin_soft) | cut(cabin_metal) | cut(arch_liners) | mat("seat", color=(0.5, 0.31, 0.17), metallic=0.0, roughness=0.62)
+headliner = _inside | cut(_skin | move(0, 0, -0.030)) | intersect(bx(-1.80, 0.92, -1.0, 1.0, 1.05, 1.60)) | cut(_windows) | cut(_sunOuter) | cut(dash) | cut(seats)
+  | cut(_sideFrame) | mat("headliner", color=(0.70, 0.69, 0.66), metallic=0.0, roughness=0.9)
+
+# ---------- registration ----------
+plate_text = platetext_m([ch_K(0), ch_L(1), ch_4(2), ch_7(3), ch_Z(5), ch_N(6), ch_E(7)], 2.3846, 0.5250, 1)
+  | add(platetext_m([ch_K(0), ch_L(1), ch_4(2), ch_7(3), ch_Z(5), ch_N(6), ch_E(7)], -2.3409, 0.7950, -1))
+
+# strip along the doors, standing 5 mm off the skin
+side_strip = pair(_skin | move(0, 0.005, 0) | cut(_skin | move(0, 0.0008, 0)) | intersect(union([bx(-0.93, -0.375, 0.5, 1.2, 0.3, 0.316), bx(-0.345, 0.93, 0.5, 1.2, 0.3, 0.316)]))) | mat("chrome", color=(0.82, 0.83, 0.85), metallic=1.0, roughness=0.16)
+
+# ---------- interior mirror and steering wheel ----------
+pillar_lining = pair(tube([(0.7575, 0.7638, 0.9870), (0.7172, 0.7469, 1.0280), (0.6584, 0.7205, 1.0937), (0.5966, 0.6932, 1.1594), (0.5333, 0.6646, 1.2251), (0.4672, 0.6399, 1.2908), (0.3937, 0.6113, 1.3565), (0.3601, 0.5971, 1.4207)], r=0.034)) | intersect(_skin | cut(_wall)) | cut(_windows) | cut(headliner) | cut(dash) | cut(cabin_soft) | cut(cabin_strip) | cut(cabin_metal) | cut(_sideFrame) | mat("headliner", color=(0.70, 0.69, 0.66), metallic=0.0, roughness=0.9)
+# the side windows' surround, inside: a smooth band 25 mm deep that follows the glass, over the skin's own faceted edge
+_panesIn = pair(side([(-0.2663, 1.0159), (-0.1263, 1.0134), (-0.0503, 1.0129), (0.6617, 1.0129), (0.6657, 1.0135), (0.6707, 1.0160), (0.6750, 1.0200), (0.6770, 1.0240), (0.6776, 1.0280), (0.6770, 1.0320), (0.6725, 1.0400), (0.6504, 1.0680), (0.6274, 1.0960), (0.6137, 1.1119), (0.5817, 1.1468), (0.5572, 1.1720), (0.5337, 1.1949), (0.5109, 1.2160), (0.4897, 1.2344), (0.4617, 1.2569), (0.4417, 1.2718), (0.4217, 1.2857), (0.3937, 1.3033), (0.3777, 1.3120), (0.3657, 1.3178), (0.3537, 1.3229), (0.3417, 1.3274), (0.3137, 1.3358), (0.2777, 1.3444), (0.2497, 1.3504), (0.2217, 1.3557), (0.1817, 1.3617), (0.1457, 1.3652), (0.0177, 1.3729), (-0.0423, 1.3759), (-0.0903, 1.3770), (-0.1383, 1.3773), (-0.2903, 1.3771), (-0.2983, 1.3762), (-0.3023, 1.3742), (-0.3063, 1.3700), (-0.3097, 1.3640), (-0.3103, 1.3600), (-0.2944, 1.0320), (-0.2937, 1.0280), (-0.2917, 1.0240), (-0.2863, 1.0187), (-0.2823, 1.0167), (-0.2783, 1.0161)], 0.45, 1.15)
+  | add(side([(-0.4863, 1.0199), (-0.4063, 1.0184), (-0.3983, 1.0200), (-0.3943, 1.0220), (-0.3920, 1.0240), (-0.3903, 1.0264), (-0.3882, 1.0320), (-0.3877, 1.0360), (-0.3878, 1.0400), (-0.4031, 1.3560), (-0.4037, 1.3600), (-0.4051, 1.3640), (-0.4073, 1.3680), (-0.4103, 1.3709), (-0.4143, 1.3728), (-0.4223, 1.3736), (-0.5463, 1.3687), (-0.6103, 1.3652), (-0.6863, 1.3589), (-0.7823, 1.3497), (-0.8223, 1.3454), (-0.8583, 1.3403), (-0.9023, 1.3326), (-0.9783, 1.3172), (-0.9823, 1.3150), (-0.9852, 1.3120), (-0.9872, 1.3080), (-0.9881, 1.3000), (-0.9877, 1.2960), (-0.9516, 1.0480), (-0.9501, 1.0400), (-0.9481, 1.0360), (-0.9442, 1.0320), (-0.9423, 1.0305), (-0.9383, 1.0285), (-0.9343, 1.0279)], 0.45, 1.15)
+  | add(side([(-1.1583, 1.0319), (-1.0223, 1.0295), (-1.0143, 1.0305), (-1.0103, 1.0324), (-1.0067, 1.0360), (-1.0048, 1.0400), (-1.0042, 1.0440), (-1.0046, 1.0480), (-1.0397, 1.2880), (-1.0416, 1.2920), (-1.0449, 1.2960), (-1.0503, 1.2991), (-1.0543, 1.2997), (-1.0623, 1.2987), (-1.0903, 1.2905), (-1.1143, 1.2823), (-1.2103, 1.2460), (-1.2503, 1.2297), (-1.2823, 1.2152), (-1.3423, 1.1854), (-1.3603, 1.1760), (-1.3664, 1.1720), (-1.3703, 1.1680), (-1.3742, 1.1600), (-1.4131, 1.0640), (-1.4159, 1.0560), (-1.4165, 1.0520), (-1.4159, 1.0480), (-1.4140, 1.0440), (-1.4103, 1.0403), (-1.4023, 1.0370), (-1.3983, 1.0364)], 0.45, 1.15))))
+window_ring = pair(_paneI | move(0, -0.003, 0) | cut(_paneI | move(0, -0.028, 0))) | intersect(_dloP) | cut(_panesIn) | cut(_wall) | cut(_addons) | cut(pillar_lining) | cut(headliner) | cut(dash) | cut(cabin_soft) | cut(cabin_strip) | cut(cabin_metal)
+  | cut(_sideFrame) | mat("trim", color=(0.045, 0.045, 0.048), metallic=0.0, roughness=0.75)
+mirror_int = mirrorin_m(0.44, 1.375) | intersect(_inside) | cut(headliner) | cut(pillar_lining) | mat("chrome", color=(0.80, 0.81, 0.83), metallic=1.0, roughness=0.18)
+wheel_steer = wheel_airbag_m()

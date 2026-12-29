@@ -1,0 +1,18 @@
+#!/bin/sh
+# Time the game's sound and physics natively and as single-threaded WebAssembly under node, for the browser
+# version's plan (ROADMAP, G8). Objects go in build-bench-$USER. Use a quiet machine.
+set -e
+cd "$(dirname "$0")/.."
+B="build-bench-$USER"; mkdir -p "$B/n" "$B/w"
+export EM_CACHE="$PWD/build-wasm-$USER/em-cache" EM_FROZEN_CACHE=0
+[ -d "$EM_CACHE" ] || { mkdir -p "build-wasm-$USER"; cp -r /usr/share/emscripten/cache "$EM_CACHE"; chmod -R u+w "$EM_CACHE"; }
+INC="-Ilibs/enginesound/engine_core/include -Ilibs/vehicle/include -Irace/sim -Irace/third_party -Ibuild-$USER/_deps/nlohmann_json-src/include"
+SRC="$(find libs/enginesound/engine_core/src libs/vehicle/src race/sim -name '*.cpp') tools/bench/browser_bench.cpp"
+{ for f in $SRC; do o=$(echo "$f" | tr / _).o
+  [ "$B/n/$o" -nt "$f" ] || echo "g++ -std=c++20 -O3 -DNDEBUG $INC -c $f -o $B/n/$o"
+  [ "$B/w/$o" -nt "$f" ] || echo "em++ -std=c++20 -O3 -DNDEBUG -msimd128 $INC -c $f -o $B/w/$o"
+done; } | xargs -P4 -I{} sh -c '{}'
+g++ -O3 "$B"/n/*.o -o "$B/bench" -lpthread
+em++ -O3 "$B"/w/*.o -o "$B/bench.js" -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4mb
+echo "native:"; "$B/bench" .
+echo "WebAssembly, one thread (node's V8, as in Chrome):"; node "$B/bench.js" .
