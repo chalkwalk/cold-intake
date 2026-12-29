@@ -195,6 +195,10 @@ class Renderer {
   V3 carLo_, carHi_, cabin_;
   void placeCarBox(const RaceCar& car);
   void setCarBox(unsigned prog);
+  void placeOthers(const DrawExtras&, V3 eye);
+  void setOtherCars(unsigned prog);
+  float toOthers_[128], othersLo_[24], othersHi_[24];
+  int othersNear_ = 0;
   bool envDirty_ = true;
   // the headlamps: each side's lens centre in the model frame (none: no lamps)
   std::vector<V3> headlamps_;
