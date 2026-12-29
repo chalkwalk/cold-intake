@@ -404,16 +404,28 @@ Choices loadChoices(const std::string& dir) {
   if (c.view != int(CameraMode::Follow)) c.view = std::clamp(c.view, 0, 2);
   c.alone = std::clamp(c.alone, 0, 2);
   c.number = std::clamp(c.number, 1, 99);
+  // (from a later version, or damaged: never past the end of what this one has)
+  if (!(c.hour >= 0.f && c.hour < 24.f)) c.hour = kDefaultHour;
+  c.weather = std::clamp(c.weather, 0, 3);
+  c.oil = std::clamp(c.oil, 0, 3);
+  c.controls = std::clamp(c.controls, 0, kControls - 1);
+  c.race = std::clamp(c.race, 0, kRaceKinds - 1);
+  c.level = std::clamp(c.level, 0, kFieldLevels - 1);
+  c.regen = std::clamp(c.regen, 0, kOnePedal);
+  for (int* v : {&c.gears, &c.line, &c.steerHelp, &c.autoGears, &c.trailRace, &c.damage, &c.blur}) *v = std::clamp(*v, 0, 1);
   c.pressF = std::clamp(c.pressF, -kPressSteps, kPressSteps);
   c.pressR = std::clamp(c.pressR, -kPressSteps, kPressSteps);
   return c;
 }
 void saveChoices(const std::string& dir, const Choices& c) {
   if (dir.empty()) return;
-  std::ofstream f(dir + "/choices.txt");
+  std::ofstream f(dir + "/choices.tmp");
   f << "track " << c.track << "\ncar " << c.car << "\nhour " << c.hour << "\nweather " << c.weather << "\noil " << c.oil << "\ncontrols " << c.controls << "\nhelp " << c.line << " " << c.steerHelp << " " << c.autoGears << "\ngears " << c.gears << "\nrace " << c.race << "\nvoice " << c.voice << "\ntrailrace " << c.trailRace << "\ndrivers " << c.level << "\nsetup " << c.setup << "\npressures " << c.pressF << " " << c.pressR << "\ndamage " << c.damage << "\nquality " << c.quality << "\n";
   f << "livery " << c.livery << "\nnumber " << c.number << "\nadverts " << c.adverts << "\nmotionblur " << c.blur << "\nhead " << c.head << "\nregen " << c.regen << "\nview " << c.view << "\nalone " << c.alone << "\n";
   for (const auto& [stem, i] : c.paint) f << "paint " << stem << " " << i << "\n";
+  f.close();  // (then in place of the last at one stroke: never half a file)
+  std::error_code ec;
+  if (f) fs::rename(dir + "/choices.tmp", dir + "/choices.txt", ec);
 }
 
 // where best laps are kept: $XDG_DATA_HOME/es-race, else ~/.local/share/es-race
@@ -698,6 +710,13 @@ void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<
   else h.menu(gRace == 0 ? "Time trial" : gRace == 3 ? "Handicap race" : "Race", list, sel, groups, walk, note);
 }
 
+// The game cannot start: said on the terminal, and in a window for whoever began it with a click (not in a check's run)
+int giveUp(const std::string& why) {
+  std::fprintf(stderr, "%s\n", why.c_str());
+  if (!ES_WEB && !std::getenv("ES_SCREENSHOT") && !std::getenv("ES_VIDEO")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cold Intake cannot start", why.c_str(), nullptr);
+  return 1;
+}
+
 }  // namespace
 
 #if ES_WEB
@@ -820,15 +839,14 @@ int main(int argc, char** argv) {
   // headless checks drive at once
   if (std::getenv("ES_SCREENSHOT") || std::getenv("ES_VIDEO") || std::getenv("ES_CAR_SHOW") || std::getenv("ES_FPS")) inMenu = false;
   if (std::getenv("ES_MENU")) inMenu = true;  // checks: screenshot the menu
-  if (cars.empty()) { std::fprintf(stderr, "no presets in %s\n", presetDir().c_str()); return 1; }
+  if (cars.empty()) return giveUp("Its files are not where they should be: no cars in " + presetDir() + ". Unpack the whole folder, and keep the program inside it.");
   auto cfg = loadPreset(cars[size_t(sel)].path);
   if (!cfg) return 1;
 
   SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
-  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
-    std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-    return 1;
-  }
+  if (!SDL_Init(SDL_INIT_VIDEO)) return giveUp(std::string("No display: ") + SDL_GetError());
+  for (SDL_InitFlags also : {SDL_INIT_AUDIO, SDL_INIT_GAMEPAD})  // (it can be played without: the menu says so of the sound)
+    if (!SDL_InitSubSystem(also)) std::fprintf(stderr, "SDL_InitSubSystem: %s\n", SDL_GetError());
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, ES_WEB ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, ES_WEB ? 0 : 3);
@@ -837,11 +855,11 @@ int main(int argc, char** argv) {
   int winW = 1600, winH = 900;
   if (const char* v = std::getenv("ES_SIZE")) std::sscanf(v, "%dx%d", &winW, &winH);  // checks: the window's size, "2560x1440"
   SDL_Window* win = SDL_CreateWindow("Cold Intake", winW, winH, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-  if (!win) { std::fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
+  if (!win) return giveUp(std::string("No window: ") + SDL_GetError());
   SDL_GLContext gl = SDL_GL_CreateContext(win);
-  if (!gl) { std::fprintf(stderr, "GL context: %s\n", SDL_GetError()); return 1; }
+  if (!gl) return giveUp(std::string("It needs OpenGL 3.3; a newer graphics driver may help. (") + SDL_GetError() + ")");
   SDL_GL_MakeCurrent(win, gl);
-  if (!loadGl()) { std::fprintf(stderr, "the graphics driver has no OpenGL 3.3\n"); return 1; }
+  if (!loadGl()) return giveUp("It needs OpenGL 3.3, which this graphics driver has not; a newer one may help.");
   // checks: ES_FPS=seconds runs without vsync and prints the frame times (from 2 s in)
   const double fpsFor = SDL_getenv("ES_FPS") ? SDL_atof(SDL_getenv("ES_FPS")) : 0.0;
   SDL_GL_SetSwapInterval((fpsFor > 0 || std::getenv("ES_VIDEO") || std::getenv("ES_SCREENSHOT")) ? 0 : 1);
@@ -1036,7 +1054,7 @@ int main(int argc, char** argv) {
   renderer.setQuality(choices.quality);
   loaded("best laps");
   splash(0.6f);
-  if (!renderer.init(gamePtr->track(), gamePtr->style(), &laidOut(choices.track))) { std::fprintf(stderr, "renderer failed\n"); return 1; }
+  if (!renderer.init(gamePtr->track(), gamePtr->style(), &laidOut(choices.track))) return giveUp("The graphics driver would not take the game's shaders. Please tell us which graphics chip and driver you have.");
   if (splashPicture) glDeleteTextures(1, &splashPicture);
   if (const char* v = std::getenv("ES_PAINT")) choices.paint[cars[size_t(sel)].stem] = std::atoi(v);
   renderer.setPaint(paintOf(sel));

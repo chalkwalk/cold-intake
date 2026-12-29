@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace race {
@@ -208,8 +210,10 @@ bool LapTimer::saveBest(const std::string& path, uint32_t track) const {
     ok = ok && std::fwrite(v, 4, 6, f) == 6;
   }
   ok = std::fclose(f) == 0 && ok;
-  // (written aside and renamed, so a crash never leaves half a record)
-  return ok && std::rename(tmp.c_str(), path.c_str()) == 0;
+  // (written aside and renamed, so a crash never leaves half a record. Not std::rename: on Windows that never replaces a file)
+  std::error_code ec;
+  if (ok) std::filesystem::rename(tmp, path, ec);
+  return ok && !ec;
 }
 
 bool LapTimer::loadBest(const std::string& path, uint32_t track) {
@@ -220,14 +224,15 @@ bool LapTimer::loadBest(const std::string& path, uint32_t track) {
   float best = 0;
   bool ok = std::fread(magic, 1, 8, f) == 8 && std::equal(magic, magic + 8, kMagic) && std::fread(&tr, 4, 1, f) == 1 &&
             tr == track && std::fread(&n, 4, 1, f) == 1 && n == uint32_t(sectors_) && std::fread(&best, 4, 1, f) == 1 &&
-            best > 0.f;
+            best > 0.f && std::isfinite(best);
+  if (!ok) n = 0;  // (a damaged file could ask for gigabytes)
   std::vector<float> splits(n), sectors(n);
   ok = ok && std::fread(splits.data(), 4, n, f) == n && std::fread(sectors.data(), 4, n, f) == n &&
        std::fread(&poses, 4, 1, f) == 1 && poses < 200000;
   GhostLap g;
   for (uint32_t i = 0; ok && i < poses; ++i) {
     float v[11];
-    ok = std::fread(v, 4, 11, f) == 11;
+    ok = std::fread(v, 4, 11, f) == 11 && std::all_of(v, v + 11, [](float x) { return std::isfinite(x); });
     CarPose p;
     p.pos = {v[0], v[1], v[2]};
     p.rot = Quat{v[3], v[4], v[5], v[6]};

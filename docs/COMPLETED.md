@@ -29,6 +29,10 @@ Done roadmap items and what they found, newest first.
 - **Firefox** 162 starts it from the built site without isolation headers (`tools/firefox-shot`), as Chrome does (`SITE=` in `tools/web-shot`).
 - **A first visit fetches the game once** (it began, then threw that away when the page loaded itself again for the isolation headers; Firefox could show "It could not start" for a moment), and a forced reload no longer says that the browser will not do (`web/isolate.js`).
 
+- **On Windows a better lap never replaced the saved one** (`std::rename` does not replace a file there), and the game did not start from a folder with an accent in its name (a user's own name, say): its manifest now asks for UTF-8 (`race/windows`). It has an icon, and no console window behind it. Shown under Wine, before and after. The build server's list named the lap timer's tests wrongly, so they had never run there.
+- **It starts without a sound device**, and what stops it from starting is said in a window, not only on a terminal.
+- **Damaged or newer save files**: every choice is kept within what this version has; a best lap's file that is cut short or altered is refused (one could ask for gigabytes); the choices are written aside and put in place at one stroke, as the laps were.
+
 ## An electric car's pedal, and going back for a checkpoint (2026-12-29)
 
 The owner's account of such a car, which the search for a published pedal map or a force for each level did not better.

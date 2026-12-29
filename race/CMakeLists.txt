@@ -40,6 +40,11 @@ elseif(ES_BUILD_APP)
   add_executable(es-race main.cpp Hud.cpp Game.cpp Render.cpp GlLoad.cpp)
   target_link_libraries(es-race PRIVATE es_race_sim chalkwalk::enginesound_audio imgui SDL3::SDL3-static OpenGL::GL)
   set_target_properties(es-race PROPERTIES OUTPUT_NAME cold-intake)
+  if(WIN32)  # its icon, UTF-8 file names, and no console window behind the game
+    enable_language(RC)
+    target_sources(es-race PRIVATE windows/cold-intake.rc)
+    set_target_properties(es-race PROPERTIES WIN32_EXECUTABLE ON)
+  endif()
   target_compile_options(es-race PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W3,-Wall;-Wextra>)
   target_compile_definitions(es-race PRIVATE ES_PRESET_DIR="${ENGINESOUND_PRESET_DIR}"
     ES_RACE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" ES_CAR_DIR="${ES_CARS}")

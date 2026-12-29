@@ -1,3 +1,5 @@
+#include <fstream>
+#include <iterator>
 #include <doctest/doctest.h>
 #include "LapTimer.h"
 #include <cmath>
@@ -86,6 +88,38 @@ TEST_CASE("best_lap_and_its_ghost_survive_a_restart") {
   CHECK(lt.bestLap() == doctest::Approx(30.f).epsilon(0.01));
   CHECK(lt.bestSplits().size() == 3);
   CHECK(lt.ghost().at(15.f).pos.x == doctest::Approx(150.f).epsilon(0.01));
+  std::remove(path.c_str());
+}
+
+// On Windows a plain rename never replaces a file: the first best lap would have been the last kept
+TEST_CASE("a_better_lap_replaces_the_one_saved_and_a_damaged_file_is_refused") {
+  const std::string path = "es_race_test_better.lap";
+  auto lap = [&](float speed) {
+    LapTimer lt(300.f);
+    float s = 250.f;
+    drive(lt, s, speed, 400.f / speed);
+    REQUIRE(lt.laps() == 1);
+    REQUIRE(lt.saveBest(path, 42));
+  };
+  auto saved = [&]() { LapTimer lt(300.f); return lt.loadBest(path, 42) ? lt.bestLap() : 0.f; };
+  lap(10.f);
+  CHECK(saved() == doctest::Approx(30.f).epsilon(0.01));
+  lap(20.f);
+  CHECK(saved() == doctest::Approx(15.f).epsilon(0.01));
+  std::string whole;
+  { std::ifstream f(path, std::ios::binary); whole.assign(std::istreambuf_iterator<char>(f), {}); }
+  auto with = [&](const std::string& bytes) { std::ofstream(path, std::ios::binary) << bytes; return saved(); };
+  int taken = 0;
+  for (size_t n = 0; n < 400; n += 3) taken += with(whole.substr(0, n)) > 0.f;  // cut short
+  CHECK(taken == 0);
+  for (size_t at = 8; at < 60; at += 4) {  // any figure of its head as large as can be, or no number
+    std::string b = whole;
+    for (size_t k = 0; k < 4; ++k) b[at + k] = char(0xff);
+    with(b);
+  }
+  std::string b = whole;
+  for (size_t k = 0; k < 4; ++k) b[12 + k] = char(k == 3 ? 0x7f : 0xff);  // two thousand million sectors
+  CHECK(with(b) == 0.f);
   std::remove(path.c_str());
 }
 
