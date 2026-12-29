@@ -4,6 +4,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 const config: Config = {
   title: 'Cold Intake',
+  favicon: 'img/icon.svg',
   tagline: 'A racing game whose engines are worked out, not recorded',
 
   future: {
@@ -41,6 +42,7 @@ const config: Config = {
   ],
 
   themeConfig: {
+    image: 'img/card.jpg',
     colorMode: { respectPrefersColorScheme: true },
     navbar: {
       title: 'Cold Intake',

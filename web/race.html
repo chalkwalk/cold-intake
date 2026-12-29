@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cold Intake</title>
 <script src="isolate.js"></script>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='13' fill='%2314181d'/><circle cx='32' cy='32' r='23' fill='%23dfe9f1'/><circle cx='32' cy='32' r='18.5' fill='%238fb4cf'/><circle cx='32' cy='32' r='14' fill='%233f6f94'/><circle cx='32' cy='32' r='10' fill='%230a0d10'/><path d='M22 32h20' stroke='%23f0a35e' stroke-width='3.4' stroke-linecap='round' transform='rotate(-38 32 32)'/></svg>">
 <style>
   html, body { margin: 0; height: 100%; background: #0c0d10; color: #ddd; font: 15px system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -61,7 +61,7 @@
   const stopped = store.get('es-race-step');
   if (stopped) why.textContent = 'Last time it got as far as: ' + stopped + '.';
   // (isolate.js is about to load the page again, once: nothing is wrong yet)
-  if (!self.crossOriginIsolated && !(('serviceWorker' in navigator) && !sessionStorage.isolated))
+  if (!self.crossOriginIsolated && !self.reloading)
     fail('This browser will not let the page share memory between its threads, which the game needs. A private window may be why.');
   // What was last set, answered from here: asked of WebGL, each of these waits until the graphics process has caught up,
   // which took 70 % of the game's time (docs/perf.md)
@@ -149,6 +149,7 @@
   // The pictures (tools/web-textures), fetched beside the game and decoded by the browser itself, three times as fast as the game can;
   // on a telephone half the size. Resolves to the files it would not decode
   const pictures = (async () => {
+    if (self.reloading) await new Promise(() => {});
     const got = Module.pictures = new Map(), odd = [], dir = 'textures/' + (phone ? 'small/' : '');
     const answer = async (url, how) => { const a = await fetch(url, how); if (!a.ok) throw new Error(url + ': ' + a.status); return a; };
     const { mark, sizes } = await (await answer('textures/list.json', { cache: 'no-cache' })).json();
@@ -185,6 +186,7 @@
   // and the rest only when asked for; the car it starts with before
   const late = {
     ready: (async () => {
+      if (self.reloading) await new Promise(() => {});
       const a = await fetch('late/list.json', { cache: 'no-cache' });
       if (!a.ok) throw new Error('late/list.json: ' + a.status);
       const { mark, files } = await a.json();
@@ -253,6 +255,13 @@
   }, true);
   addEventListener('webglcontextlost', () => fail('The browser took the graphics away (out of memory?). Reload to try again.'), true);
 </script>
-{{{ SCRIPT }}}
+<template id="game">{{{ SCRIPT }}}</template>
+<script>
+  if (!self.reloading) {
+    const s = document.createElement('script');
+    s.src = document.getElementById('game').content.querySelector('script').getAttribute('src');
+    document.body.append(s);
+  }
+</script>
 </body>
 </html>

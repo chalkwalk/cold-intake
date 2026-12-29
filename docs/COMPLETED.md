@@ -22,6 +22,13 @@ Done roadmap items and what they found, newest first.
 - **Road left sharp behind a leaning car in the motion blur**: the car's box ended 4 cm over the road at a height fixed on the body, which squats and rolls. It ends over the plane the tyres stand on (`roadUnderCar`).
 - **The browser's one-off `glUniform1i` warning**: `uBodyR`, a 3x3 matrix for the drops on the car's windows, was handed to the ground's program as a whole number. Nothing drawn there reads it; it is no longer handed on. `INJECT=file.js tools/web-shot` found it.
 
+## Before going public (2026-12-29)
+
+- **A clone is 220 MB, not 650**: the JSON library is carried as its one header (its repository's documentation branches were 176 MB, twice over), and the physics library's own copy of the sound library is not fetched here.
+- **The Windows program from CI starts under Wine** (software drawing, a virtual screen): the menu's picture is Linux's, its folder is `%LOCALAPPDATA%\es-race`, it ends cleanly. Not driven.
+- **Firefox** 162 starts it from the built site without isolation headers (`tools/firefox-shot`), as Chrome does (`SITE=` in `tools/web-shot`).
+- **A first visit fetches the game once** (it began, then threw that away when the page loaded itself again for the isolation headers; Firefox could show "It could not start" for a moment), and a forced reload no longer says that the browser will not do (`web/isolate.js`).
+
 ## An electric car's pedal, and going back for a checkpoint (2026-12-29)
 
 The owner's account of such a car, which the search for a published pedal map or a force for each level did not better.

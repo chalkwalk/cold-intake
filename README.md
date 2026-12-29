@@ -12,7 +12,8 @@ the turbo make the sound, and the car's physics drives them.
 - **Damage**, tyre wear and heat, mud, sparks, and wipers that need using.
 - No career, no upgrades, no accounts, no real makers' names.
 
-It is new. It has been played on Linux, and in Chrome. It builds and passes its quick tests on Windows and macOS, but **nobody has played it there yet**.
+It is new. It has been played on Linux, and in Chrome. It starts in Firefox, and the Windows program starts under Wine; it builds and passes its quick tests on
+Windows and macOS. But **nobody has played it on those yet**.
 
 ## Play
 

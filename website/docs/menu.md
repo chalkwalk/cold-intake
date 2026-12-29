@@ -7,14 +7,15 @@ title: The menu
 
 Left and Right on the names at the top go from one section to the next. Down goes into a section's rows, where Left and Right change the one marked; on past the last, or up from the first, is the top again. Page Up and Page Down (a gamepad's shoulder buttons) change section from anywhere. A mouse, a gamepad or a finger will do too. **Enter** drives. **Q** is quick play. Hold **R** to rev the car: the menu tells you what makes its sound.
 
-- **Track**: the place, the hour, the weather.
+- **Track**: the place, the hour, the weather. **Tab** goes to the next place (with Shift, the one before) from anywhere in the menu; it is loaded when you stop on it.
 - **Car**: which one, its paint, number and adverts; its **setup** (stock, track, rally, drift, where they suit the car) and tyre pressures.
 - **Race**: alone against the clock, or a race and how good the others are; damage.
 - **Settings**: keys, picture quality, motion blur, how much your head moves, and what the menu does when left alone for 15 seconds.
 
 ## Against the clock
 
-The lap counts if you cross every gantry with a wheel on the track. Your best lap comes back as a ghost, and the figure beside the time says how far ahead
+The lap counts if you cross every checkpoint, and the finish, with a wheel on the track. Missed one? Go back over it on the road, in either direction, and it counts; the clock runs on. A finish
+can be gone back for until the next lap's first checkpoint. Your best lap comes back as a ghost, and the figure beside the time says how far ahead
 of it (green) or behind (red) you are. Best laps are kept for each car on each track.
 
 ### Bronze, silver, gold

@@ -7,6 +7,7 @@ drawn: the shader check only compiles.
 
 SECS=8: how long after its first frame. SLOW=5: a processor so many times slower. NET=20: a connection of so many megabits a second. PHONE=1: a telephone's screen and fingers. TURNS="390x844 800x830": then turned or unfolded to each of these, with a picture of each (OUT-390x844.png). EARLY=2: what the page says
 while it starts, every so many seconds. With no ES_ setting the page waits for a click: CLICK=800,450. INJECT=file.js: run in the page before anything else (to watch its calls).
+SITE=website/build: the game as the built site has it (tools/game-into-site), from a server that sends no isolation headers, as GitHub Pages is.
 SOFTWARE=1: drawn without the GPU (about a minute; while
 someone has a desktop open). Needs google-chrome and Python's websockets; serves on a free port itself."""
 import asyncio, base64, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
@@ -24,7 +25,9 @@ def free():
 
 web, dbg, prof = free(), free(), tempfile.mkdtemp()
 quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-server = subprocess.Popen([sys.executable, os.path.join(root, "serve-local"), "race", str(web)], **quiet)
+site = os.environ.get("SITE")
+server = subprocess.Popen([sys.executable, "-m", "http.server", str(web), "--bind", "127.0.0.1", "--directory", site] if site else
+                          [sys.executable, os.path.join(root, "serve-local"), "race", str(web)], **quiet)
 chrome = subprocess.Popen(["google-chrome", "--headless=new", "--no-first-run", "--user-data-dir=" + prof, "--remote-debugging-port=%d" % dbg,
                            "--window-size=" + os.environ.get("SIZE", "1600,900"), "--autoplay-policy=no-user-gesture-required",
                            *(("--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader") if os.environ.get("SOFTWARE") else
@@ -95,7 +98,7 @@ async def main():
             asyncio.create_task(early())
         if os.environ.get("INJECT"):
             await call("Page.addScriptToEvaluateOnNewDocument", source=open(os.environ["INJECT"]).read())
-        await call("Page.navigate", url="http://localhost:%d/index.html?%s" % (web, query))
+        await call("Page.navigate", url="http://localhost:%d/%sindex.html?%s" % (web, "play/" if site else "", query))
         start, last = time.time(), None
         while time.time() - start < 120 and not last:
             await asyncio.sleep(0.5)

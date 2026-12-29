@@ -51,6 +51,7 @@ physics. C++17, SDL3, OpenGL 3.3 (WebGL 2 in the browser), Dear ImGui.
     build-$USER/race/es-race-laps --beat        # and after the same changes: the times for bronze, silver and gold (a minute and a half)
     tools/serve-local race                      # the game in the browser, same build
     tools/web-shot OUT.png [ES_TRACK=3 ...]     # a picture of the browser build in headless Chrome; look at one after changing the drawing (the shader check only compiles); PHONE=1, TAPS, HOLD: a phone's screen and fingers. NET=20: a slow connection. No shader may read more than 13 textures (DESIGN §16.55)
+    SITE=website/build tools/web-shot OUT.png   # the same out of the built site (tools/game-into-site), without isolation headers, as GitHub Pages serves it; tools/firefox-shot: in Firefox
     tools/browser-bench                         # sound and physics timed natively and as one-thread WebAssembly
 
 `tools/build-wasm` sets `EM_CACHE=build-wasm-$USER/em-cache` and `EM_FROZEN_CACHE=0`:

@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""firefox-shot OUT.png [ES_NAME=value ...]: the browser version in headless Firefox, drawn without the graphics chip, and what it said on its console.
+SITE=website/build: the game as the built site has it (as in web-shot). SECS=5: how long after its first frame. Needs firefox and Python's websockets."""
+import asyncio, base64, json, os, shutil, socket, subprocess, sys, tempfile, time
+import websockets
+
+root = os.path.dirname(os.path.abspath(__file__))
+out, query, site = sys.argv[1], "&".join(sys.argv[2:]), os.environ.get("SITE")
+
+
+def free():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+web, dbg = free(), free()
+snap = os.path.expanduser("~/snap/firefox/common")  # (a snap sees no other temporary folder)
+prof = tempfile.mkdtemp(prefix="shot-", dir=snap if os.path.isdir(snap) else None)
+with open(prof + "/user.js", "w") as f:
+    f.write('user_pref("webgl.force-enabled", true);\nuser_pref("webgl.disable-fail-if-major-performance-caveat", true);\nuser_pref("dom.serviceWorkers.enabled", true);\n'
+            'user_pref("datareporting.policy.dataSubmissionEnabled", false);\nuser_pref("app.normandy.enabled", false);\n')
+quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+server = subprocess.Popen([sys.executable, "-m", "http.server", str(web), "--bind", "127.0.0.1", "--directory", site] if site else
+                          [sys.executable, os.path.join(root, "serve-local"), "race", str(web)], **quiet)
+firefox = subprocess.Popen(["firefox", "--headless", "--no-remote", "--profile", prof, "--width", "1280", "--height", "720", "--remote-debugging-port", str(dbg), "about:blank"],
+                           env={**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1", "MOZ_WEBRENDER": "0"}, **quiet)
+
+
+async def main():
+    ws = None
+    for _ in range(150):
+        try:
+            ws = await websockets.connect("ws://127.0.0.1:%d/session" % dbg, max_size=None)
+            break
+        except Exception:
+            await asyncio.sleep(0.4)
+    if not ws:
+        sys.exit("Firefox did not start")
+    waiting, number = {}, 0
+
+    async def read():
+        async for m in ws:
+            d = json.loads(m)
+            if d.get("id") in waiting:
+                waiting.pop(d["id"]).set_result(d)
+            elif d.get("method") == "log.entryAdded":
+                print("  >", str(d["params"].get("text"))[:1000])
+
+    async def call(method, **params):
+        nonlocal number
+        number += 1
+        waiting[number] = asyncio.get_running_loop().create_future()
+        answer = waiting[number]
+        await ws.send(json.dumps({"id": number, "method": method, "params": params}))
+        d = await asyncio.wait_for(answer, 240)
+        if d.get("type") == "error":
+            sys.exit("%s: %s" % (method, d.get("message")))
+        return d["result"]
+
+    reader = asyncio.create_task(read())
+    await call("session.new", capabilities={})
+    await call("session.subscribe", events=["log.entryAdded"])
+    page = (await call("browsingContext.getTree"))["contexts"][0]["context"]
+    await call("browsingContext.navigate", context=page, url="http://localhost:%d/%sindex.html?%s" % (web, "play/" if site else "", query), wait="none")
+
+    async def value(js):
+        r = await call("script.evaluate", expression=js, target={"context": page}, awaitPromise=False)
+        return r.get("result", {}).get("value")
+    start, last = time.time(), None
+    while time.time() - start < float(os.environ.get("WAIT", "240")) and not last:
+        await asyncio.sleep(2)
+        try:
+            last = await value("self.Module&&Module.last?JSON.stringify(Module.last):null")
+        except SystemExit:  # (the page reloads itself once)
+            pass
+    await asyncio.sleep(float(os.environ.get("SECS", "5")) if last else 0)
+    print("isolated:", await value("String(self.crossOriginIsolated)"), "| frames:", last, "| cover:", await value("document.getElementById('msg').innerText"))
+    with open(out, "wb") as f:
+        f.write(base64.b64decode((await call("browsingContext.captureScreenshot", context=page))["data"]))
+    reader.cancel()
+    await ws.close()
+
+try:
+    asyncio.run(main())
+finally:
+    for p in (firefox, server):
+        p.terminate()
+        p.wait()
+    shutil.rmtree(prof, ignore_errors=True)
