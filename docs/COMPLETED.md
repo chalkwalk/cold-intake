@@ -1406,3 +1406,11 @@ What the owner asked for before the game goes public (their answers to nine idea
   `buildingBetween` passes over anything thin. The first check written for it passed for a wrong reason (a billboard has no footprint in the table), found
   by running the test with the change switched off.
 - A splash screen, in the game and on the page; the page's waits for a click, without which a browser lets no sound start.
+- Times to beat (`race/sim/Medals.h`): gold is a professional computer driver's time in that car there, in the setup that suits the place; silver and bronze are
+  the amateur's and the novice's by the levels' measured paces. 104 times, made by `es-race-laps --beat` in 86 s; a test times three of them again.
+- Replays (`race/sim/Replay.h`): the car's own physics on the recorded inputs, held to the recorded path by a spring, so the sound, tyres, springs and dust need
+  no recording. 40 s of four cars' laps came back within 5 to 19 cm, engine speed within 1.2 %. Laps saved before inputs were kept have pedals and gears worked
+  out from their movement: within 0.6 m of the recording, engine speed within 8 % on average. The inputs are a part of their own at the end of the record's file,
+  so an older version of the game still reads it.
+- Found on the way: a lap's poses were taken at the first frame after each thirtieth of a second, up to half a metre out at 50 m/s, and the ghost shook by
+  that. They are now taken between the two frames, at their own times.

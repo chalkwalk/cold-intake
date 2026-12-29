@@ -1,4 +1,4 @@
-// es-race-laps [OUT | --trails | --light]: times every car's reference laps on every circuit (Field.h referenceLap) for the handicap race,
+// es-race-laps [OUT | --trails | --light | --beat]: times every car's reference laps on every circuit (Field.h referenceLap) for the handicap race,
 // and writes them to race/assets/reference_laps.txt, which the game reads. Run it after changing the driver, the
 // physics or a preset; the test "the_reference_laps_shipped_are_today's" says when it is due. About 72 pairs, 4 threads.
 #include "Scenery.h"
@@ -6,6 +6,7 @@
 #include <map>
 #include "CarStyle.h"
 #include "Field.h"
+#include "Medals.h"
 #include "es/PresetIO.h"
 #include <algorithm>
 #include <atomic>
@@ -27,6 +28,28 @@ int main(int argc, char** argv) {
   for (const auto& e : std::filesystem::directory_iterator(ES_PRESET_DIR))
     if (e.path().extension() == ".json") cars.push_back(e.path().stem().string());
   std::sort(cars.begin(), cars.end());
+  if (argc > 1 && std::string(argv[1]) == "--beat") {  // the times to beat (Medals.h), alone
+    struct One { std::string car; int track; float time; };
+    std::vector<One> all;
+    for (int k = 0; k < Track::layouts(); ++k) if (Track::layoutRaced(k)) for (const auto& c : cars) all.push_back({c, k, 0.f});
+    std::atomic<size_t> at{0};
+    std::vector<std::thread> four;
+    for (int w = 0; w < 4; ++w) four.emplace_back([&]() {
+      for (size_t i = at++; i < all.size(); i = at++) {
+        std::stringstream ss;
+        ss << std::ifstream(std::string(ES_PRESET_DIR) + "/" + all[i].car + ".json").rdbuf();
+        std::string err;
+        if (const auto cfg = es::parseConfig(ss.str(), &err)) all[i].time = timeToBeat(Track::layout(all[i].track), *cfg, all[i].car);
+      }
+    });
+    for (auto& t : four) t.join();
+    std::ofstream f(ES_RACE_ASSET_DIR "/times_to_beat.txt");
+    f << "# track car seconds: a professional computer driver's, in the setup that suits the place; written by es-race-laps --beat\n";
+    f.precision(2);
+    f << std::fixed;
+    for (const One& o : all) if (o.time > 0.f) f << o.track << " " << o.car << " " << o.time << "\n"; else std::fprintf(stderr, "%d %s does not get round\n", o.track, o.car.c_str());
+    return f ? 0 : 1;
+  }
   struct Job { std::string car; int track; ReferenceLap lap; };
   std::vector<Job> jobs;
   for (int k = 0; k < Track::layouts(); ++k) if (Track::layoutRaced(k)) for (const auto& c : cars) jobs.push_back({c, k, {}});

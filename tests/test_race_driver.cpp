@@ -11,6 +11,11 @@
 #include <string>
 
 using namespace race;
+#ifdef _WIN32
+static int setenv(const char* k, const char* v, int) { return _putenv_s(k, v); }
+static int unsetenv(const char* k) { return _putenv_s(k, ""); }
+#endif
+
 
 namespace {
 es::CarConfig presetConfig(const std::string& stem) {

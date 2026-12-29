@@ -17,6 +17,16 @@ Up and Down go through the rows, Left and Right change them; a mouse, a gamepad 
 The lap counts if you cross every gantry with a wheel on the track. Your best lap comes back as a ghost, and the figure beside the time says how far ahead
 of it (green) or behind (red) you are. Best laps are kept for each car on each track.
 
+### Bronze, silver, gold
+
+Every car has three times to beat on every track. Gold is what the best computer driver does in that car there; silver and bronze are what an amateur and a
+novice do. The next one to beat is above the lap time, and the menu's list of cars shows what you have won.
+
+### Watch it again
+
+Press Esc after a good lap and choose **Watch your best**, or press **W** in the menu. You see it from the trackside cameras; **C** changes to the views
+from the car. It is driven again as you drove it, so it sounds as it did.
+
 ## A race
 
 A standing start, by five red lights. The others have the same physics as you, no extra grip, and see only what a driver could. Slower ones are slower

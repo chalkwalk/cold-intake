@@ -297,6 +297,12 @@ void Hud::lights(const Game& g, const es::Meters& m, float right, float y) {
   if (g.cold() ? g.snowing() > 0.f : g.weather() != 0) lamp(g.cold() ? "SNOW" : g.raining() ? "RAIN" : "WET", kBlue);
 }
 
+void Hud::disc(ImVec2 c, float r, Medal m) {
+  const ImU32 col = m == Medal::Gold ? IM_COL32(236, 190, 70, 255) : m == Medal::Silver ? IM_COL32(196, 202, 210, 255) : IM_COL32(190, 118, 66, 255);
+  dl()->AddCircleFilled(c, r, col, 20);
+  dl()->AddCircle(c, r, IM_COL32(13, 15, 18, 200), 20, 0.25f * r);
+}
+
 void Hud::timer(const Game& g) {
   const LapTimer& lt = g.lap();
   const float k = k_, W = ImGui::GetIO().DisplaySize.x, cx = 0.5f * W, w = 336.f * k, x0 = cx - 0.5f * w;
@@ -313,10 +319,11 @@ void Hud::timer(const Game& g) {
   else if (!g.timing()) label = "OUT LAP";
   else { std::snprintf(b, sizeof b, "LAP %d", g.laps() + 1); label = b; }
   text(small_, 13.f * k, {x0 + 28.f * k, 17.f * k}, kDim, label.c_str());
-  text(small_, 13.f * k, {x0 + w - 28.f * k, 17.f * k}, kDim, 
-       // (on a 4x4 course the computer driver's time, until it is beaten)
-       (g.target() > 0.f && (g.bestLap() <= 0.f || g.bestLap() > g.target()) ? "TO BEAT " + shortTime(g.target())
-                                                                              : "BEST " + (g.bestLap() > 0.f ? shortTime(g.bestLap()) : std::string("-:--.--"))).c_str(), 1.f);
+  // the next time to beat, until there is none left: then one's own best
+  const Medal next = g.toBeat().next(g.bestLap());
+  const std::string beat = next != Medal::None ? "TO BEAT " + shortTime(g.toBeat().of(next)) : "BEST " + (g.bestLap() > 0.f ? shortTime(g.bestLap()) : std::string("-:--.--"));
+  text(small_, 13.f * k, {x0 + w - 28.f * k, 17.f * k}, kDim, beat.c_str(), 1.f);
+  if (next != Medal::None) disc({x0 + w - 38.f * k - textWidth(small_, 13.f * k, beat.c_str()), 17.f * k}, 5.f * k, next);
   const float crossed = g.field().playersTime().crossed;  // (a race against the clock: from the line)
   const bool timed = race && g.field().timed();
   const float t = done ? g.playerFinish() : timed ? (crossed < 0.f ? 0.f : g.raceClock() - crossed) : lt.finished() ? lt.lastLap() : g.timing() ? g.lapTime() : 0.f;
@@ -518,11 +525,12 @@ void Hud::notices(const Game& g) {
     const float t = lap ? lt.lastLap() : lt.splits().empty() ? 0.f : lt.splits().back(), d = lt.lastSplitDelta();
     if (lap && lt.lastLapVoid()) board(stage ? "Stage not counted" : "Lap not counted", kRed, "", 0, "a checkpoint was crossed off the track");
     else {
+      const Medal won = lap && (stage || !lt.lastLapStanding()) ? g.toBeat().earned(lt.lastLap()) : Medal::None;
       std::string s = lap ? (stage ? "Stage " : "Lap ") : "S" + std::to_string(lt.lastSplit() + 1) + "  ", e;
       ImU32 ec = kRed;
       if (!lap && lt.lapVoid()) e = stage ? "off the road: stage void" : "off track: lap void";
       else if (d != 0.f) { std::snprintf(b, sizeof b, "%+.2f", d); e = b; ec = d <= 0.f ? kGreen : kRed; }
-      board(s + fmtTime(t), kInk, e, ec, lap && stage ? "Enter: run it again" : lap && lt.lastLapStanding() ? "from a standing start (flying laps set the record)" : nullptr);
+      board(s + fmtTime(t), kInk, e, ec, lap && won != Medal::None ? (std::string(won == Medal::Gold ? "Gold" : won == Medal::Silver ? "Silver" : "Bronze") + (stage ? ".  Enter: run it again" : ".  Pause to watch it again")).c_str() : lap && stage ? "Enter: run it again" : lap && lt.lastLapStanding() ? "from a standing start (flying laps set the record)" : nullptr);
     }
   }
 }
@@ -735,6 +743,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
       text(small_, 13.5f * k, {x + 14.f * k, mid}, on ? kAmber : kInk, cars[i].title.c_str());
       text(small_, 12.f * k, {x + 350.f * k, mid}, kDim, cars[i].desc.c_str());
       text(small_, 13.5f * k, {x + w - 10.f * k, mid}, cars[i].best > 0.f ? kInk : kDim, cars[i].best > 0.f ? shortTime(cars[i].best).c_str() : "-:--.--", 1.f);
+      if (cars[i].medal != Medal::None) disc({x + w - 84.f * k, mid}, 5.f * k, cars[i].medal);
       MenuTap t;
       t.car = int(i);
       place({x, y, x + w, y + h}, t);
@@ -754,9 +763,12 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
   quick.key = "Q";
   place({qx, dy, qx + dw, dy + dh}, quick);
   float kx = qx + dw + 18.f * k;
-  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
+  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"W", "watch your best lap"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
+    if (key[0] == 'W' && cars[size_t(sel)].best <= 0.f) continue;
+    const float from = kx;
     kx += keyCap(key, kx, dy + 0.5f * dh) + 7.f * k;
     text(small_, 13.f * k, {kx, dy + 0.5f * dh}, kInk, what, 0.f, true);
+    if (key[0] == 'W') { MenuTap t; t.key = key; place({from, dy, kx + textWidth(small_, 13.f * k, what), dy + dh}, t); }
     kx += textWidth(small_, 13.f * k, what) + 18.f * k;
   }
   if (!note.empty()) text(small_, 14.f * k, {x, dy - 14.f * k}, kAmber, note.c_str(), 0.f, true);
@@ -824,11 +836,11 @@ void Hud::splash(unsigned picture, float w, float h, float done) {
   dl()->AddRectFilled({x, H - 56.f * k_}, {x + 420.f * k_ * std::clamp(done, 0.f, 1.f), H - 52.f * k_}, kAmber);
 }
 
-void Hud::showNote(const char* what, float black) {
+void Hud::showNote(const char* what, float black, const char* how) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y;
   if (black > 0.f) dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(0, 0, 0, int(255.f * std::min(black, 1.f))));
   text(mid_, 20.f * k_, {32.f * k_, H - 40.f * k_}, kInk, what, 0.f, true);
-  text(mid_, 20.f * k_, {W - 32.f * k_, H - 40.f * k_}, kInk, "Press any key", 1.f, true);
+  text(mid_, 20.f * k_, {W - 32.f * k_, H - 40.f * k_}, kInk, how, 1.f, true);
 }
 
 void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
@@ -880,7 +892,7 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   const MenuCar& c = cars[size_t(sel)];
   dl()->PushClipRect({x + aw, y}, {x + w - aw, y + ch}, true);
   text(mid_, 14.5f * u, {x + aw + 10.f * u, y + 18.f * u}, kInk, c.title.c_str());
-  text(mid_, 12.f * u, {x + aw + 10.f * u, y + 38.f * u}, kDim, (c.desc + (c.best > 0.f ? "   best " + shortTime(c.best) : std::string())).c_str());
+  text(mid_, 12.f * u, {x + aw + 10.f * u, y + 38.f * u}, kDim, (c.desc + (c.best > 0.f ? "   best " + shortTime(c.best) + (c.medal != Medal::None ? std::string(", ") + medalName(c.medal) : std::string()) : std::string())).c_str());
   dl()->PopClipRect();
   y += ch + 8.f * u;
   // the pages of choices
@@ -932,7 +944,15 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   const float qh = 40.f * u, qy = H - x - dh - 8.f * u - qh;
   tile({W - x - dw, qy, W - x, qy + qh}, plate(0.85f), quick);
   text(mid_, 15.f * u, {W - x - 0.5f * dw, qy + 0.5f * qh}, kInk, "QUICK PLAY", 0.5f);
-  if (!note.empty()) text(mid_, 13.f * u, {W - x, qy - 16.f * u}, kAmber, note.c_str(), 1.f, true);
+  float ny = qy;
+  if (cars[size_t(sel)].best > 0.f) {
+    ny -= 8.f * u + qh;
+    MenuTap best;
+    best.key = "W";
+    tile({W - x - dw, ny, W - x, ny + qh}, plate(0.85f), best);
+    text(mid_, 15.f * u, {W - x - 0.5f * dw, ny + 0.5f * qh}, kInk, "WATCH BEST LAP", 0.5f);
+  }
+  if (!note.empty()) text(mid_, 13.f * u, {W - x, ny - 16.f * u}, kAmber, note.c_str(), 1.f, true);
 }
 
 void Hud::draw(const Game& g, const es::Meters& m) {

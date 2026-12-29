@@ -21,7 +21,7 @@ Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/R
 
 ## A game people want to play (the owner, 2026-12-28)
 **Before going public** (the owner: "get key features in before going public"; which ones is the agent's choice): done 2026-12-28 (docs/COMPLETED.md, "A game people want to play").
-Then: replays, times to beat, help for beginners, controls, hear the engine, photo mode.
+Replays and times to beat: done the same day. Then: help for beginners, controls, hear the engine, photo mode.
 
 Asked for by the owner:
 - [ ] **Controls (G15).** One layer of actions (throttle, steer, clutch, gear ...) that any device can be bound to, with a page to bind them, dead zones and curves; pictures of the device in use in the hints. Then, on it:
@@ -32,9 +32,6 @@ Asked for by the owner:
 
 - [ ] A button to look back on a telephone; the single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
 - [ ] **Help for beginners**: a braking and racing line on the road (the computer drivers' own plan), steering help, automatic gears; each its own switch, noted beside a lap time. The computer drivers get nothing (A4).
-- [ ] **Replay from the trackside cameras**: the best lap of this session, offered afterwards, and the best of all time, from the menu. The ghost laps (`LapTimer.h`, 30 poses a second, the best ones saved) are most of what
-      the picture needs; to be heard, a lap must also keep the engine's speed, load and gear. Then the trackside view leaves the C key: it is for watching, not driving.
-- [ ] **Times to beat** on each track for each car, other than one's own best: bronze, silver, gold from the computer drivers' reference laps (`Field.h`, `referenceLap`).
 
 For later (the owner: "consider for future"):
 - [ ] A challenge that is the same for everybody: track, car and weather made from the date, no server; or carried in a link, to send to a friend, that opens in the browser version.

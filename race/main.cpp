@@ -264,6 +264,7 @@ void hud(Hud& h, const Game& g, const es::Meters& m, bool showMixer, bool showDe
 struct CarEntry {
   std::string path, stem, title, desc;
   float best = 0;
+  TimesToBeat toBeat;
 };
 
 const char* bodyName(const std::string& b) {
@@ -519,17 +520,23 @@ class References {
   std::atomic<bool> stop_{false};
 };
 
-// the computer driver's time on a 4x4 course (assets/trail_times.txt, by es-race-laps), 0 where it has none
-float trailTarget(int track, const std::string& stem, int setup) {
-  std::ifstream f(assetDir() + "/trail_times.txt");
-  for (std::string line; std::getline(f, line);) {
+// the times to beat in this car here (Medals.h). On a 4x4 course gold is the computer driver's time (assets/trail_times.txt), in its quicker setup
+TimesToBeat toBeatHere(int track, const std::string& stem) {
+  static const std::vector<std::string> lines = [] {
+    std::vector<std::string> all;
+    std::ifstream f(assetDir() + "/trail_times.txt");
+    for (std::string l; std::getline(f, l);) all.push_back(l);
+    return all;
+  }();
+  TimesToBeat t = timesToBeat(assetDir() + "/times_to_beat.txt", track, stem);
+  for (const std::string& line : lines) {
     std::istringstream is(line);
-    int k = 0, s = 0;
+    int k = 0, setup = 0;
     std::string car;
-    float t = 0.f;
-    if (is >> k >> car >> s >> t && k == track && car == stem && s == setup) return t;
+    float s = 0.f;
+    if (is >> k >> car >> setup >> s && k == track && car == stem && (t.gold <= 0.f || s < t.gold)) t.gold = s;
   }
-  return 0.f;
+  return t;
 }
 
 // the cars the computer drivers get round a 4x4 course in, and the setup each does it with
@@ -615,7 +622,9 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
 
 void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<MenuGroup>& groups, const MenuWalk& walk, std::string note, bool audioOk) {
   std::vector<MenuCar> list;
-  for (const CarEntry& c : cars) list.push_back({c.title, c.desc, c.best});
+  for (const CarEntry& c : cars) list.push_back({c.title, c.desc, c.best, c.toBeat.earned(c.best)});
+  if (const TimesToBeat& t = cars[size_t(sel)].toBeat; note.empty() && gRace == 0 && t.gold > 0.f)
+    note = "To beat here in this car: bronze " + fmtTime(t.of(Medal::Bronze)) + ", silver " + fmtTime(t.of(Medal::Silver)) + ", gold " + fmtTime(t.gold);
   if (!audioOk) note = "No audio device";
   if (gTouch) h.touchMenu(list, sel, groups, walk, note, gGears == 0);
   else h.menu(gRace == 0 ? "Time trial" : gRace == 3 ? "Handicap race" : "Race", list, sel, groups, walk, note);
@@ -807,7 +816,9 @@ int main(int argc, char** argv) {
   float driving = 0.f;  // seconds since the menu
   bool paused = false;
   int pauseRow = 0;
-  auto pauseRows = [&]() { return std::vector<MenuChoice>{{"resume", "Resume", ""}, {"restart", "Restart", ""}, {"menu", "Quit to the menu", ""}}; };
+  // the best lap of this sitting by car and track (a restart begins a new Game)
+  std::map<std::pair<std::string, int>, std::pair<float, GhostLap>> sitting;
+  std::function<std::vector<MenuChoice>()> pauseRows;
 
   static AudioShared audio;
   // the car's sound, with the exhaust its setup fits; sent only when either changes
@@ -871,7 +882,7 @@ int main(int argc, char** argv) {
     savedBest = g->lap().bestVersion();
     g->setRegen(choices.regen);
     if (!SDL_getenv("ES_CAMERA")) g->setCamera(CameraMode(choices.view));
-    g->setTarget(trailTarget(choices.track, cars[size_t(i)].stem, choices.setup));
+    g->setToBeat(toBeatHere(choices.track, cars[size_t(i)].stem));
     return g;
   };
   loaded("sound, voice, settings");
@@ -883,6 +894,7 @@ int main(int argc, char** argv) {
     for (auto& c : cars) {
       LapTimer lt(gamePtr->track().length(), 3, gamePtr->track().finish());
       c.best = !recordsDir.empty() && lt.loadBest(recordPath(recordsDir, c.stem, choices.track), gamePtr->trackId()) ? lt.bestLap() : 0.f;
+      c.toBeat = toBeatHere(choices.track, c.stem);
     }
   };
   loadBests();
@@ -1126,6 +1138,58 @@ int main(int argc, char** argv) {
     shown = stopped = 0.f;
     audio.synth.setMasterGain(gAlone == 0 ? 0.3f * gVolume : 0.f);  // (-10 dB: a prior)
   };
+  // a lap watched again (Replay.h), as it was driven: its setup, weather and hour
+  std::unique_ptr<Game> waiting;  // the drive it was watched from, waiting
+  std::optional<Choices> heldChoices;
+  std::string replayTitle;
+  auto here = [&]() { return std::pair{cars[size_t(sel)].stem, choices.track}; };
+  auto asChosen = [&]() { gSetup = choices.setup; inForce(); };
+  auto watchLap = [&](const GhostLap& lap, float time, const std::string& title) {
+    if (lap.empty()) return;
+    const GhostLap kept = lap;  // (it may be the game's that is put away here)
+    heldChoices = choices;
+    if (paused) waiting = std::move(gamePtr);
+    if (kept.day.setup >= 0) { choices.setup = kept.day.setup; choices.weather = kept.day.weather; choices.hour = kept.day.hour; }
+    asChosen();
+    gamePtr = newGame(sel);
+    paintZones();
+    gamePtr->setWeather(choices.weather);
+    gamePtr->setHour(choices.hour);
+    gamePtr->setCamera(CameraMode::Trackside);
+    gamePtr->replay(kept);
+    replayTitle = title + ", " + fmtTime(time);
+    inMenu = paused = false;
+    watching = true;
+    touch.letGo();
+  };
+  auto endReplay = [&]() {
+    watching = false;
+    choices = *heldChoices;
+    heldChoices.reset();
+    asChosen();
+    if (waiting) {
+      gamePtr = std::move(waiting);
+      savedBest = gamePtr->lap().bestVersion();
+      sendSound();
+      paused = true;
+    } else {
+      gamePtr = newGame(sel);
+      inMenu = true;
+      alone = 0.f;
+    }
+    paintZones();
+  };
+  auto watchBest = [&]() { if (gamePtr->lap().bestLap() > 0.f) watchLap(gamePtr->lap().ghost(), gamePtr->lap().bestLap(), "Your best lap"); };
+  auto watchSitting = [&]() { if (const auto it = sitting.find(here()); it != sitting.end()) watchLap(it->second.second, it->second.first, "This session's best lap"); };
+  pauseRows = [&]() {
+    std::vector<MenuChoice> rows{{"resume", "Resume", ""}, {"restart", "Restart", ""}};
+    const float best = gamePtr->lap().bestLap();
+    const auto it = sitting.find(here());
+    if (it != sitting.end() && (best <= 0.f || it->second.first > best)) rows.push_back({"sitting", "Watch this session's best  " + fmtTime(it->second.first), ""});
+    if (best > 0.f && !gamePtr->lap().ghost().empty()) rows.push_back({"best", "Watch your best  " + fmtTime(best), ""});
+    rows.push_back({"menu", "Quit to the menu", ""});
+    return rows;
+  };
   auto endShow = [&]() {
     watching = false;
     inMenu = true;
@@ -1234,6 +1298,8 @@ int main(int argc, char** argv) {
     };
     auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
     auto pauseDo = [&](const std::string& what) {
+      if (what == "best") { watchBest(); return; }
+      if (what == "sitting") { watchSitting(); return; }
       const LapTimer& lt = gamePtr->lap();
       if (what != "resume" && lt.bestLap() > 0.f) cars[size_t(sel)].best = lt.bestLap();  // (already saved)
       pause(false);
@@ -1253,6 +1319,7 @@ int main(int argc, char** argv) {
       else if (t.car >= 0) selectCar(t.car);
       else if (t.key == "Enter") go = true;
       else if (t.key == "Q") goQuick = true;
+      else if (t.key == "W") watchBest();
       else change(t.key, t.step);
     };
     // checks: ES_PRESS="1:Down 1.5:Return 4:Escape 5:@800,450": keys, and clicks, at seconds on the run's own clock
@@ -1272,7 +1339,15 @@ int main(int argc, char** argv) {
       Game& game = *gamePtr;
       if (ev.type == SDL_EVENT_QUIT) quit = true;
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
-      if (watching && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { endShow(); continue; }
+      if (watching && heldChoices) {
+        if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_C) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
+          if (game.cameraMode() == CameraMode::Bonnet) game.setCamera(CameraMode::Trackside);
+          else if (game.cameraMode() == CameraMode::Trackside) game.setCamera(CameraMode::Chase);
+          else game.toggleCamera();
+          continue;
+        }
+        if ((ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) { endReplay(); continue; }
+      } else if (watching && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { endShow(); continue; }
       if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
       const bool finger = ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED;
       if (finger && SDL_GetTouchDeviceType(ev.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
@@ -1310,6 +1385,7 @@ int main(int argc, char** argv) {
           else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) { if (!held) go = true; }
           else if (key == SDLK_ESCAPE) { if (!held) quit = true; }
           else if (key == SDLK_Q) { if (!held) goQuick = true; }
+          else if (key == SDLK_W) { if (!held) { watchBest(); break; } }
           else if (key >= SDLK_A && key <= SDLK_Z && (!held || key == SDLK_B)) change(std::string(1, char('A' + (key - SDLK_A))), d);
         }
         if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
@@ -1321,6 +1397,7 @@ int main(int argc, char** argv) {
           case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: walk.turn(1, rows); break;
           case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: go = true; break;
           case SDL_GAMEPAD_BUTTON_NORTH: goQuick = true; break;
+          case SDL_GAMEPAD_BUTTON_WEST: watchBest(); break;
           default: break;
         }
         // (a finger's own events come as the mouse's too: those are left out)
@@ -1422,6 +1499,7 @@ int main(int argc, char** argv) {
     }
     // (only in a window somebody could be looking at)
     if (inMenu && mayShow && choices.alone < 2 && alone > aloneAfter && (aloneSet || (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) show();
+    else if (watching && heldChoices) { if (gamePtr->replaying()->over()) endReplay(); }
     else if (watching && (shown > kShow || stopped > 8.f)) show();  // the next
     Game& game = *gamePtr;
     // (a screenshot run keeps its own clock, 1/60 s a frame: the same picture
@@ -1576,11 +1654,14 @@ int main(int argc, char** argv) {
     game.setWeather(choices.weather);
     game.setHour(choices.hour);
     game.setOil(choices.oil);
-    game.setDamage(choices.damage == 0);
+    game.setDamage(choices.damage == 0 && !game.replaying());
+    game.setDay({choices.setup, choices.weather, choices.hour});
     game.setHeadMotion(kHeadScale[gHead]);
     audio.held.store(paused);
     if (!paused) game.update(k, dt, ahead);
     if (game.regen() != choices.regen) { choices.regen = game.regen(); keep(); }
+    if (const LapTimer& lt = game.lap(); !watching && lt.sittingBest() > 0.f && lt.stage() == (game.track().finish() > 0.f))
+      if (auto& kept = sitting[here()]; kept.first <= 0.f || lt.sittingBest() < kept.first) kept = {lt.sittingBest(), lt.sittingLap()};
     // a new best lap is saved at once
     if (game.lap().stage() == (game.track().finish() > 0.f) && game.lap().bestVersion() != savedBest) {
       savedBest = game.lap().bestVersion();
@@ -1635,6 +1716,10 @@ int main(int argc, char** argv) {
     gRefsPending = refs.pending();
     display.setMainBeam(renderer.mainBeam());
     if (inMenu) { std::string note; const auto groups = groupsNow(note); menu(display, cars, sel, groups, walk, note, audioOk); } else if (paused) display.pauseMenu(pauseRows(), pauseRow);
+    else if (watching && heldChoices) {
+      const Replay& r = *game.replaying();
+      display.showNote((replayTitle + "     now " + fmtTime(r.time())).c_str(), std::max(1.f - r.time() / 0.5f, 1.f - (r.duration() - r.time()) / 0.5f), gTouch ? "Tap to go back" : "C: another camera     any other key: back");
+    }
     else if (watching) {
       const float end = std::max(shown - (kShow - 0.7f), stopped - 7.3f);
       display.showNote((std::string(Track::layoutName(choices.track)) + ", " + cars[size_t(sel)].desc.substr(0, cars[size_t(sel)].desc.find(','))).c_str(), std::max(1.f - shown / 0.7f, end / 0.7f));

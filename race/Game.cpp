@@ -463,7 +463,11 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     if (!oil_.empty()) roadUnder(*car_, 0.f);  // (a patch is crossed in a few steps)
     if (field_.active()) field_.step(kDt, start_.holding(), *car_, aheadPa);
     else { car_->setSlipstream(1.f, 1.f); car_->setSideAir(0.f); }
-    if (hired_) {
+    if (replay_) {
+      if (!replay_->over()) in_ = replay_->drive(*car_, kDt);
+      gearWanted_ = in_.gear;
+      aheadPa = hiredBoost_.step(cfg_.turbo, car_->boostThrottle(), car_->engineRpm(), car_->redlineRpm(), kDt);
+    } else if (hired_) {
       chauffeurDrives(kDt);
       aheadPa = hiredBoost_.step(cfg_.turbo, car_->boostThrottle(), car_->engineRpm(), car_->redlineRpm(), kDt);
     }
@@ -712,6 +716,7 @@ CarPose Game::pose() const {
   p.steer = car_->wheel(0).steerAngle;
   p.spinF = car_->wheel(0).spinAngle;
   p.spinR = car_->wheel(2).spinAngle;
+  p.wheel = in_.steer; p.throttle = in_.throttle; p.brake = in_.brake; p.handbrake = in_.handbrake; p.gear = in_.gear; p.low = in_.low; p.locked = in_.diffLock;
   return p;
 }
 
@@ -781,6 +786,17 @@ void Game::chauffeur(float wreckAt, float turn, float tug, float late, const Dri
   wreckLate_ = late;
   wrecking_ = 0;
   hiredGrip_ = 1.f;
+}
+
+void Game::replay(const GhostLap& lap) {
+  setDamage(false);
+  replay_ = std::make_unique<Replay>(lap);
+  replay_->begin(*car_);
+  const V3 p = car_->pos();
+  lastS_ = track_.query(p.x, p.y).s;
+  lastVel_ = car_->vel();
+  lap_.abandon();
+  chaseInit_ = false;
 }
 
 void Game::chauffeurDrives(float dt) {

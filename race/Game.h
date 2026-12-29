@@ -13,6 +13,8 @@
 #include "TrackRubber.h"
 #include "Field.h"
 #include "FineKeys.h"
+#include "Medals.h"
+#include "Replay.h"
 #include "RacingLine.h"
 #include "TrackWater.h"
 #include "CarStyle.h"
@@ -166,6 +168,9 @@ class Game {
   // checks and videos: a computer driver (Driver.h) at the wheel instead of the keys. From `wreckAt` metres into the lap after the first
   // (below 0: never) they lose it: a turn of `turn` radians off the way they were going (+ left), and `tug` seconds later the handbrake (below 0: never), until they hit something
   void chauffeur(float wreckAt = -1.f, float turn = 0.f, float tug = -1.f, float late = 0.f, const DriverSkill& = {});
+  // a lap driven again instead (Replay.h), from its first moment; undamaged
+  void replay(const GhostLap&);
+  const Replay* replaying() const { return replay_.get(); }
   // centre-line follower for headless checks
   void autodrive(DriverKeys& k) const;
 
@@ -215,10 +220,11 @@ class Game {
   float lapTime() const { return lap_.lapTime(); }
   float lastLap() const { return lap_.lastLap(); }
   float bestLap() const { return lap_.bestLap(); }
-  float target() const { return target_; }  // the computer driver's time on a 4x4 course; 0 none
-  void setTarget(float t) { target_ = t; }
+  const TimesToBeat& toBeat() const { return toBeat_; }  // here, in this car (Medals.h)
+  void setToBeat(const TimesToBeat& t) { toBeat_ = t; }
   bool timing() const { return lap_.timing(); }
   int laps() const { return lap_.laps(); }
+  void setDay(const LapDay& d) { lap_.setDay(d); }  // (kept with the best lap)
   const LapTimer& lap() const { return lap_; }
   float along() const { return lastS_; }  // metres along the track
   const CoDriver& coDriver() const { return coDriver_; }  // (empty but on a stage)
@@ -307,7 +313,9 @@ class Game {
   V3 facing_{0.6f, 0, 0.8f};
   std::unique_ptr<DriftDriver> hiredDrift_;  // (in the drift setup)
   std::unique_ptr<TrailDriver> hiredTrail_;  // (on a 4x4 course)
-  float hookedAt_ = 0.f, hookedFor_ = 0.f, target_ = 0.f;
+  float hookedAt_ = 0.f, hookedFor_ = 0.f;
+  TimesToBeat toBeat_;
+  std::unique_ptr<Replay> replay_;
   std::unique_ptr<RacingLine> hiredLine_;  // (chauffeur)
   std::unique_ptr<Driver> hired_;
   float wreckAt_ = -1.f, wreckTurn_ = 0.f, wreckTug_ = -1.f, wreckLate_ = 0, wreckT_ = 0.f, hiredWait_ = 0.f, wreckYaw_ = 0.f, hiredGrip_ = 1.f;

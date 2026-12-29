@@ -15,12 +15,27 @@ struct CarPose {
   V3 pos;
   Quat rot;
   float steer = 0, spinF = 0, spinR = 0;
+  // and what the driver was doing, for a replay (Replay.h); gear kUnknown: a lap kept before these were
+  static constexpr int kUnknown = -99;
+  float wheel = 0, throttle = 0, brake = 0, handbrake = 0;  // RaceInput's
+  int gear = kUnknown;
+  bool low = false, locked = false;  // low range, the differential's lock
 };
+
+// what a lap was driven in: the setup (CarStyle.h), the weather (Game::setWeather) and the hour. setup -1: not known
+struct LapDay {
+  int setup = -1, weather = 0;
+  float hour = 13.f;
+};
+
+// a share f of the way from a to b
+CarPose between(const CarPose& a, const CarPose& b, float f);
 
 // a lap's poses, sampled at kRate and replayed by lap time
 class GhostLap {
  public:
   static constexpr float kRate = 30.f;
+  LapDay day;
   void clear() { poses_.clear(); }
   void add(const CarPose& p) { poses_.push_back(p); }
   bool empty() const { return poses_.size() < 2; }
@@ -78,6 +93,11 @@ class LapTimer {
   float splitAge() const { return splitAge_; }
   // the best lap, to race against
   const GhostLap& ghost() const { return ghost_; }
+  // what the laps from now on are driven in (kept with the best)
+  void setDay(const LapDay& d) { day_ = d; }
+  // the best lap since this began, whatever the best of all time is (0: none yet)
+  float sittingBest() const { return sittingBest_; }
+  const GhostLap& sittingLap() const { return sitting_; }
   // counts changes of the best lap (to know when to save it)
   int bestVersion() const { return bestVersion_; }
 
@@ -106,7 +126,10 @@ class LapTimer {
   bool timing_ = false;
   int laps_ = 0, lastSplit_ = -1, bestVersion_ = 0;
   std::vector<float> splits_, bestSplits_, bestSectors_;
-  GhostLap recording_, ghost_;
+  GhostLap recording_, ghost_, sitting_;
+  float sittingBest_ = 0.f;
+  LapDay day_;
+  CarPose lastPose_;  // the frame before's
   // distance round the lap at each recorded / ghost pose (non-decreasing)
   std::vector<float> recordingS_, ghostS_;
 };

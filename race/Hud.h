@@ -2,6 +2,7 @@
 // What the player reads while driving (DESIGN §16.10): the car's two dials top right with its warning
 // lights under them, the lap timer top centre, the race order and the tyres top left, the map bottom
 // right. Drawn with ImGui's draw list, sized for a 1600 x 900 picture and scaled to the window.
+#include "Medals.h"
 #include "Game.h"
 #include "sim/MenuWalk.h"
 #include "sim/Touch.h"
@@ -19,7 +20,7 @@ std::string damageText(const RaceCar&);          // what a driver would notice; 
 
 // the start menu's contents: the cars, and the choices in sections, each with what changes it: a letter, which is also its shortcut, or
 // a name of its own ("Car", "Paint"; "12", "34": less and more)
-struct MenuCar { std::string title, desc; float best = 0; };
+struct MenuCar { std::string title, desc; float best = 0; Medal medal = Medal::None; };
 struct MenuChoice { std::string key, name, value; };
 // a place to tap or click in the menu: a choice, changed by `step`; a car, by its place in the list or (step) the next; or a section
 struct MenuTap { TouchRect at; std::string key; int step = 1; int page = -1, row = -1, car = -1; };
@@ -33,7 +34,7 @@ class Hud {
   // while the game loads: its name over a picture (a GL texture, w x h; 0: none), and how far it has got, 0 .. 1
   void splash(unsigned picture, float w, float h, float done);
   // over a race shown while nobody is there: what it is, how to end it; black: 0 .. 1, between two of them
-  void showNote(const char* what, float black);
+  void showNote(const char* what, float black, const char* how = "Press any key");
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
   void pauseMenu(const std::vector<MenuChoice>&, int sel);
   const MenuTap* tapped(float x, float y) const;
@@ -51,6 +52,7 @@ class Hud {
   void dials(const Game&, const es::Meters&);
   void cockpit(const Game&);
   void lights(const Game&, const es::Meters&, float right, float y);
+  void disc(ImVec2 c, float r, Medal m);
   void timer(const Game&);
   void order(const Game&);
   void tyres(const Game&, float x, float y);
