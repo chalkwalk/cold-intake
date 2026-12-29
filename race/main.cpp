@@ -50,6 +50,7 @@
 #include <chrono>
 #include <functional>
 #include <future>
+#include <utility>
 #include <map>
 #include <cstring>
 #include <optional>
@@ -218,9 +219,9 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   ImGui::SetNextWindowPos({12, io.DisplaySize.y - 12}, 0, {0, 1});
   ImGui::SetNextWindowBgAlpha(0.45f);
   ImGui::Begin("##keys", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-  if (gControls == 3) ImGui::TextUnformatted("mouse steers   throttle QWER   brake ASDF   (two keys: between)   left / right button, wheel or T/G gear   middle button or space handbrake   left Shift clutch   U traction   Y stability   C view   Tab look back");
+  if (gControls == 3) ImGui::TextUnformatted("mouse steers   throttle QWER   brake ASDF   (two keys: between)   left / right button, wheel or T/G gear   middle button or space handbrake   left Shift clutch   U traction   Y stability   C view   Tab look back   F3 photo");
   if (finePedals()) {
-    if (gControls == 1) ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer  F1 details  Esc");
+    if (gControls == 1) ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer   F3 photo  F1 details  Esc");
     // the keys the keyboard reports held, and where the pedals and wheel are
     const char* names[3][4] = {{"Q", "W", "E", "R"}, {"A", "S", "D", "F"}, {"M", ",", ".", "/"}};
     const bool* held[3] = {gFineSeen.throttle, gFineSeen.brake, gFineSeen.steer};
@@ -240,7 +241,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   } else if (gControls == 2) {
     ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
   } else {
-    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F1 details   Esc menu");
+    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu");
   }
   if (g.car().spec().lowRange > 0.f) ImGui::TextUnformatted(g.car().spec().winchN > 0.f ? "V low range (at a walk)   L locks   I winch   1 / 2 tyres down / up (standing)" : "V low range (at a walk)   L locks   1 / 2 tyres down / up (standing)");
   ImGui::End();
@@ -760,7 +761,11 @@ int main(int argc, char** argv) {
   if (const char* v = std::getenv("ES_RACE")) choices.trailRace = std::atoi(v) > 0 ? 1 : 0;
   choices.race = std::clamp(choices.race, 0, kRaceKinds - 1);
   gVoice = choices.voice;
-  auto raceHere = [&]() { return Track::layoutRaced(choices.track) ? choices.race : choices.trailRace ? kTrailRace : 0; };
+  // a circuit chosen in the menu and not yet brought (selectTrack); -1: none. choices.track is always the one that stands
+  int wanted = -1;
+  auto aimed = [&]() { return wanted >= 0 ? wanted : choices.track; };
+  auto land = [&]() { if (wanted >= 0) choices.track = std::exchange(wanted, -1); };
+  auto raceHere = [&]() { return Track::layoutRaced(aimed()) ? choices.race : choices.trailRace ? kTrailRace : 0; };
   gRace = raceHere();
   gLevel = choices.level = std::clamp(choices.level, 0, kFieldLevels - 1);
   gSetup = choices.setup;
@@ -1073,15 +1078,21 @@ int main(int argc, char** argv) {
     keep();
   };
   auto bringTrack = [&]() {
+    land();
     renew(false);
     if (gRace == 3) refs.want(choices.track, cars);
     keep();
   };
-  auto selectTrack = [&](int step) {  // (pressed again before it is brought: only the last is)
+  // the next circuit, or the one before: its name at once, itself when no other has been asked for in 0.7 s (the owner's), as bringing one takes a while
+  constexpr uint64_t kSettleNs = 700000000;
+  uint64_t wantedAt = 0;
+  auto selectTrack = [&](int step) {
     const int n = Track::layouts();
-    choices.track = (choices.track + step + n) % n;
+    wanted = (aimed() + step + n) % n;
+    wantedAt = SDL_GetTicksNS();
+    if (wanted == choices.track) { wanted = -1; loadBests(); }  // (back where it was: nothing to bring)
+    else for (auto& c : cars) { c.best = 0.f; c.help = 0; c.toBeat = toBeatHere(wanted, c.stem); }  // (the best laps come with it)
     gRace = raceHere();
-    soon(bringTrack);
   };
   if (const char* v = std::getenv("ES_THEN_TRACK")) { selectTrack(std::atoi(v) - choices.track); later = nullptr; bringTrack(); }  // checks: this track after ES_TRACK, in one sitting
 
@@ -1094,7 +1105,7 @@ int main(int argc, char** argv) {
   // the menu: where the player is in it, and what a choice does when changed (d: on or back)
   MenuWalk walk;
   if (const char* v = std::getenv("ES_MENU_AT")) { int page = 0, row = 0; std::sscanf(v, "%d,%d", &page, &row); walk.open(page, row); }  // checks (row -1: the names)
-  auto groupsNow = [&](std::string& note) { return menuGroups(cars, sel, choices.track, paintOf(sel), choices.hour, choices.weather, choices.oil, note); };
+  auto groupsNow = [&](std::string& note) { return menuGroups(cars, sel, aimed(), paintOf(sel), choices.hour, choices.weather, choices.oil, note); };
   auto rowsNow = [&]() {
     std::string note;
     std::vector<int> n;
@@ -1118,7 +1129,7 @@ int main(int argc, char** argv) {
     else switch (key[0]) {
       case 'O': step(choices.oil, 4); break;
       case 'P':
-        if (Track::layoutRaced(choices.track)) step(choices.race, kRaceKinds); else step(choices.trailRace, 2);
+        if (Track::layoutRaced(aimed())) step(choices.race, kRaceKinds); else step(choices.trailRace, 2);
         gRace = raceHere();
         if (gRace == 3) refs.want(choices.track, cars);
         break;
@@ -1165,6 +1176,7 @@ int main(int argc, char** argv) {
     renew(true);
   };
   auto quick = [&](uint32_t seed) {
+    land();
     const QuickPlay q = quickPlay(seed);
     if (!ownChoices) { choices.car = cars[size_t(sel)].stem; ownChoices = choices; }
     choices.track = q.track; choices.car = q.car; choices.setup = int(q.setup); choices.paint[q.car] = q.paint;
@@ -1274,6 +1286,7 @@ int main(int argc, char** argv) {
   }
   if (!inMenu && !carShow) beginRace();
   auto show = [&]() {
+    land();
     const char* comma = aloneSet ? strchr(aloneSet, ',') : nullptr;
     const Show w = showRace(comma ? uint32_t(std::atoi(comma + 1)) : uint32_t(SDL_GetTicksNS() >> 10), choices.track);
     if (!ownChoices) { choices.car = cars[size_t(sel)].stem; ownChoices = choices; }
@@ -1331,7 +1344,7 @@ int main(int argc, char** argv) {
     }
     paintZones();
   };
-  auto watchBest = [&]() { if (gamePtr->lap().bestLap() > 0.f) watchLap(gamePtr->lap().ghost(), gamePtr->lap().bestLap(), "Your best lap"); };
+  auto watchBest = [&]() { if (wanted < 0 && gamePtr->lap().bestLap() > 0.f) watchLap(gamePtr->lap().ghost(), gamePtr->lap().bestLap(), "Your best lap"); };
   auto watchSitting = [&]() { if (const auto it = sitting.find(here()); it != sitting.end()) watchLap(it->second.second, it->second.first, "This session's best lap"); };
   pauseRows = [&]() {
     std::vector<MenuChoice> rows{{"resume", "Resume", ""}, {"restart", "Restart", ""}};
@@ -1434,6 +1447,7 @@ int main(int argc, char** argv) {
   }
 
   auto startDriving = [&](bool any) {
+    land();
     if (any) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else renew(false);
     inMenu = paused = false;
     touch.letGo();
@@ -1540,7 +1554,7 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
       if (later && !inMenu) continue;  // (about to go elsewhere)
       if (watching && heldChoices && !photo) {
-        if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) { photograph(true); continue; }
+        if ((ev.type == SDL_EVENT_KEY_DOWN && (ev.key.key == SDLK_F || ev.key.key == SDLK_F3)) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) { photograph(true); continue; }
         if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_C) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
           if (game.cameraMode() == CameraMode::Bonnet) game.setCamera(CameraMode::Trackside);
           else if (game.cameraMode() == CameraMode::Trackside) game.setCamera(CameraMode::Chase);
@@ -1722,6 +1736,7 @@ int main(int argc, char** argv) {
           case SDLK_F2: if (finePedals()) showMixer = !showMixer; break;
           case SDLK_C: nextView(); break;
           case SDLK_F: if (!finePedals()) photograph(true); break;
+          case SDLK_F3: photograph(true); break;  // (whatever the controls: F is a brake with the fine keys)
           case SDLK_O:
             choices.oil = (choices.oil + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
             keep();
@@ -1771,6 +1786,7 @@ int main(int argc, char** argv) {
     }
     // (only in a window somebody could be looking at)
     if (later) {}
+    else if (wanted >= 0 && inMenu && SDL_GetTicksNS() - wantedAt > kSettleNs) soon(bringTrack);
     else if (inMenu && mayShow && choices.alone < 2 && alone > aloneAfter && (aloneSet || (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) soon(show);
     else if (watching && heldChoices) { if (gamePtr->replaying()->over()) endReplay(); }
     else if (watching && (shown > kShow || stopped > 8.f)) soon(show);  // the next

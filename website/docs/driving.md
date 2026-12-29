@@ -17,7 +17,7 @@ title: Driving
 | Back on the track | R | Back |
 | Start again from the lights | G | left button |
 | Pause | Esc | Start |
-| Take a photo | F | in the pause menu |
+| Take a photo | F, or F3 | in the pause menu |
 | Dip the headlamps | J | |
 | Traction control, stability control | T, Y | |
 

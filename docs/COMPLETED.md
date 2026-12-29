@@ -30,6 +30,8 @@ The owner's account of such a car, which the search for a published pedal map or
 - **Levels**: 1 is the saloon's engine braking (0.077 g against its 0.078 in second, drag and all), 3 and one pedal 0.20 g, 0.25 in a track setup, 2 between. All but one pedal end by 10 mph. The brake pedal: the motors to 0.6 g, 0.35 under ABS, as
   before, the discs now coming in by degrees. The battery starts at 80 %, not 90, where it took back two thirds of its power.
 - **Back from Coast at a stand**: the shift keys change the level there too; reverse wants the brake held, or comes after One pedal.
+- **Tab through the circuits without waiting for each** (the owner's): the menu shows the next one's name at once, and it is brought when no other has been asked for in 0.7 s; Drive brings it straight away, and coming back to the one that stands brings nothing.
+- **F3 takes a photo whatever the controls** (the owner: with the fine keys F is the brake, and there was no key left for it).
 - **A missed checkpoint or finish can be gone back for**, and crossed on the road either way (`LapTimer`); the clock runs on. A lap's missed finish can be made good until the next lap's first checkpoint. The screen says so.
 
 ## Focus in photo mode (2026-12-28)
