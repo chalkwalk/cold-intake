@@ -20,7 +20,7 @@ physics. C++17, SDL3, OpenGL 3.3 (WebGL 2 in the browser), Dear ImGui.
   a `Synth` played by an SDL stream or a Wasm Audio Worklet, the game's and the app's. `io/`: WAV read/write.
   `render/`: `es-render`, offline rendering from drive files. `app/`: the SDL3 + ImGui lab. Also `presets/`, `drives/`,
   `references/`, `analysis/` (Python tools and their tests), `tests/` (`es_sound_tests`).
-- `libs/vehicle/` (a submodule too; it brings the sound library a second time, unused here): the car's physics (`chalkwalk::vehicle`; headers `vehicle/RaceCar.h` ...): tyres, heat, pressure, surfaces,
+- `libs/vehicle/` (a submodule too; its own copy of the sound library is not fetched here: `update = none`): the car's physics (`chalkwalk::vehicle`; headers `vehicle/RaceCar.h` ...): tyres, heat, pressure, surfaces,
   aerodynamics, damage, ruts, contact. It asks the world only what `vehicle/Ground.h` says, which `race/sim/Track` implements; nothing in it
   may include anything of the game. `vehicle_drive` drives it with no game at all.
 - `race/`: the racing game (G10–G15). `race/sim/` is `es_race_sim` (no SDL): track,

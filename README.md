@@ -23,6 +23,8 @@ In a browser: <https://intake.chalkwalkmusic.com> (about 70 MB). On your own mac
     cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
     build/race/cold-intake
 
+That fetches about 230 MB. Building takes some minutes, most of them the tests: `cmake --build build -j4 --target es-race` leaves those out.
+
 You need a C++17 compiler, CMake 3.22, OpenGL 3.3, and on Linux [SDL's own packages](https://wiki.libsdl.org/SDL3/README-linux). A plain laptop's graphics
 will do; the settings page has a lighter picture.
 
