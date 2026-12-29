@@ -20,6 +20,8 @@ The owner's: a film's sound changed oddly at its cuts; "for the TV view, maybe i
 - **A broken window**, from the seat of a closed car, lets in the wind and the cars on its side. It had changed nothing but the crash's own noise.
 - **Follow view**: nearer, and turned by the driver's own head (`Head::into`), 0.6 of it by swinging round the car.
 - **Its loudness** (`es::Broadcast`): the first form was very quiet, and the race shown at an idle menu was at a third of the volume by a choice of ours. Now a boost for each camera's distance, a compressor, the limiter.
+- **A rattle as fast cars went by** (the owner, of the film): the delay's history was counted in blocks, and once a picture one block is short. `test_beside` moves its cars as a game does now, once a picture and in uneven
+  calls; it had moved them smoothly, and passed.
 - **Snow and grass that looked crude** were mostly the motion blur's: ground that soft tyres sink into was taken for the car and left sharp under it, and each blade's own shade was put back sharp. Then the
   particles: powder snow, streaks along their flight, finer soil, and the other cars' too (they had thrown nothing).
 - **The stage's map** past the finish was only its dark edging, lost against a dashboard: grey now.
