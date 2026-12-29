@@ -901,6 +901,14 @@ vec3 brickwork(vec2 w, float px, vec3 base, out vec2 lie) {
   lie = close * (1.0 - smoothstep(0.004, 0.009, d)) * step(0.003, d) * (edge.x < edge.y ? vec2(f.x < 0.5 ? -1.0 : 1.0, 0.0) : vec2(0.0, f.y < 0.5 ? -1.0 : 1.0));
   return mix(b, vec3(0.30, 0.275, 0.235) * (0.85 + 0.3 * fbm(w * 1.7)), joint);
 }
+// a tyre near where it stands: in the narrowing gap between tread and road the light goes out (tyreOpen, ContactShadow.h). xyz: up, w: less
+// the ground there, in radii; none of it 0. Of the sky's and the ground's light alone: the sun has its shadow map
+uniform vec4 uTyreFoot;
+float tyreOpen() {
+  if (dot(uTyreFoot.xyz, uTyreFoot.xyz) == 0.0) return 1.0;
+  float shut = exp(-3.0 * max(dot(vWorld - uEye, uTyreFoot.xyz) + uTyreFoot.w, 0.0));
+  return 1.0 - shut * mix(0.85, 0.30, abs(normalize(vObjN).y));
+}
 vec3 shadeCar(vec3 albedo, float metal, float rough, vec3 n, float coat, float coatRough, float occ) {
   bool cabin = CAR && vCabin.x > 0.5;
   vec2 sees = cabin ? cabinSees(n) : vec2(0.0);
@@ -910,7 +918,8 @@ vec3 shadeCar(vec3 albedo, float metal, float rough, vec3 n, float coat, float c
   vec3 shares = built ? vec3(vCabin.x - 1.0, vCabin.y, occ) : vec3(0.0);
   if (built) occ = clamp(shares.x + shares.y + shares.z, 0.0, 1.0);
 #endif
-  float occDiff = occ;
+  float foot = CAR ? tyreOpen() : 1.0;
+  float occDiff = occ * foot;
   if (cabin) { occDiff = 1.0; occ = min(sees.x + sees.y, 1.0); }
   vec3 v = normalize(uEye - vWorld), l = sunDir, h = normalize(v + l);
   // (at a rounded edge the normal, smoothed between corners, can point away from the eye: chrome there mirrored the sky from underneath, a dashed white line)
@@ -943,7 +952,7 @@ vec3 shadeCar(vec3 albedo, float metal, float rough, vec3 n, float coat, float c
     vec3 houses = acrossStreet(n, reflect(-v, n), rough, there);
     around = mix(around, houses, there);
   }
-  vec3 env = baseSpecScale * around * Fe * (CAR && cabin ? max(open_, specOcc(NdV, occ, rough)) : specOcc(NdV, occ, rough));
+  vec3 env = baseSpecScale * around * Fe * (CAR && cabin ? max(open_, specOcc(NdV, occ, rough)) : specOcc(NdV, occ * foot, rough));
   // the floodlights: the key ones directly (diffuse and highlight, the first
   // shadowed when it is the strongest light), the rest as a soft fill
   // (the keys are the car's: they give way to the even fill from 40 to 70 m
@@ -7264,6 +7273,21 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
         part.verts[i] = -2.f - part.verts[i];
       }
     }
+    // each door mirror by itself, "mirrors" the left one: they can be knocked off
+    if (auto both = parts.find("mirrors"); both != parts.end()) {
+      CarPart& left = both->second;
+      CarPart right = left;
+      right.verts.clear();
+      std::vector<float> stay;
+      for (size_t i = 0; i + 36 <= left.verts.size(); i += 36) {
+        const float* v = &left.verts[i];
+        std::vector<float>& to = v[1] + v[13] + v[25] > 0.f ? stay : right.verts;
+        to.insert(to.end(), v, v + 36);
+      }
+      left.verts = std::move(stay);
+      left.minY = 0.f; right.maxY = 0.f;
+      parts["mirrors_r"] = std::move(right);
+    }
     // reflectors carry the tail lamps' material without a lamp: told by a metalness of 1. And where on its glass each point of a fog lamp
     // is, across and up from -1 to 1 (in place of metalness and roughness, about 4)
     for (auto& [name, part] : parts) {
@@ -8508,7 +8532,8 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     if (name == "number_board" && !lively) continue;
     const bool whole = lively && name.compare(0, 6, "livery") == 0;  // (the single-seater's own painted panels)
     const bool inlaid = lively && !bare_ && name == "stripes";  // (the muscle car's own stripes give way to the livery's)
-    const bool plain = lively && name == "mirrors";
+    if (!ghost && ((name == "mirrors" && dmg.mirrorOff(0)) || (name == "mirrors_r" && dmg.mirrorOff(1)))) continue;
+    const bool plain = lively && (name == "mirrors" || name == "mirrors_r");
     if (plain) glUniform2f(uBandTop_, 1e3f, -1e3f);  // (no bands)
     if (whole || inlaid) glUniform1f(uLiveryPart_, whole ? 1.f : 2.f);
     const bool inside = dirty && std::any_of(std::begin(kInside), std::end(kInside), [&](const char* k) { return name == k; });
@@ -8524,7 +8549,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
   if (lively) glUniform1f(uLivery_, 0.f);
   soiled(false);
   if (dented) glUniform1i(uDentN_, 0);
-  // steering wheel: ahead of the driver's seat, tilted 20 degrees, 14:1
+  // steering wheel: ahead of the driver's seat, tilted 20 degrees
   // (the airbag, once it has fired, hangs from its hub and does not turn with it)
   if (airbag_.count > 0 && !ghost && &car == airbagIn_ && !farCar_ && !depthOnly)
     drawMesh(airbag_, vp, B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt), {1, 1, 1}, alpha);
@@ -8539,7 +8564,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
   const bool yoke = !depthOnly && style_.body == "formula";
   if (yoke) glUniform1f(uWoodRim, 2.f);
   draw("wheel_steer", B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt) *
-                          rotAxis({1, 0, 0}, -14.f * (ghost ? ghost->steer : car.wheel(0).steerAngle)));
+                          rotAxis({1, 0, 0}, -(ghost ? handwheelRatio(car.spec()) * ghost->steer : handwheelTurn(car))));
   if (wood || yoke) glUniform1f(uWoodRim, 0.f);
   // the driver, their hands on the rim; whoever looks out from under the helmet does not see it
   if (!ghost) {
@@ -8553,7 +8578,8 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     if (shadowPass_ || !within) part("driver_head", "driver_head_far", B * Mat4::translate(at), close);
     part("driver_body", "driver_body_far", B * Mat4::translate(at), close && !within);
     if (!farCar_ && !mirrorPicture_ && car_.count("driver_fore")) {
-      const float turned = -14.f * car.wheel(0).steerAngle;
+      const float turn = handwheelTurn(car), hurry = std::min(0.4f * handwheelRatio(car.spec()) * std::fabs(car.rackSpeed()), 1.f);
+      const bool formula = style_.body == "formula";
       const Mat4 wheel = B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt);
       auto limb = [&](const char* near, const char* far, V3 top, V3 low) {  // (modelled down -z, its own length)
         const V3 z = norm(top - low), y = norm(cross(z, {1, 0, 0})), x = cross(y, z);
@@ -8562,12 +8588,12 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
       const auto held = rims_.find(style_.model);
       const float rim = held == rims_.end() ? 0.18f : held->second;
       for (int side : {1, -1}) {
-        const ArmPose a = armPose(side, at, style_.steeringWheel, kWheelTilt, rim, turned, style_.body == "formula" ? kGripUpFormula : kGripUp);
+        const ArmPose a = formula ? armPose(side, at, style_.steeringWheel, kWheelTilt, rim, -turn, kGripUpFormula) : armPoseOver(side, at, style_.steeringWheel, kWheelTilt, rim, turn, hurry);
         limb("driver_upper", "driver_upper_far", a.shoulder, a.elbow);
         limb("driver_fore", "driver_fore_far", a.elbow, a.wrist);
         if (!depthOnly) glUniform1f(uGlove_, style_.body != "formula" ? 0.f : side > 0 ? 1.f : 2.f);
         part(side > 0 ? "driver_hand_l" : "driver_hand_r", side > 0 ? "driver_hand_l_far" : "driver_hand_r_far",
-             wheel * rotAxis({1, 0, 0}, a.grip) * Mat4::translate({0, float(side) * rim, 0}) * rotAxis({0, 0, 1}, a.roll), close);
+             wheel * rotAxis({1, 0, 0}, a.grip) * Mat4::translate({-a.off, float(side) * a.rim, 0}) * rotAxis({0, 0, 1}, a.roll), close);
         if (!depthOnly) glUniform1f(uGlove_, 0.f);
       }
     }
@@ -8577,7 +8603,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     wheelScreenVerts_.clear();
     wheelScreen(car.gear(), std::fabs(car.speedMs()) * 2.23694f, std::max(car.engineRpm(), 0.f), car.redlineRpm(), wheelScreenVerts_);
     uploadLive(wheelScreen_, wheelScreenVerts_, 1.3f);  // (lit as the cabin's parts are)
-    drawMesh(wheelScreen_, vp, B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt) * rotAxis({1, 0, 0}, -14.f * car.wheel(0).steerAngle), {1, 1, 1}, alpha);
+    drawMesh(wheelScreen_, vp, B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt) * rotAxis({1, 0, 0}, -handwheelTurn(car)), {1, 1, 1}, alpha);
   }
   // the dials' print, and the needles over its 250 degrees (an electric car's left one is power)
   if (car_.count("needle") && dials_[0].z > 0.f && !depthOnly) {
@@ -8697,7 +8723,14 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     const Mat4 atWheel = B * Mat4::translate(wc) * steer * rotAxis({1, 0, 0}, right ? -lean : lean);
     const float onRim = depthOnly ? 0.f : std::max({0.8f * dirt.soil[i], 0.6f * dirt.dust, 0.95f * dirt.caked}), onTyre = depthOnly ? 0.f : std::max({0.8f * w.tyreDirt, 0.7f * onRim, std::min(1.5f * dirt.dust, 0.6f)});  // (dust takes to rubber first: a prior)
     if (onTyre > 0.f) glUniform1f(uGrit_, onTyre);
+    static const GLint uFoot = glGetUniformLocation(prog_, "uTyreFoot");
+    const bool stands = !depthOnly && w.grounded;
+    if (stands) {
+      const V3 up = R.col(2) * (1.f / s.tyre.radius);
+      glUniform4f(uFoot, up.x, up.y, up.z, dot(eye_ - w.contact, up));
+    }
     draw(tyreOf(i), atWheel * rotAxis({0, 1, 0}, w.spinAngle) * side);
+    if (stands) glUniform4f(uFoot, 0.f, 0.f, 0.f, 0.f);
     if (onTyre > 0.f) glUniform1f(uGrit_, onRim);
     if (lively) glUniform1f(uLivery_, 0.4f);  // (under a half: no race paint, but a raced car's brake dust)
     draw(rimOf(i), atWheel * rotAxis({0, 1, 0}, w.spinAngle) * side);
@@ -9621,6 +9654,7 @@ void Renderer::renderMirrors(const Camera& cam, const Mat4& vp, const RaceCar& c
     const float w = vp.m[3] * p.x + vp.m[7] * p.y + vp.m[11] * p.z + vp.m[15];
     const float x = vp.m[0] * p.x + vp.m[4] * p.y + vp.m[8] * p.z + vp.m[12], y = vp.m[1] * p.x + vp.m[5] * p.y + vp.m[9] * p.z + vp.m[13];
     mirrors_[i].seen = w > 0.05f && std::fabs(x) < 1.15f * w && std::fabs(y) < 1.15f * w;
+    if (mirrors_[i].glass.door && car.damage().mirrorOff(mirrors_[i].glass.centre.y > 0.f ? 0 : 1)) mirrors_[i].seen = false;
     if (mirrors_[i].seen) due.push_back(int(i));
   }
   if (due.empty()) return;

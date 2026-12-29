@@ -132,7 +132,7 @@ it is set for (the law of reflection), and the picture is looked up along each p
 should. The interior mirror is flat; the door mirrors are convex. The scene behind is drawn small (384x144) from the glass, one mirror a frame in turn (all of them
 at high quality). Priors: the door mirrors' 1.4 m radius (a search for the regulation's figure found none), how they are set (7 degrees outwards, 1 down),
 the glass's reflectance (0.9). Left out: the rear window's frame and the cabin in the interior mirror, followers' headlamp
-glare, and loss of a broken mirror. `ES_GRID=n` starts the player from place n on the grid, to have cars behind.
+glare. A hard blow beside a door mirror takes it off (`Damage::mirrorOff`; 8 cm of crush, a prior). `ES_GRID=n` starts the player from place n on the grid, to have cars behind.
 The single-seater's are set by its own bodywork instead (the owner, 2026-12-22): the rear tyre's top a quarter of the way up the visible glass, the engine
 cover just caught at the inner edge; its housings stand higher, further in and turned to the driver, to be inside the picture.
 What is out of view is not drawn, in the mirrors and everywhere else: car parts by their bounding spheres, the track by the 512 triangles. A mirror also
@@ -1324,6 +1324,13 @@ A piece on the road under the line of a car's front tyres (the rear ones, revers
 A piece still in the air when a car meets it strikes its body where it is met; one on the road goes under, as before. It dents like a barrier hit at the speed that spends the same energy on each metre of the car's width: v sqrt(m W / (M w)), m and w the piece's weight and narrow side,
 M and W the car's, then Campbell's line, whose threshold a light thing never passes. Met at 50 m/s a wing (2.9 kg) leaves 19 cm, enough to break another car's wing or crack a screen's foot; at 15 m/s nothing; a shard (0.1 kg) nothing at any speed. That the energy is shared by width
 is an assumption, Campbell's line being for whole fronts; the pieces' weights are priors. The piece meets the nose (the tail, reversing), never the windscreen itself. The driver is not harmed, and the player's sight not dazed.
+
+### 17.13 The steering wheel and the hands on it (`race/sim/Handwheel.h`, 2026-12-29)
+
+- **How far**: 14 times the front wheels' angle on a road car; a single-seater's lock is half a turn, a drifting car's 450 degrees (all **priors**).
+- **Hand over hand** (the owner's description), worked out from where the wheel stands alone, so unwinding is the same backwards: at the top one hand leads, the other lets go, and has it again 50 degrees past the top on the far side by the time
+  the first is 90 past. A hand that crosses is lifted by up to 10 cm, less when the wheel turns slowly.
+- **How fast**: computer drivers' hands, 500 degrees a second at a standstill (a **prior**) to 1,819 from 15 m/s (the most NHTSA's test drivers touched; they held 963 for a second).
 
 ### 17.10 Glass (`Damage::glass`, `GlassCrumbs`, `labelPanes`, 2026-12-24)
 

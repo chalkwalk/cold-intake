@@ -3,6 +3,7 @@
 // the lap timer. No SDL or GL here; main.cpp feeds it input and draws it.
 #include "RoadHeat.h"
 #include "EchoWalls.h"
+#include "Television.h"
 #include "DriftScore.h"
 #include "DriftZones.h"
 #include "vehicle/Ruts.h"
@@ -167,7 +168,7 @@ class Game {
   void toggleCamera() {
     cam_ = cam_ == CameraMode::Chase ? CameraMode::Follow : cam_ == CameraMode::Follow ? CameraMode::Cockpit : cam_ == CameraMode::Cockpit ? CameraMode::Bonnet : CameraMode::Chase;
   }
-  void setCamera(CameraMode m) { cam_ = m; }
+  void setCamera(CameraMode m);
   void lookBack(bool held) { lookBack_ = held; }  // while a key is held, at once, in any of the three
   // advance by a frame of dt seconds (fixed 1 kHz substeps inside)
   void update(const DriverKeys&, float dt, float aheadPa);
@@ -308,6 +309,7 @@ class Game {
   int regen_ = 2;
   float accum_ = 0, driverSteer_ = 0;
   CameraMode cam_ = CameraMode::Chase;
+  TvDirector tv_;
   bool lookBack_ = false;
   V3 chaseFwd_{1, 0, 0};
   float chaseZ_ = 0.f, chasePull_ = 0.f, chasePrevSpeed_ = 0.f;

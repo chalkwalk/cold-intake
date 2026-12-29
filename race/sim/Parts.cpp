@@ -15,7 +15,7 @@ void Parts::add(const Part& p) {
   next_ = (next_ + 1) % size_t(kCapacity);
 }
 
-void Parts::shed(V3 at, V3 out, V3 carVel, float crush, bool wing, int car) {
+void Parts::shed(V3 at, V3 out, V3 carVel, float crush, bool wing, int car, bool mirror) {
   auto r = [&](float a) { return a * (2.f * rnd() - 1.f); };
   auto one = [&](V3 size, bool painted) {
     Part q;
@@ -28,6 +28,7 @@ void Parts::shed(V3 at, V3 out, V3 carVel, float crush, bool wing, int car) {
     q.car = car;
     add(q);
   };
+  if (mirror) one({0.20f, 0.13f, 0.09f}, true);
   if (wing) one({0.35f, 1.4f, 0.03f}, true);
   const int n = std::min(int(crush * 25.f), 10);  // from 4 cm of crush: a shard, 40 cm: ten
   for (int i = 0; i < n; ++i) {

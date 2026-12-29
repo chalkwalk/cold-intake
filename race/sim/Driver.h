@@ -119,6 +119,7 @@ class Driver {
   float ownGrip_ = 1;   // what of the tyres' nominal friction this car can use (ownGrip)
   float loadLoss_ = 0;  // the share of grip a tyre loses for each static load added
   float errI_ = 0;             // the line error, integrated (m·s)
+  float hands_ = 0.f;           // the steering they hold, as it was last asked for
   float brakeEase_ = 1.f;      // eased while a wheel locks
   float wanderT_ = 0, wanderPhase_[3] = {0, 0, 0};
   std::vector<SeenCar> seen_;

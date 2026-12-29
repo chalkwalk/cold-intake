@@ -55,22 +55,17 @@ struct ForestTree {
 };
 std::vector<ForestTree> forestTrees(const Track&, const Terrain&, uint32_t* seeds = nullptr);
 // a circuit with its country and all that stands there, worked out once and kept: five who want it, a quarter of a second and more each time
+struct TvPost;  // Television.h
 struct LaidOut {
   Track track; Terrain ground; std::vector<SceneryInstance> things;
   std::vector<ForestTree> wood; uint32_t seeds = 0;  // a stage's
+  std::vector<TvPost> tv;  // the trackside cameras; their towers are in `things`
 };
 const LaidOut& laidOut(int layout);
 float forestFloor(const Track&, const Terrain&, float x, float y);
-// where a stage's trackside cameras stand, one each kPostGap: on the verge, clear of every crown
-// where there is such a place (a crown's whole radius is kCrownFull of treesFor's)
-constexpr float kPostGap = 120.f, kCrownFull = 1.32f;
-const std::vector<V3>& stagePosts(int layout);
+constexpr float kPostGap = 120.f, kCrownFull = 1.32f;  // a trackside camera every so far (Television.h); a crown's whole radius, of treesFor's
 // whether a building stands in the straight line, seen in plan, from a to b (or round either)
 bool buildingBetween(const std::vector<SceneryInstance>&, V3 a, V3 b);
-// where the television camera that follows a car at `car` stands: 5 m up beyond the barrier (15 m behind a
-// speedway's fence), on alternate sides every
-// kPostGap (a stage's: stagePosts), the next one with neither a tree nor a building before it
-V3 televisionEye(int layout, const Track&, V3 car);
 bool billboardBetween(const std::vector<SceneryInstance>& things, V3 eye, V3 car);  // the face of one hides the car
 // the rule obstaclesFor uses, so the renderer can find the same instances (in
 // placeScenery's order, the i-th one it accepts is obstacle i)

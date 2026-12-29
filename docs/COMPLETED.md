@@ -2,6 +2,22 @@
 
 Done roadmap items and what they found, newest first.
 
+## What the owner found in an evening's play (2026-12-29)
+
+- **Television cameras** (`race/sim/Television.h`, was `televisionEye`): the view was chosen anew each frame. A lap of Harbour had 51 cuts, 17 of them under half a second. Posts are now placed where they see the most track
+  past trees, buildings, boards and the ground; a shot is held 3 s at least, and left only for a post that sees the car. No shot is shorter on any of the 11 tracks. The car is hidden for none of the time on most, 1.4 % on Harbour, 3.8 % at the
+  most on the Pass. Circuits' cameras stand on the towers that were there to be seen; stages' have none.
+- **Hands on the wheel** (`race/sim/Handwheel.h`): past the first half turn the hands stood still and the rim went on. Now they go hand over hand, as the owner described it. The mouse's small wheel is
+  the car's own, turned as far as it is, amber to half a turn, then orange and winding outwards. The single-seater turns half a turn at the most, never letting go.
+- **Steering jumped to its end at the start**: at a walk the computer drivers steered by a formula that asked for full lock; and nothing limited their hands. Now 500 degrees a second at a standstill, rising to the 1,819 that
+  test drivers touched (NHTSA) at 15 m/s. Held to 500 at any speed, 11 of the 39 pairs of car and stage no longer got round (a slide wants more); tarmac laps were the same.
+- **Door mirrors** come off a hard blow beside them (8 cm of crush) or a roll, and fall on the road; from the driver's seat the picture in it goes too.
+- **Grounding at dusk**: with the sun low a car's shade keeps 46 % of the light (at 13:00, 24 %), so contact shadows are truly fainter then. But the tyres were as bright at the road as at the top. The light left in the gap
+  between tread and road is now worked out (`tyreOpen`: 1 - exp(-3 h/r)). Low and high detail were alike in this.
+- **Cars of one model** beat against each other: see ROADMAP, the phasey sound.
+- **The menu**: with a track chosen by Tab its name stands where the loading's words come, whatever page is open; keys pressed during loading are dropped. Auto play's line has the hour and weather.
+- An electric car with one pedal, foot off: 60 to 0 mph in 12.8 s (0.21 g), track setup 10.4 s (0.26 g); the owner timed about 11 s. Unchanged.
+
 ## Smaller things (2026-12-28, evening)
 
 - **A film is driven whole but drawn only where it is used** (`ES_VIDEO_KEEP`; `tools/film-highlights` takes the pieces from `tools/highlights.txt`): nine scenes are 383 s, the film 108. A second is drawn either side of each piece. Against the same scenes drawn whole: the sound is the same to the bit; the picture differs by what is remade on a clock or at the first drawing (reflections on the car, grain in the grass), 43.8 dB at the worst, not to be seen.

@@ -1,4 +1,5 @@
 #include "Field.h"
+#include "Handwheel.h"
 #include "Livery.h"
 #include "CarStyle.h"
 #include "vehicle/Contact.h"
@@ -485,6 +486,7 @@ void Field::step(float dt, bool held, RaceCar& player, float aheadPa) {
       }
     }
     if (r.retired) { r.in = RaceInput{}; r.in.brake = 1.f; }
+    if (held) r.in.steer = 0.f;  // (on the grid the wheels are straight)
   }
   // contacts: every pair, the player included
   for (size_t i = 0; i < racers_.size(); ++i) {
@@ -521,7 +523,9 @@ void Field::step(float dt, bool held, RaceCar& player, float aheadPa) {
     me.setSlipstream(q, 1.f - 1.2f * (1.f - q), 1.f - 0.7f * (1.f - q));
   }
   for (Racer& r : racers_) {
-    r.car->step(r.in, dt, r.turbo.fitted ? r.boost.step(r.turbo, r.car->boostThrottle(), r.car->engineRpm(), r.car->redlineRpm(), dt) : 101325.f);
+    RaceInput in = r.in;
+    in.steer = turned(r.car->steerAsked(), in.steer, handsRate(r.car->spec(), r.car->speedMs()) * dt);  // (no faster than hands do)
+    r.car->step(in, dt, r.turbo.fitted ? r.boost.step(r.turbo, r.car->boostThrottle(), r.car->engineRpm(), r.car->redlineRpm(), dt) : 101325.f);
     r.heard.step(*r.car, dt);
   }
   (void)aheadPa;

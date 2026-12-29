@@ -35,6 +35,8 @@ class Hud {
   void splash(unsigned picture, float w, float h, float done);
   // while another circuit is made ready: its name, over the last picture (a GL texture of the window), t s since it began
   void loading(unsigned behind, const char* what, float t);
+  // over the menu, where the loading's own words will be: the circuit chosen, before it is brought
+  void coming(const char* what);
   // over a race shown while nobody is there: what it is, how to end it; black: 0 .. 1, between two of them
   void showNote(const char* what, float black, const char* how = "Press any key");
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
@@ -48,7 +50,8 @@ class Hud {
   void fit();
   void draw(const Game&, const es::Meters&);
   float scale() const { return k_; }
-  void setWheel(bool on, float at) { wheel_ = on; wheelAt_ = at; }  // a mouse steers: a small steering wheel shows where it holds it, -1 left .. 1 right
+  // a mouse steers: a small steering wheel, turned as the car's own is, and under it where the mouse is, -1 left .. 1 right
+  void setWheel(bool on, float at) { wheel_ = on; wheelAt_ = at; }
   void setMainBeam(bool on) { mainBeam_ = on; }
   ImFont* face() const { return small_; }
 
@@ -56,8 +59,8 @@ class Hud {
   bool mainBeam_ = false;
   bool wheel_ = false;
   float wheelAt_ = 0.f;
-  float underTimer() const { return wheel_ ? 82.f * k_ : 0.f; }  // what it takes of the middle: the notes and notices move down
-  void wheel();
+  float underTimer() const { return wheel_ ? 92.f * k_ : 0.f; }  // what it takes of the middle: the notes and notices move down
+  void wheel(const Game&);
   void dials(const Game&, const es::Meters&);
   void cockpit(const Game&);
   void lights(const Game&, const es::Meters&, float right, float y);

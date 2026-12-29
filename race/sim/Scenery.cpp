@@ -1,5 +1,6 @@
 #include <mutex>
 #include "Scenery.h"
+#include "Television.h"
 #include "SceneryLight.h"
 #include "Countryside.h"
 #include <algorithm>
@@ -823,6 +824,33 @@ bool strikable(const Track& t, const SceneryInstance& in) {
   return std::fabs(lat) <= t.barrier(lat);
 }
 
+namespace {
+// (a stage's wood is its own; 2.9 m: most of a crown 3.8 m at its widest, scale 1. The far
+// hills are left out, further from the road than a camera sees)
+std::vector<V3> treesOf(const LaidOut& laid) {
+  std::vector<V3> out;
+  if (laid.track.kind() == TrackKind::Rally) {
+    for (const ForestTree& f : laid.wood)
+      if (f.kind != ForestTree::Shrub && std::fabs(laid.track.query(f.p.x, f.p.y).lateral) < 110.f) out.push_back({f.p.x, f.p.y, 2.9f * f.scale});
+    return out;
+  }
+  for (const SceneryInstance& in : laid.things) {
+    const bool pine = in.part == "pine" || in.part == "pine_lo", broad = in.part == "broad" || in.part == "birch";
+    if (pine || broad) out.push_back({in.pos.x, in.pos.y, (pine ? 2.2f : 2.0f) * in.scale});
+  }
+  return out;
+}
+}  // namespace
+
+const std::vector<V3>& treesFor(int layout) {
+  static std::mutex m;
+  static std::map<int, std::vector<V3>> cache;
+  std::lock_guard<std::mutex> l(m);
+  auto it = cache.find(layout);
+  if (it != cache.end()) return it->second;
+  return cache.emplace(layout, treesOf(laidOut(layout))).first->second;
+}
+
 const LaidOut& laidOut(int layout) {
   static std::mutex m;
   static std::map<int, LaidOut> kept;
@@ -831,8 +859,10 @@ const LaidOut& laidOut(int layout) {
   Track t = Track::layout(layout);
   Terrain g(t);
   std::vector<SceneryInstance> things = placeScenery(t, g);
-  LaidOut out{std::move(t), std::move(g), std::move(things), {}, 0};
+  LaidOut out{std::move(t), std::move(g), std::move(things), {}, 0, {}};
   if (out.track.kind() == TrackKind::Rally) out.wood = forestTrees(out.track, out.ground, &out.seeds);
+  out.tv = placeTvPosts(out.track, out.ground, out.things, treesOf(out));
+  for (const TvPost& p : out.tv) if (p.tower) out.things.push_back(p.on);
   return kept.emplace(layout, std::move(out)).first->second;
 }
 
@@ -992,78 +1022,6 @@ bool billboardBetween(const std::vector<SceneryInstance>& things, V3 eye, V3 car
   return false;
 }
 
-V3 televisionEye(int layout, const Track& track, V3 car) {
-  const float L = track.length(), s = track.query(car.x, car.y).s;
-  const int n = std::max(1, int(L / kPostGap));
-  const std::vector<V3>* stage = track.kind() == TrackKind::Rally ? &stagePosts(layout) : nullptr;
-  const float off = track.barrier() + 4.6f;
-  // behind a speedway's wall, on a tower: the catch fence's top is 6.4 m up and 1.6 m in over the track (bakeOvalFence), and
-  // from 3.6 m behind it a car 5 m off the wall is seen over that from 15 m
-  auto up = [&](float side) { return side * track.outerSide() > 0.f ? 15.f : 5.f; };
-  auto post = [&](int k, bool across, bool close) {
-    const int kk = ((k % n) + n) % n;
-    if (stage) return (*stage)[size_t(kk)];
-    const float side = (kk % 2 != 0) != across ? 1.f : -1.f, own = track.barrier(side);
-    const float sp = std::fmod(float(kk) * kPostGap, L), lat = side * (close ? own + 0.8f : own < track.barrier() ? own + 3.6f : off), h = track.heading(sp);
-    V3 e = track.centre(sp) + V3{-std::sin(h) * lat, std::cos(h) * lat, 0.f};
-    e.z = std::max(e.z, track.query(e.x, e.y).height) + up(side);
-    return e;
-  };
-  const std::vector<V3>& trees = treesFor(layout);
-  const std::vector<SceneryInstance>& things = laidOut(layout).things;
-  auto clear = [&](V3 e) {
-    const float dx = car.x - e.x, dy = car.y - e.y, l2 = dx * dx + dy * dy;
-    for (const V3& t : trees) {
-      const float u = std::min(1.f, std::max(0.f, ((t.x - e.x) * dx + (t.y - e.y) * dy) / std::max(l2, 1e-6f)));
-      const float qx = e.x + u * dx - t.x, qy = e.y + u * dy - t.y;
-      if (qx * qx + qy * qy < t.z * t.z) return false;
-    }
-    return !buildingBetween(things, e, car) && !billboardBetween(things, e, car);
-  };
-  // the post the car is coming to; if something stands in its way, the next one with a clear view (a director cutting
-  // away), else the one behind, else one across the track, else (between a town's
-  // blocks) one right behind the barrier
-  const int k0 = int(std::ceil((s - 30.f) / kPostGap));
-  for (int way = 0; way < (stage ? 1 : 4); ++way)
-    for (int k : {k0, k0 + 1, k0 - 1, k0 + 2}) {
-      const V3 e = post(k, way % 2 != 0, way >= 2);
-      if (len(e - car) < 220.f && clear(e)) return e;
-    }
-  // none: at least not from inside a building
-  for (int way = 0; way < 4; ++way)
-    if (const V3 e = post(k0, way % 2 != 0, way >= 2); !buildingBetween(things, e, e)) return e;
-  return post(k0, false, false);
-}
-
-const std::vector<V3>& stagePosts(int layout) {
-  static std::mutex m;
-  static std::map<int, std::vector<V3>> cache;
-  const std::vector<V3>& trees = treesFor(layout);
-  std::lock_guard<std::mutex> l(m);
-  auto it = cache.find(layout);
-  if (it != cache.end()) return it->second;
-  const Track t = Track::layout(layout);
-  std::vector<V3> out;
-  const int n = std::max(1, int(t.length() / kPostGap));
-  for (int k = 0; k < n; ++k) {
-    // within 40 m either way, the spot on either verge furthest from the crowns
-    float best = -1e9f;
-    V3 at{};
-    for (float off = -40.f; off <= 40.f; off += 4.f)
-      for (float lat : {-1.f, 1.f}) {
-        const float s = std::fmod(float(k) * kPostGap + off + t.length(), t.length()), h = t.heading(s);
-        const float y = lat * (t.tarmacHalf() + 1.2f);
-        V3 e = t.centre(s) + V3{-std::sin(h) * y, std::cos(h) * y, 0.f};
-        float room = 6.f;
-        for (const V3& c : trees) room = std::min(room, std::hypot(c.x - e.x, c.y - e.y) - kCrownFull * c.z);
-        room -= 0.01f * std::fabs(off);
-        if (room > best) { best = room; e.z = t.query(e.x, e.y).height + 2.4f; at = e; }
-      }
-    out.push_back(at);
-  }
-  return cache.emplace(layout, std::move(out)).first->second;
-}
-
 float leafiness(int layout, V3 p) {
   constexpr float kFar = 50.f, kUp = 2.f;
   float sum = 0.f;
@@ -1072,30 +1030,6 @@ float leafiness(int layout, V3 p) {
     if (d2 < kFar * kFar) sum += 3.14159265f * t.z * t.z / (d2 + kUp * kUp + t.z * t.z);
   }
   return std::min(sum / (0.5f * 3.14159265f * std::log(1.f + kFar * kFar / (kUp * kUp))), 1.f);
-}
-
-const std::vector<V3>& treesFor(int layout) {
-  static std::mutex m;
-  static std::map<int, std::vector<V3>> cache;
-  std::lock_guard<std::mutex> l(m);
-  auto it = cache.find(layout);
-  if (it != cache.end()) return it->second;
-  const LaidOut& laid = laidOut(layout);
-  const Track& t = laid.track;
-  const Terrain& g = laid.ground;
-  std::vector<V3> out;
-  // (a stage's wood is its own; 2.9 m: most of a crown 3.8 m at its widest, scale 1. The far
-  // hills are left out, further from the road than a camera sees)
-  if (t.kind() == TrackKind::Rally) {
-    for (const ForestTree& f : laid.wood)
-      if (f.kind != ForestTree::Shrub && std::fabs(t.query(f.p.x, f.p.y).lateral) < 110.f) out.push_back({f.p.x, f.p.y, 2.9f * f.scale});
-    return cache.emplace(layout, std::move(out)).first->second;
-  }
-  for (const SceneryInstance& in : laid.things) {
-    const bool pine = in.part == "pine" || in.part == "pine_lo", broad = in.part == "broad" || in.part == "birch";
-    if (pine || broad) out.push_back({in.pos.x, in.pos.y, (pine ? 2.2f : 2.0f) * in.scale});
-  }
-  return cache.emplace(layout, std::move(out)).first->second;
 }
 
 namespace {

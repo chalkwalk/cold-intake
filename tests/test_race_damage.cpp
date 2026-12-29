@@ -359,3 +359,30 @@ TEST_CASE("what_strikes_a_car_dents_its_nose") {
   d.struckBy({2, 0, 0.5f}, 45.f, 3.f, 0.35f);
   CHECK(d.damage().dentCount() == 0);
 }
+
+TEST_CASE("a_door_mirror_comes_off_a_hard_blow_beside_it_and_not_a_scrape") {
+  for (const char* name : {"i4_na", "v12", "ev_dual_motor", "i6_pushrod", "formula_v10"}) {
+    CAPTURE(name);
+    const RaceCarSpec s = raceSpecFor(name);
+    const float y = 0.5f * s.boxSize.y, x = s.wheelbase * (0.7f - s.frontWeight);
+    Damage d;
+    d.impact(s, s.openWheels, {x, y, 0}, {0, -1, 0}, 3.f);
+    CHECK_FALSE(d.mirrorOff(0));
+    d.impact(s, s.openWheels, {0.5f * s.boxSize.x, 0, 0}, {-1, 0, 0}, 9.f);  // (nor a blow on the nose)
+    CHECK_FALSE((d.mirrorOff(0) || d.mirrorOff(1)));
+    Loose l;
+    while (d.takeLoose(l)) CHECK_FALSE(l.mirror);
+    d.impact(s, s.openWheels, {x, y, 0}, {0, -1, 0}, 5.f);
+    CHECK(d.mirrorOff(0));
+    CHECK_FALSE(d.mirrorOff(1));
+    int fell = 0;
+    while (d.takeLoose(l)) fell += l.mirror ? 1 : 0;
+    CHECK(fell == 1);
+    d.impact(s, s.openWheels, {x, y, 0}, {0, -1, 0}, 6.f);  // (it is gone already)
+    while (d.takeLoose(l)) CHECK_FALSE(l.mirror);
+    d.impact(s, s.openWheels, {0, -0.3f, 0.5f * s.boxSize.z}, {0, 0, -1}, 5.f);  // rolled on to its right
+    CHECK(d.mirrorOff(1));
+    d.repair();
+    CHECK_FALSE((d.mirrorOff(0) || d.mirrorOff(1)));
+  }
+}

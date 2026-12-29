@@ -94,3 +94,20 @@ TEST_CASE("the_road_under_a_leaning_car_is_where_its_tyres_stand") {
   const RoadUnder r = roadUnderCar(t, 0.04f);
   for (float y : {-0.9f, 0.f, 0.9f}) CHECK(r.at + r.along * -2.5f + r.across * y == doctest::Approx(road(-2.5f, y) + 0.04f).epsilon(0.01));
 }
+
+TEST_CASE("the_light_goes_out_of_the_gap_between_a_tread_and_the_road") {
+  for (float deg : {10.f, 20.f, 30.f, 45.f, 60.f}) {
+    CAPTURE(deg);
+    const float p = deg * 0.0174533f, px = std::sin(p), h = 1.f - std::cos(p);
+    double got = 0, all = 0;
+    for (int k = 0; k < 20000; ++k) {  // every way the tread sees: the sky, or the road there with what sky it has
+      const double a = (k + 0.5) / 20000 * 6.283185307, dx = std::cos(a), dz = std::sin(a), w = dx * std::sin(p) - dz * std::cos(p);
+      if (w <= 0) continue;
+      const double x = dz < 0 ? px - h / dz * dx : 0.0;
+      got += w * (dz < 0 ? x * x / (x * x + 1) : 1.0);
+      all += w;
+    }
+    CHECK(tyreOpen(h) == doctest::Approx(got / all).epsilon(0.05));
+  }
+  CHECK(tyreOpen(0.f) == 0.f);
+}

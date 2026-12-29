@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include "Driver.h"
+#include "Handwheel.h"
 #include <algorithm>
 #include <cmath>
 
@@ -446,7 +447,8 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
   float drv = kappa / std::max(kFull, 1e-4f);
   // damp the yaw: lead the correction by the yaw rate the arc does not need
   drv -= 0.08f * (car.angVel().z - kappa * v) / std::max(kFull * std::max(v, 5.f), 1e-3f);
-  if (v < 8.f) drv = std::atan2(rel.y, rel.x) * 2.5f;  // at walking pace: point the nose
+  // at walking pace: the lock whose circle goes through where they look, and half as much again
+  if (v < 8.f) drv = 1.5f * std::atan(2.f * car.spec().wheelbase * rel.y / L2) / (car.spec().maxSteerDeg * 0.01745329f * steerLimit(v));
   drv = std::clamp(drv, -1.f, 1.f);
 
   // speed: the profile a little ahead (the time the pedals take), less in traffic
@@ -507,7 +509,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     in.brake = fine_.brake;
     drv = -fine_.steer;
   }
-  in.steer = car.steerFor(drv);
+  in.steer = hands_ = turned(hands_, car.steerFor(drv), handsRate(car.spec(), car.speedMs()) * dt);
   in.tractionControl = true;
   // (stability control fights the body slip gravel needs: switched off on a stage, as rally drivers do)
   in.stability = roadLoose_ < 0.3f;
@@ -541,7 +543,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     RaceInput r;
     r.gear = -1;
     r.throttle = 0.5f;
-    r.steer = -car.steerFor(std::clamp(recoverSteer_, -1.f, 1.f));
+    r.steer = hands_ = turned(hands_, -car.steerFor(std::clamp(recoverSteer_, -1.f, 1.f)), handsRate(car.spec(), car.speedMs()) * dt);
     if (recover_ <= 0.f) { gear_ = 1; stuck_ = 0.f; }
     return r;
   }

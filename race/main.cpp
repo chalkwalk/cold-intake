@@ -1022,7 +1022,7 @@ int main(int argc, char** argv) {
       g = std::make_unique<Game>(*cfg, cars[size_t(i)].stem, choices.track, Setup(choices.setup), 0.1f * choices.pressF, 0.1f * choices.pressR);
       // (and what the first picture and sound would stop to work out)
       EchoWalls::of(choices.track);
-      if (g->track().kind() == TrackKind::Rally) stagePosts(choices.track);
+      treesFor(choices.track);
     });
     if (!recordsDir.empty()) g->loadBest(recordPath(recordsDir, cars[size_t(i)].stem, choices.track));
     savedBest = g->lap().bestVersion();
@@ -2092,7 +2092,7 @@ int main(int argc, char** argv) {
     ImGui::NewFrame();
     gRefsPending = refs.pending();
     display.setMainBeam(renderer.mainBeam());
-    if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); } else if (photo) {
+    if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); if (wanted >= 0 && !later) display.coming(Track::layoutName(wanted)); } else if (photo) {
       char set[120], stop[16] = "All sharp";
       if (photoCam.stop() > 0.f) std::snprintf(stop, sizeof stop, "f/%.2g", photoCam.stop());
       std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s%s", photoCam.lens(), photoCam.distance(), photoCam.stop() > 0.f ? stop : "all of it sharp", photoBlur == 0 ? ", camera held still" : photoBlur == 1 ? ", camera turned after the car" : photoBlur == 2 ? ", camera carried beside the car" : ", movement frozen");
@@ -2106,7 +2106,7 @@ int main(int argc, char** argv) {
     }
     else if (watching) {
       const float end = std::max(shown - (kShow - 0.7f), stopped - 7.3f);
-      display.showNote((std::string(Track::layoutName(choices.track)) + ", " + cars[size_t(sel)].desc.substr(0, cars[size_t(sel)].desc.find(','))).c_str(), std::max(1.f - shown / 0.7f, end / 0.7f));
+      display.showNote((std::string(Track::layoutName(choices.track)) + ", " + cars[size_t(sel)].desc.substr(0, cars[size_t(sel)].desc.find(',')) + "     " + fmtHour(choices.hour) + ", " + weatherName(choices.weather, Track::layoutCover(choices.track) == Cover::Snow)).c_str(), std::max(1.f - shown / 0.7f, end / 0.7f));
     }
     else if (!noHud) hud(display, game, meters, showMixer, showDetails, driving, audio, audioOk);
     ImGui::Render();
@@ -2441,6 +2441,9 @@ int main(int argc, char** argv) {
         loading = !ES_WEB && (!checking || std::getenv("ES_LOADING_SHOT"));
         loadingSince = SDL_GetTicksNS();
         f();
+        // (what was pressed meanwhile was not meant for what is there now: a second Tab would send it off again)
+        SDL_PumpEvents();
+        for (const Uint32 e : {SDL_EVENT_KEY_DOWN, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_WHEEL, SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_FINGER_DOWN}) SDL_FlushEvent(e);
         loading = false;
 #if ES_WEB
         EM_ASM({ if (Module.busy) Module.busy(0); });

@@ -1,5 +1,6 @@
 #include "Where.h"
 #include "Hud.h"
+#include "Handwheel.h"
 #include "CarStyle.h"
 #include "DialScale.h"
 #include "imgui.h"
@@ -863,6 +864,13 @@ void Hud::loading(unsigned behind, const char* what, float t) {
   dl()->AddRectFilled({x + at * (w - piece), y + 8.f * k_}, {x + at * (w - piece) + piece, y + 12.f * k_}, kAmber);
 }
 
+void Hud::coming(const char* what) {
+  const float W = ImGui::GetIO().DisplaySize.x, x = 0.5f * W, y = 0.5f * ImGui::GetIO().DisplaySize.y, w = std::max(textWidth(big_, 34.f * k_, what), 160.f * k_) + 56.f * k_;
+  dl()->AddRectFilled({x - 0.5f * w, y - 78.f * k_}, {x + 0.5f * w, y + 4.f * k_}, plate(0.86f), 8.f * k_);
+  text(small_, 16.f * k_, {x, y - 58.f * k_}, kDim, "NEXT TRACK", 0.5f, true);
+  text(big_, 34.f * k_, {x, y - 24.f * k_}, kInk, what, 0.5f, true);
+}
+
 void Hud::showNote(const char* what, float black, const char* how) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y;
   if (black > 0.f) dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(0, 0, 0, int(255.f * std::min(black, 1.f))));
@@ -1015,21 +1023,38 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   }
 }
 
-// the steering wheel in a mouse's hand: it turns as far as a hand does without letting go, and its rim is lit from the top to where the top has gone
-void Hud::wheel() {
-  const float k = k_, r = 31.f * k, turn = 2.1f * wheelAt_, up = -0.5f * 3.14159265f;
-  const ImVec2 c{0.5f * ImGui::GetIO().DisplaySize.x, 106.f * k + r + 4.f * k};
-  auto on = [&](float a, float far) { return ImVec2{c.x + far * std::cos(a), c.y + far * std::sin(a)}; };
+// The car's own steering wheel, as far round as it is (Handwheel.h). Its rim is lit from the top the way it has gone: amber to half a turn, where
+// it looks the other way up; then orange, and winding outwards, so that a second time round shows beside the first. Under it, where the mouse is
+void Hud::wheel(const Game& g) {
+  const float k = k_, r = 31.f * k, turn = -handwheelTurn(g.car()), up = -0.5f * kPi;  // (to the right is clockwise here)
+  const ImVec2 c{0.5f * ImGui::GetIO().DisplaySize.x, 106.f * k + r + 9.f * k};
+  const ImU32 rim = IM_COL32(225, 225, 220, 235), far = IM_COL32(255, 96, 40, 255);
+  auto on = [&](float a, float out) { return ImVec2{c.x + out * std::cos(a), c.y + out * std::sin(a)}; };
   ImDrawList* d = dl();
-  d->AddCircleFilled(c, r + 6.f * k, plate(0.62f), 48);
-  d->AddCircle(c, r - 2.f * k, IM_COL32(225, 225, 220, 235), 48, 5.f * k);
-  for (float a : {0.f, 3.14159265f, 0.5f * 3.14159265f}) d->AddLine(on(a + turn, 6.f * k), on(a + turn, r - 4.f * k), IM_COL32(225, 225, 220, 235), 5.f * k);
-  d->AddCircleFilled(c, 8.f * k, IM_COL32(225, 225, 220, 255), 24);
-  if (std::fabs(turn) > 0.02f) {
-    d->PathArcTo(c, r - 2.f * k, std::min(up, up + turn), std::max(up, up + turn), 32);
-    d->PathStroke(IM_COL32(255, 176, 46, 150), 0, 5.f * k);
+  d->AddCircleFilled(c, r + 10.f * k, plate(0.62f), 48);
+  if (g.style().body == "formula") {  // a yoke: two grips, a flat top and bottom
+    const auto at = [&](float x, float y) { const float cs = std::cos(turn), sn = std::sin(turn); return ImVec2{c.x + r * (x * cs - y * sn), c.y + r * (x * sn + y * cs)}; };
+    const ImVec2 q[8] = {at(-0.62f, -0.55f), at(0.62f, -0.55f), at(0.93f, -0.30f), at(0.93f, 0.42f), at(0.60f, 0.60f), at(-0.60f, 0.60f), at(-0.93f, 0.42f), at(-0.93f, -0.30f)};
+    d->AddPolyline(q, 8, rim, ImDrawFlags_Closed, 5.f * k);
+    const ImVec2 hub[4] = {at(-0.45f, -0.32f), at(0.45f, -0.32f), at(0.45f, 0.34f), at(-0.45f, 0.34f)};
+    d->AddConvexPolyFilled(hub, 4, rim);
+  } else {
+    d->AddCircle(c, r - 2.f * k, rim, 48, 5.f * k);
+    for (float a : {0.f, kPi, 0.5f * kPi}) d->AddLine(on(a + turn, 6.f * k), on(a + turn, r - 4.f * k), rim, 5.f * k);
+    d->AddCircleFilled(c, 8.f * k, IM_COL32(225, 225, 220, 255), 24);
   }
-  d->AddLine(on(up + turn, r - 8.f * k), on(up + turn, r + 4.f * k), kAmber, 7.f * k);
+  const float gone = std::fabs(turn), way = turn < 0.f ? -1.f : 1.f;
+  auto lit = [&](float from, float to, ImU32 col) {
+    const int n = std::max(2, int((to - from) * 12.f));
+    for (int i = 0; i <= n; ++i) { const float a = from + (to - from) * float(i) / float(n); d->PathLineTo(on(up + way * a, r + 2.f * k + std::max(a - kPi, 0.f) * 1.6f * k)); }
+    d->PathStroke(col, 0, 4.f * k);
+  };
+  if (gone > 0.02f) lit(0.f, std::min(gone, kPi), IM_COL32(255, 176, 46, 220));
+  if (gone > kPi) lit(kPi, gone, far);
+  d->AddLine(on(up + turn, r - 9.f * k), on(up + turn, r + 1.f * k), gone > kPi ? far : kAmber, 7.f * k);
+  const float w = 40.f * k, y = c.y + r + 15.f * k;
+  d->AddRectFilled({c.x - w, y - 1.5f * k}, {c.x + w, y + 1.5f * k}, plate(0.8f));
+  d->AddCircleFilled({c.x + w * wheelAt_, y}, 4.f * k, kAmber, 16);
 }
 
 void Hud::draw(const Game& g, const es::Meters& m) {
@@ -1047,7 +1072,7 @@ void Hud::draw(const Game& g, const es::Meters& m) {
     dl()->AddText(small_, size, {x + 12.f * k_, y + 5.f * k_}, kInk, hurt.c_str(), nullptr, wrap);
     left_ = y + box.y + 18.f * k_;
   }
-  if (wheel_) wheel();
+  if (wheel_) wheel(g);
   paceNotes(g);
   notices(g);
   map(g);

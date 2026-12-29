@@ -87,6 +87,11 @@ constexpr float kTyreReach = 0.42f, kTyreGap = 0.012f, kTyreLong = 0.55f, kTyreT
 // ground; lit: how much of the sun reaches it. In shade all of it counts, in full sun at noon about a fifth.
 inline float contactShade(float hidden, float sky, float sun, float lit) { return hidden * sky / std::max(sky + lit * sun, 1e-6f); }
 
+// The other side of that gap: the light left to a tread h radii above the road it stands on, of what it would have clear of it. Worked out for a
+// round tyre as wide as you like, each piece of road under it seeing the sky past the tyre by x^2 / (x^2 + 1): this fits it within 3 % to half way
+// up the axle (test_race_contact_shadow). The shader takes 0.85 of it from a tread, a tyre being narrow, and 0.3 from a side (priors).
+inline float tyreOpen(float h) { return 1.f - std::exp(-3.f * std::max(h, 0.f)); }
+
 ContactShadows contactShadows(const ShadowInput&);
 
 }  // namespace race

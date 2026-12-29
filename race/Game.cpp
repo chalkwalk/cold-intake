@@ -2,6 +2,7 @@
 #include "OldMarks.h"
 #include "Game.h"
 #include "Scenery.h"
+#include "Handwheel.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -487,6 +488,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
       aheadPa = hiredBoost_.step(cfg_.turbo, car_->boostThrottle(), car_->engineRpm(), car_->redlineRpm(), kDt);
     } else if (hired_) {
       chauffeurDrives(kDt);
+      in_.steer = turned(car_->steerAsked(), in_.steer, handsRate(car_->spec(), car_->speedMs()) * kDt);
       aheadPa = hiredBoost_.step(cfg_.turbo, car_->boostThrottle(), car_->engineRpm(), car_->redlineRpm(), kDt);
     }
     car_->step(in_, kDt, aheadPa);
@@ -527,7 +529,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     auto body = [&](RaceCar& c, int index) {
       const M3 R = c.rot().toMat3();
       Loose l;
-      while (c.takeLoose(l)) parts_.shed(c.pos() + R.mul(l.at), R.mul(l.out), c.vel(), l.crush, l.wing, index);
+      while (c.takeLoose(l)) parts_.shed(c.pos() + R.mul(l.at), R.mul(l.out), c.vel(), l.crush, l.wing, index, l.mirror);
       breakGlass(c);
       if (const int cut = parts_.all().empty() ? -1 : parts_.hit(c.pos(), R.col(0), R.col(1), 0.5f * c.spec().boxSize.x, 0.5f * c.spec().boxSize.y, c.vel(), c.spec().trackF, kTyreWide); cut >= 0) c.puncture(cut);
       if (!parts_.all().empty() && parts_.knock().speed > 0.f) { const Parts::Knock& k = parts_.knock(); c.struckBy(k.at, k.speed, k.kilos, k.wide); }
@@ -689,6 +691,8 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     else if (playerFinish_ < 0.f && playerProg_ >= float(raceLaps_) * track_.length()) playerFinish_ = raceClock_;
   }
 
+  if (cam_ == CameraMode::Trackside) tv_.step(trackIndex_, car_->pos(), car_->vel(), dt);
+
   // chase camera: follows heading tightly with bounded speed/accel elasticity
   const M3 R = car_->rot().toMat3();
   const V3 f = R.col(0);
@@ -744,6 +748,11 @@ V3 Game::onCar(V3 model) const {
 }
 V3 Game::seat() const { return onCar(style_.eye); }
 
+void Game::setCamera(CameraMode m) {
+  if (m == CameraMode::Trackside && cam_ != m) { tv_.reset(); tv_.step(trackIndex_, car_->pos(), car_->vel(), 0.f); }
+  cam_ = m;
+}
+
 Camera Game::camera() const {
   Camera c;
   const M3 R = car_->rot().toMat3();
@@ -776,13 +785,10 @@ Camera Game::camera() const {
     c.fovYDeg = 60;
     c.nearPlane = 0.12f;
   } else if (cam_ == CameraMode::Trackside) {
-    // a television camera: posts every 120 m, 5 m up (over the fence, half a metre behind it), a few metres beyond
-    // the barrier on alternate sides (televisionEye); each follows the car in until it is
-    // 30 m past, then the next takes over. A long lens: the car (and ~2 m
-    // round it) fills a fixed share of the frame, so the background is
-    // drawn in, as in race photographs
+    // a television camera (Television.h). A long lens: the car (and ~2 m round it) fills a fixed share of the frame, so the
+    // background is drawn in, as in race photographs
     c.at = car_->pos() + V3{0, 0, 0.5f};
-    c.eye = televisionEye(trackIndex_, track_, c.at);
+    c.eye = tv_.eye();
     const float d = std::max(len(c.at - c.eye), 1.f);
     c.fovYDeg = clampf(2.f * std::atan(4.f / d) * 57.29578f, 3.f, 55.f);
   } else {

@@ -37,7 +37,7 @@ class Parts {
   void strikes(const Struck& s) { struck_[strikes_++ % kHeard] = s; }  // (a braking board, which is none of these: FallenBoard)
   static constexpr uint32_t kHeard = 16;
   // what came off a car: `at` and `out` (away from the car) in the world, its velocity
-  void shed(V3 at, V3 out, V3 carVel, float crush, bool wing, int car);
+  void shed(V3 at, V3 out, V3 carVel, float crush, bool wing, int car, bool mirror = false);
   void step(float dt, const Ground&);
   // a car's body (centre, axes, half sizes) moving at vel: parts under or in front of it are knocked on
   // under one of its front tyres (rear, going backwards), so far (track) from side to side and so wide, a sharp one may cut it:
