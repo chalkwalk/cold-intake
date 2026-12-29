@@ -239,9 +239,9 @@ void keysLine(const Game& g, const Hud& h, float shown) {
     }
     ImGui::End();
   } else if (gControls == 2) {
-    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
+    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B or Tab look back   R reset   Enter start   F1 details   Esc menu");
   } else {
-    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu");
+    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B or Tab look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu");
   }
   if (g.car().spec().lowRange > 0.f) ImGui::TextUnformatted(g.car().spec().winchN > 0.f ? "V low range (at a walk)   L locks   I winch   1 / 2 tyres down / up (standing)" : "V low range (at a walk)   L locks   1 / 2 tyres down / up (standing)");
   ImGui::End();

@@ -2,6 +2,9 @@
 
 ## 2026-12-18 — accurate tier, combustion layer only
 
+Two machines, both with the graphics built into the processor: a laptop (Ryzen 9 5900HX, Vega 8) unless said otherwise, and "the PN50", a mini PC (Ryzen 7 4700U, Vega 7).
+Short commit names (`cb2e59c`) before 2026-12-28 are of the private repository this one came from.
+
 Machine: Ryzen 9 5900HX, quiet (load average 0.29; no model or build running).
 Build: RelWithDebInfo (-O2), GCC 15, one thread, 2× network oversampling.
 Command: `es-render --preset presets/P.json --drive drives/through_gears.json --cpu` (16 s of audio).

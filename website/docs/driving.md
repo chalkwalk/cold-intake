@@ -13,7 +13,7 @@ title: Driving
 | Handbrake | Space | bottom button |
 | Clutch | hold left Shift | hold the left stick in |
 | Next view | C | top button |
-| Look back | hold Tab | hold the right stick in |
+| Look back | hold B, or Tab | hold the right stick in |
 | Back on the track | R | Back |
 | Start again from the lights | G | left button |
 | Pause | Esc | Start |

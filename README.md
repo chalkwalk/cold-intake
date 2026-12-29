@@ -34,7 +34,7 @@ will do; the settings page has a lighter picture.
 | Steer, throttle, brake | arrows, or W A S D's W and S | stick, triggers |
 | Gears | A up, Z down (past neutral: reverse) | shoulder buttons |
 | Handbrake | Space | bottom button |
-| View; look back | C; hold Tab | top button; hold the right stick in |
+| View; look back | C; hold B, or Tab | top button; hold the right stick in |
 | Put the car back | R | Back |
 | Pause | Esc | Start |
 

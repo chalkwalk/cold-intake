@@ -722,7 +722,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
     const bool on = int(i) == walk.row();
     const float mid = y + 0.5f * (rh - 2.f * k), vx = x + 172.f * k, vr = x + w - 30.f * k;
     carsToo = carsToo || c.key == "Car";
-    dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(on ? 0.9f : 0.68f));
+    dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(on ? 0.94f : 0.86f));
     if (on) dl()->AddRectFilled({x, y}, {x + 3.5f * k, y + rh - 2.f * k}, kAmber);
     text(small_, 14.f * k, {x + 14.f * k, mid}, on ? kAmber : kDim, c.name.c_str());
     if (c.key.size() == 1 || c.key == "Tab") keyCap(c.key.c_str(), x + 112.f * k, mid);
@@ -744,7 +744,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
     for (size_t i = 0; i < cars.size(); ++i, y += h) {
       const bool on = int(i) == sel;
       const float mid = y + 0.5f * (h - 2.f * k);
-      dl()->AddRectFilled({x, y}, {x + w, y + h - 2.f * k}, plate(on ? 0.88f : 0.55f));
+      dl()->AddRectFilled({x, y}, {x + w, y + h - 2.f * k}, plate(on ? 0.94f : 0.82f));
       text(small_, 13.5f * k, {x + 14.f * k, mid}, on ? kAmber : kInk, cars[i].title.c_str());
       text(small_, 12.f * k, {x + 350.f * k, mid}, kDim, cars[i].desc.c_str());
       text(small_, 13.5f * k, {x + w - 10.f * k, mid}, cars[i].best > 0.f ? kInk : kDim, cars[i].best > 0.f ? shortTime(cars[i].best).c_str() : "-:--.--", 1.f);
@@ -768,6 +768,8 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
   quick.key = "Q";
   place({qx, dy, qx + dw, dy + dh}, quick);
   float kx = qx + dw + 18.f * k;
+  const size_t under = size_t(dl()->VtxBuffer.Size);  // (the plate under the keys, as wide as they turn out)
+  dl()->AddRectFilled({kx - 8.f * k, dy + 6.f * k}, {kx, dy + dh - 6.f * k}, plate(0.72f));
   for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"W", "watch your best lap"}, std::pair{"R", "hold to rev"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
     if (key[0] == 'W' && cars[size_t(sel)].best <= 0.f) continue;
     const float from = kx;
@@ -776,6 +778,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
     if (key[0] == 'W') { MenuTap t; t.key = key; place({from, dy, kx + textWidth(small_, 13.f * k, what), dy + dh}, t); }
     kx += textWidth(small_, 13.f * k, what) + 18.f * k;
   }
+  for (int i : {1, 2}) dl()->VtxBuffer[int(under) + i].pos.x = kx - 6.f * k;
   if (!note.empty()) {
     const float ny = dy - 18.f * k;
     dl()->AddRectFilled({x, ny - 12.f * k}, {x + textWidth(small_, 14.f * k, note.c_str()) + 20.f * k, ny + 12.f * k}, plate(0.72f), 4.f * k);
