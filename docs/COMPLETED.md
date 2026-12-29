@@ -8,7 +8,8 @@ Done roadmap items and what they found, newest first.
   past trees, buildings, boards and the ground; a shot is held 3 s at least, and left only for a post that sees the car. No shot is shorter on any of the 11 tracks. The car is hidden for none of the time on most, 1.4 % on Harbour, 3.8 % at the
   most on the Pass. Circuits' cameras stand on the towers that were there to be seen; stages' have none.
 - **Hands on the wheel** (`race/sim/Handwheel.h`): past the first half turn the hands stood still and the rim went on. Now they go hand over hand, as the owner described it. The mouse's small wheel is
-  the car's own, turned as far as it is, amber to half a turn, then orange and winding outwards. The single-seater turns half a turn at the most, never letting go.
+  the car's own, turned as far as it is, the degrees in its middle past a quarter turn. The single-seater turns half a turn at the most, never letting go.
+  At first the arms went through each other, a wrist bent 98 degrees, and the single-seater's hands stopped at 100 degrees and held nothing (the owner's review): both arms are now planned together (DESIGN 17.13).
 - **Steering jumped to its end at the start**: at a walk the computer drivers steered by a formula that asked for full lock; and nothing limited their hands. Now 500 degrees a second at a standstill, rising to the 1,819 that
   test drivers touched (NHTSA) at 15 m/s. Held to 500 at any speed, 11 of the 39 pairs of car and stage no longer got round (a slide wants more); tarmac laps were the same.
 - **Door mirrors** come off a hard blow beside them (8 cm of crush) or a roll, and fall on the road; from the driver's seat the picture in it goes too.

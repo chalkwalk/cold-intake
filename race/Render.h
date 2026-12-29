@@ -1,4 +1,5 @@
 #pragma once
+#include "ArmPlan.h"
 // Grey-box renderer for the race test bed (milestone 1): flat-shaded track,
 // a box car with wheels, a sky gradient and fog. OpenGL 3.3 core, native only.
 #include "CarModel.h"
@@ -502,7 +503,7 @@ class Renderer {
   std::map<std::string, ModelSet> models_;  // by model file
   std::map<std::string, Mesh> driver_;      // the person at the wheel, in every one of them
   std::map<std::string, std::array<float, 12>> cabinCube_;  // by model: the daylight at the driver's chest, six ways (sky, ground)
-  std::map<std::string, float> rims_;       // each model's steering wheel: its radius to the middle of the rim
+  std::map<std::string, ArmPlan> arms_;     // each model's driver: their arms over the whole turn of its wheel
   float trackWithin_ = 0.f;  // drawTrack: only what lies within this of the car (m; 0: all of it)
   Mesh castSheet_;
   bool castPass_ = false;  // into the far cars' map: coarse forms do

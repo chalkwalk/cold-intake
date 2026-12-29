@@ -1,6 +1,7 @@
 // The person at the wheel (race/sim/DriverPose.h): arms of the right length, hands on the rim, in every car.
 #include "CarModel.h"
 #include "CarStyle.h"
+#include "ArmPlan.h"
 #include "DriverPose.h"
 #include <doctest/doctest.h>
 #include <map>
@@ -11,7 +12,7 @@ using namespace race;
 TEST_CASE("the driver's hands hold the rim of every car's wheel, on arms of a person's lengths") {
   for (const char* car : {"i4_na", "i6", "v8_crossplane", "v8_flatplane", "v12", "flat4_turbo_unequal", "ev_dual_motor", "vtwin", "formula_v10"}) {
     const CarStyle st = carStyleFor(car);
-    for (float turned = -7.f; turned <= 7.f; turned += 0.35f)
+    for (float turned = -3.2f; turned <= 3.2f; turned += 0.2f)
       for (int side : {1, -1}) {
         INFO(std::string(car) << " turned " << turned << " side " << side);
         const ArmPose a = armPose(side, st.eye, st.steeringWheel, 0.35f, 0.18f, turned);
@@ -22,7 +23,6 @@ TEST_CASE("the driver's hands hold the rim of every car's wheel, on arms of a pe
         const V3 off = a.wrist - st.steeringWheel - held;
         CHECK(len(off) == doctest::Approx(len(kWrist)).epsilon(0.01));
         CHECK(dot(off, V3{std::cos(0.35f), 0.f, -std::sin(0.35f)}) < -0.05f);
-        CHECK(std::fabs(a.grip) <= kGripMost + kGripUp + 1e-4f);
       }
     // straight ahead: the two sides mirror each other, elbows hanging, and the shoulders near where they rest
     const ArmPose l = armPose(1, st.eye, st.steeringWheel, 0.35f, 0.18f, 0.f), r = armPose(-1, st.eye, st.steeringWheel, 0.35f, 0.18f, 0.f);
@@ -50,6 +50,44 @@ TEST_CASE("the driver's wrists are near straight and their elbows hang, lifting 
       CHECK(b.roll == doctest::Approx(-a.roll).epsilon(0.02));
     }
     CHECK(was < 0.06f);  // up, with the hand
+  }
+}
+
+TEST_CASE("the driver's arms go over one another, not through, wherever the wheel is turned") {
+  for (const char* car : {"i4_na", "i6", "v8_crossplane", "v8_flatplane", "v12", "flat4_turbo_unequal", "ev_dual_motor", "vtwin", "i6_pushrod", "formula_v10"}) {
+    const CarStyle st = carStyleFor(car);
+    const bool grips = st.body == "formula";
+    const int most = grips ? 180 : 476;
+    ArmPlan plan;
+    plan.make(st.eye, st.steeringWheel, kWheelTilt, grips ? 0.14f : 0.18f, grips, (grips ? 180.f : 500.f) * kDeg);
+    for (float hurry : {1.f, 0.5f, 0.f}) {
+      INFO(std::string(car) << " hurry " << hurry);
+      auto was = plan.at(0.f, hurry);
+      int through = 0;
+      float deepest = 0.f, wrist = 0.f, jump = 0.f;
+      for (int d = 0; d <= most; ++d) {
+        const auto a = plan.at(float(d) * kDeg, hurry), m = plan.at(float(-d) * kDeg, hurry);
+        const float gap = gapBetween(a[0], a[1]);
+        through += gap < -0.005f;
+        deepest = std::min(deepest, gap);
+        for (int k : {0, 1}) {
+          wrist = std::max(wrist, a[k].bent);
+          jump = std::max(jump, len(a[k].elbow - was[k].elbow));
+          REQUIRE(a[k].elbow.z == doctest::Approx(m[1 - k].elbow.z).epsilon(0.01));  // (to the right, the mirror of it)
+        }
+        // a single-seater's hands are on its grips all the way: the wheel's own frame, turned back, has them where they began
+        if (grips) for (int k : {0, 1}) {
+          const float c = std::cos(float(d) * kDeg), s = std::sin(float(d) * kDeg);
+          const V3 h = a[k].held, first = plan.at(0.f, hurry)[k].held;
+          CHECK(len(V3{h.x, c * h.y - s * h.z, s * h.y + c * h.z} - first) < 0.002f);
+        }
+        was = a;
+      }
+      CHECK(deepest > (hurry == 1.f ? -0.005f : -0.035f));  // (turned slowly, a hand changes over quickly: it may brush the other sleeve)
+      CHECK(100 * through <= (hurry == 1.f ? 0 : 3) * most);
+      CHECK(wrist / kDeg < (hurry == 1.f && !grips ? 78.f : 90.f));
+      CHECK(jump < (hurry == 1.f ? 0.022f : 0.075f));
+    }
   }
 }
 

@@ -5,6 +5,7 @@
 #include "Fetched.h"
 #include "CloudDome.h"
 #include "SkyTable.h"
+#include "ArmPlan.h"
 #include "DriverPose.h"
 #include "LoadTimes.h"
 #include "ContactShadow.h"
@@ -7754,7 +7755,9 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
       else std::fprintf(stderr, "no driver: %s\n", err.c_str());
     }
     for (const auto& [name, mesh] : driver_) ms.parts[name] = mesh;
-    if (parts.count("wheel_steer")) rims_[style.model] = parts["wheel_steer"].maxY - 0.0172f;
+    // (the furthest any car's wheel is turned, and a little)
+    const bool grips = style.body == "formula";
+    arms_[style.model].make(style.eye, style.steeringWheel, kWheelTilt, parts.count("wheel_steer") ? parts["wheel_steer"].maxY - 0.0172f : 0.18f, grips, (grips ? 180.f : 500.f) * kDeg);
     // the lamps for a night stage, over the bonnet
     {
       LampPod pod = makeLampPod(parts, style.body);
@@ -8380,7 +8383,6 @@ Mat4 fromCols(V3 x, V3 y, V3 z) {
   for (int j = 0; j < 3; ++j) { r.m[0][j] = c[j].x; r.m[1][j] = c[j].y; r.m[2][j] = c[j].z; }
   return Mat4::fromRot(r);
 }
-constexpr float kWheelTilt = 0.35f;  // rad: the steering wheel's
 const float kSpringOnArm = 0.7f;  // share of the lower arm out from its pivot
 }  // namespace
 
@@ -8579,21 +8581,19 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     part("driver_body", "driver_body_far", B * Mat4::translate(at), close && !within);
     if (!farCar_ && !mirrorPicture_ && car_.count("driver_fore")) {
       const float turn = handwheelTurn(car), hurry = std::min(0.4f * handwheelRatio(car.spec()) * std::fabs(car.rackSpeed()), 1.f);
-      const bool formula = style_.body == "formula";
       const Mat4 wheel = B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt);
       auto limb = [&](const char* near, const char* far, V3 top, V3 low) {  // (modelled down -z, its own length)
         const V3 z = norm(top - low), y = norm(cross(z, {1, 0, 0})), x = cross(y, z);
         part(near, far, B * Mat4::translate(top) * fromCols(x, y, z), close);
       };
-      const auto held = rims_.find(style_.model);
-      const float rim = held == rims_.end() ? 0.18f : held->second;
-      for (int side : {1, -1}) {
-        const ArmPose a = formula ? armPose(side, at, style_.steeringWheel, kWheelTilt, rim, -turn, kGripUpFormula) : armPoseOver(side, at, style_.steeringWheel, kWheelTilt, rim, turn, hurry);
+      const auto plan = arms_.find(style_.model);
+      if (plan != arms_.end()) for (int side : {1, -1}) {
+        const ArmPose a = plan->second.at(turn, hurry)[side > 0 ? 0 : 1];
         limb("driver_upper", "driver_upper_far", a.shoulder, a.elbow);
         limb("driver_fore", "driver_fore_far", a.elbow, a.wrist);
         if (!depthOnly) glUniform1f(uGlove_, style_.body != "formula" ? 0.f : side > 0 ? 1.f : 2.f);
         part(side > 0 ? "driver_hand_l" : "driver_hand_r", side > 0 ? "driver_hand_l_far" : "driver_hand_r_far",
-             wheel * rotAxis({1, 0, 0}, a.grip) * Mat4::translate({-a.off, float(side) * a.rim, 0}) * rotAxis({0, 0, 1}, a.roll), close);
+             wheel * Mat4::translate(a.held) * rotAxis({1, 0, 0}, a.grip) * rotAxis({0, 0, 1}, a.roll), close);
         if (!depthOnly) glUniform1f(uGlove_, 0.f);
       }
     }

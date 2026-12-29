@@ -1023,35 +1023,34 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   }
 }
 
-// The car's own steering wheel, as far round as it is (Handwheel.h). Its rim is lit from the top the way it has gone: amber to half a turn, where
-// it looks the other way up; then orange, and winding outwards, so that a second time round shows beside the first. Under it, where the mouse is
+// The car's own steering wheel, as far round as it is (Handwheel.h), its top marked as a racing wheel's is. Turned past a quarter, how far is
+// written in the middle: at half a turn and beyond the wheel alone could be read more than one way. Under it, where the mouse is
 void Hud::wheel(const Game& g) {
-  const float k = k_, r = 31.f * k, turn = -handwheelTurn(g.car()), up = -0.5f * kPi;  // (to the right is clockwise here)
-  const ImVec2 c{0.5f * ImGui::GetIO().DisplaySize.x, 106.f * k + r + 9.f * k};
-  const ImU32 rim = IM_COL32(225, 225, 220, 235), far = IM_COL32(255, 96, 40, 255);
+  const float k = k_, r = 34.f * k, turn = -handwheelTurn(g.car()), up = -0.5f * kPi;  // (to the right is clockwise here)
+  const ImVec2 c{0.5f * ImGui::GetIO().DisplaySize.x, 106.f * k + r + 6.f * k};
+  const ImU32 rim = IM_COL32(232, 232, 228, 255), edge = IM_COL32(12, 14, 18, 190), far = IM_COL32(255, 96, 40, 255), mark = std::fabs(turn) > kPi ? far : kAmber;
   auto on = [&](float a, float out) { return ImVec2{c.x + out * std::cos(a), c.y + out * std::sin(a)}; };
   ImDrawList* d = dl();
-  d->AddCircleFilled(c, r + 10.f * k, plate(0.62f), 48);
   if (g.style().body == "formula") {  // a yoke: two grips, a flat top and bottom
     const auto at = [&](float x, float y) { const float cs = std::cos(turn), sn = std::sin(turn); return ImVec2{c.x + r * (x * cs - y * sn), c.y + r * (x * sn + y * cs)}; };
     const ImVec2 q[8] = {at(-0.62f, -0.55f), at(0.62f, -0.55f), at(0.93f, -0.30f), at(0.93f, 0.42f), at(0.60f, 0.60f), at(-0.60f, 0.60f), at(-0.93f, 0.42f), at(-0.93f, -0.30f)};
-    d->AddPolyline(q, 8, rim, ImDrawFlags_Closed, 5.f * k);
-    const ImVec2 hub[4] = {at(-0.45f, -0.32f), at(0.45f, -0.32f), at(0.45f, 0.34f), at(-0.45f, 0.34f)};
-    d->AddConvexPolyFilled(hub, 4, rim);
+    d->AddConvexPolyFilled(q, 8, edge);  // (its middle is its screen's)
+    d->AddPolyline(q, 8, edge, ImDrawFlags_Closed, 9.f * k);
+    d->AddPolyline(q, 8, rim, ImDrawFlags_Closed, 5.5f * k);
+    d->AddLine(at(-0.14f, -0.55f), at(0.14f, -0.55f), mark, 6.5f * k);
   } else {
-    d->AddCircle(c, r - 2.f * k, rim, 48, 5.f * k);
-    for (float a : {0.f, kPi, 0.5f * kPi}) d->AddLine(on(a + turn, 6.f * k), on(a + turn, r - 4.f * k), rim, 5.f * k);
-    d->AddCircleFilled(c, 8.f * k, IM_COL32(225, 225, 220, 255), 24);
+    for (const bool under : {true, false}) {  // (an edge round it, for a bright sky)
+      const ImU32 col = under ? edge : rim;
+      const float wide = (under ? 9.f : 5.5f) * k;
+      d->AddCircle(c, r - 2.f * k, col, 48, wide);
+      for (float a : {0.f, kPi, 0.5f * kPi}) d->AddLine(on(a + turn, 10.f * k), on(a + turn, r - 4.f * k), col, wide);
+    }
+    d->AddCircleFilled(c, 14.f * k, IM_COL32(12, 14, 18, 230), 24);
+    d->AddCircle(c, 14.f * k, rim, 24, 2.f * k);
+    d->PathArcTo(c, r - 2.f * k, up + turn - 0.16f, up + turn + 0.16f, 8);
+    d->PathStroke(mark, 0, 6.5f * k);
   }
-  const float gone = std::fabs(turn), way = turn < 0.f ? -1.f : 1.f;
-  auto lit = [&](float from, float to, ImU32 col) {
-    const int n = std::max(2, int((to - from) * 12.f));
-    for (int i = 0; i <= n; ++i) { const float a = from + (to - from) * float(i) / float(n); d->PathLineTo(on(up + way * a, r + 2.f * k + std::max(a - kPi, 0.f) * 1.6f * k)); }
-    d->PathStroke(col, 0, 4.f * k);
-  };
-  if (gone > 0.02f) lit(0.f, std::min(gone, kPi), IM_COL32(255, 176, 46, 220));
-  if (gone > kPi) lit(kPi, gone, far);
-  d->AddLine(on(up + turn, r - 9.f * k), on(up + turn, r + 1.f * k), gone > kPi ? far : kAmber, 7.f * k);
+  if (std::fabs(turn) > 0.5f * kPi + 0.02f) text(small_, 12.5f * k, c, mark, std::to_string(int(std::lround(std::fabs(turn) / kDeg))).c_str(), 0.5f);
   const float w = 40.f * k, y = c.y + r + 15.f * k;
   d->AddRectFilled({c.x - w, y - 1.5f * k}, {c.x + w, y + 1.5f * k}, plate(0.8f));
   d->AddCircleFilled({c.x + w * wheelAt_, y}, 4.f * k, kAmber, 16);

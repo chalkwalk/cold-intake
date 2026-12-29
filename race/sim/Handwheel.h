@@ -28,35 +28,38 @@ inline float handsRate(const RaceCarSpec& s, float speed) {
 }
 
 // Hand over hand. Both hold it till the hand going up reaches the top; then the other lets go, reaches across, and has it again 50 degrees
-// past the top on the far side by the time the first is 90 degrees past; and so on. Unwinding is the same backwards, so all of it goes by
-// where the wheel stands. Angles from the top of the wheel, rad, + to the driver's left.
+// past the top on the far side by the time the first is 90 degrees past; then the first lets go in its turn (held any longer, its arm is
+// wrung round under the other), and has it again by the time the second is 90 past; and so on. Unwinding is the same backwards, so all of
+// it goes by where the wheel stands. Angles from the top of the wheel, rad, + to the driver's left.
 struct Hand {
   float at = 0;     // on the rim
   float free = 0;   // 0 held .. 1 half way across .. 0 held again
+  float y = 0, z = 1;  // where that is, in radii from the wheel's middle, left and up: on the rim, or straight across between holds
+  bool reach = false;  // free, it goes over the other arm to the far side (or, not so, back under it to its own)
 };
 struct HandPair { Hand left, right; };
-inline HandPair handsOn(float turn, float home) {  // home: how far from the top each hand rests
-  constexpr float kFar = 50.f * kDeg, kAcross = 90.f * kDeg, kCrossed = 115.f * kDeg;
-  const float w = std::fabs(turn);
+// home: how far from the top each hand rests; hurry: 0 .. 1, how briskly it is turned (a hand does not wait in the air: slowly turned, or
+// held there, it is at one hold or the other for most of the way)
+inline HandPair handsOn(float turn, float home, float hurry = 1.f) {
+  constexpr float kFar = 50.f * kDeg, kPast = 90.f * kDeg, kGoes = 98.f * kDeg;  // (the last, where one lets go: a prior, a little after the other has it)
+  const float w = std::fabs(turn), each = kPast + kFar;
+  auto on = [](float at) { return Hand{at, 0.f, std::sin(at), std::cos(at)}; };
+  constexpr float kLate = 0.65f, kSoon = 0.05f;  // (over the other arm only once that is far enough round to be crossed; back again at once)
+  auto ease = [](float p) { return p * p * (3.f - 2.f * p); };
+  // a hand that starts at `at`, lets go at `off` and has it again at `back`; then every second hold after that
+  auto hand = [&](float at, float off, float back, bool reach) {
+    if (w <= off) return on(at + w);
+    float from = at + off;
+    while (w > back + kFar + kGoes) { off = back + kFar + kGoes; back += 2.f * each; from = kGoes; }
+    if (w >= back) return on(w - back - kFar);
+    const float q = (w - off) / (back - off), p = q + (ease(std::clamp((q - (reach ? kLate : kSoon)) / 0.3f, 0.f, 1.f)) - q) * (1.f - hurry), s = ease(p);
+    const Hand a = on(from), b = on(-kFar);
+    return Hand{from + (-kFar - from) * s, std::sin(3.14159265f * p), a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s, reach};
+  };
   // for a turn to the left: `up` is the right hand's place, `down` the left's; to the right, mirrored
-  Hand up{-home + w, 0.f}, down{home + w, 0.f};
-  float from = home;  // the wheel's angle as the leading hand comes to the top
-  Hand *lead = &up, *other = &down;
-  while (w > from) {
-    // the other hand, from where it let go to where it takes hold; then with the wheel to the top, when it leads
-    const float left = other->at - (w - from), p = std::min((w - from) / kAcross, 1.f), s = p * p * (3.f - 2.f * p);
-    other->free = p < 1.f ? std::sin(3.14159265f * p) : 0.f;
-    other->at = p < 1.f ? std::min(left, home + kCrossed) + (-kFar - std::min(left, home + kCrossed)) * s : -kFar + (w - from - kAcross);
-    lead->at = std::max(w - from, 0.f);
-    from += kAcross + kFar;
-    if (w > from) other->at = w - from;
-    std::swap(lead, other);
-    if (w <= from) break;
-  }
-  // (crossed as far as an arm goes, the rim slips through it)
-  for (Hand* h : {&up, &down}) h->at = std::min(h->at, home + kCrossed);
+  const Hand up = hand(-home, home + kGoes, home + kPast + each, false), down = hand(home, home, home + kPast, true);
   if (turn >= 0.f) return {down, up};
-  return {{-up.at, up.free}, {-down.at, down.free}};
+  return {{-up.at, up.free, -up.y, up.z, up.reach}, {-down.at, down.free, -down.y, down.z, down.reach}};
 }
 
 }  // namespace race
