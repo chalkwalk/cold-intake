@@ -261,7 +261,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
 
   // traffic: follow, pass, defend, make room. They see what a driver sees:
   // the cars within 80 m ahead and 25 m behind (mirrors)
-  float wantOff = 0.f, capSpeed = 1e9f;
+  float wantOff = 0.f, capSpeed = 1e9f, mustStop = 0.f;  // (m/s², not to run into the car ahead)
   // the road that is theirs: between the edges, and not where a car beside them is. Wherever their own line goes,
   // they leave the other a car's width, as racing asks (they swept out of a turn into whoever was there)
   float openR = -1e9f, openL = 1e9f;
@@ -283,10 +283,18 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
   const float bTrust = skill_.braking * grip_ * road_ * mu0_;
   // (with some in hand; and they see it slowing, as brake lights show, a moment ahead)
   // (close up on a straight, but with a little more room where they are about to brake)
-  const bool brakingSoon = std::min(targetSpeed(q.s + 0.8f * v), targetSpeed(q.s + 1.6f * v)) < 0.93f * v;
+  const float slowest = std::min(targetSpeed(q.s + 0.8f * v), targetSpeed(q.s + 1.6f * v));
+  const bool brakingSoon = slowest < 0.93f * v;
+  // Whoever does as the car ahead does, a moment later, loses that moment times the speed they shed. A road car's braking is gentle enough
+  // to make it up; a car with wings sheds speed at 3 g and more, and needs the room beforehand, a little of it on any straight (from how
+  // many g on, the moment and the straight's share are priors)
+  constexpr float kMoment = 0.25f, kInTow = 0.04f;
+  const float hard = car.gripAccel(v, grip_ * road_) / 9.81f;
+  const float winged = car.spec().openWheels ? std::clamp(hard - 1.6f, 0.f, 1.f) : 0.f;
+  const float shed = winged * (kInTow * v + (brakingSoon ? kMoment * (v - slowest) : 0.f));
   auto followCap = [&](float ds, float speed, float accel, bool leaving) {
     const float gap = brakingSoon && !leaving ? std::max(gapT, 0.2f) : gapT;
-    const float space = ds - std::max(lengthOver(car.spec()) + 1.7f, gap * v);
+    const float space = ds - std::max(lengthOver(car.spec()) + 1.7f + shed, gap * v);
     return speed + 0.3f * std::min(accel, 0.f) + (space > 0.f ? std::sqrt(1.4f * bTrust * space) : 0.5f * space);
   };
   const float myLat = q.lateral;
@@ -301,21 +309,27 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     if (c.ds > 80.f || c.ds < -25.f) continue;
     const float side = c.lateral - myLat;  // + they are to my left
     const float wide = 0.5f * (widthOver(car.spec()) + widthOver(c.spec ? *c.spec : car.spec()));
-    const float lane = std::max(1.9f, wide + 0.05f);  // (between their middles, to go by without touching)
+    // (between their middles, to go by without touching. Bodywork rubs and goes on; bare wheels catch, and are given a hand's
+    // breadth more: a prior)
+    const bool bare = car.spec().openWheels || (c.spec && c.spec->openWheels);
+    const float lane = std::max(1.9f, wide + (bare ? 0.35f : 0.05f)), clear = bare ? wide + 0.1f : 1.7f;
     // (one behind has a claim to room only once its nose is past their middle, as racing rules have it; one ahead
     // has it while any of it overlaps)
     if (c.ds < 5.5f && c.ds > -3.f && std::fabs(side) > 0.8f * wide) {
       beside = true;
       behindOne = behindOne || c.ds > 0.f;
       // touching distance, and coming together: whoever is behind lifts
-      if (c.ds > 0.f && std::fabs(side) < wide + 0.15f) capSpeed = std::min(capSpeed, c.speed - 0.5f);
+      if (c.ds > 0.f && std::fabs(side) < wide + (bare ? 0.3f : 0.15f)) capSpeed = std::min(capSpeed, c.speed - 0.5f);
       if (side > 0.f) openL = std::min(openL, c.lateral - wide - 0.3f);
       else openR = std::max(openR, c.lateral + wide + 0.3f);
     }
     // (overlapped in the next lane, nose to its rear wheel, is alongside)
-    if (c.ds > 2.f && !(c.ds < 5.5f && std::fabs(side) > 1.7f)) {
+    if (c.ds > 2.f && !(c.ds < 5.5f && std::fabs(side) > clear)) {
       // ahead: in my path, never closer than they could stop. On the way out from behind they may still close
-      if (std::fabs(side) < lane) {
+      // (and with bare wheels, while the lane beside may yet narrow)
+      if (std::fabs(side) < lane + (bare ? 0.5f : 0.f)) {
+        const float shut = v - c.speed, left = c.ds - lengthOver(car.spec()) - 0.7f;
+        if (shut > 0.f) mustStop = std::max(mustStop, shut * shut / (2.f * std::max(left, 0.3f)));
         const bool leaving = move_.wait <= 0.f && std::fabs(lineHere + move_.offset - c.lateral) > lane;
         capSpeed = std::min(capSpeed, followCap(c.ds, c.speed, c.accel, leaving) + (leaving ? 3.f : 0.f));
       }
@@ -459,7 +473,10 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
   const float err = vt - v;
   float throttle = car.pedalFor(0.3f + 0.25f * err);
   // (firmly enough to keep to the plan: at half this they ran 2 m/s over it into every corner)
-  float brake = std::clamp(-0.4f * (err + 0.5f), 0.f, 1.f);
+  // (for a car ahead, by how hard it stops: a pedal that is 1 g in a road car is 4 g in one with wings, and those behind ran into it)
+  const float press = winged > 0.f && capSpeed <= vt ? 0.4f / std::max(hard / 1.6f, 1.f) : 0.4f;
+  float brake = std::clamp(-press * (err + 0.5f), 0.f, 1.f);
+  if (winged > 0.f && err < 0.f && mustStop > 0.1f * hard * 9.81f) brake = std::max(brake, std::min(mustStop / (hard * 9.81f) * 1.3f, 1.f));
   if (brake > 0.f) throttle = 0.f;
   // a locking wheel: ease off, then press again
   float lock = 0.f;

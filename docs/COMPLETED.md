@@ -33,6 +33,9 @@ Done roadmap items and what they found, newest first.
 - **It starts without a sound device**, and what stops it from starting is said in a window, not only on a terminal.
 - **Damaged or newer save files**: every choice is kept within what this version has; a best lap's file that is cut short or altered is refused (one could ask for gigabytes); the choices are written aside and put in place at one stroke, as the laps were.
 
+- **Memory and undefined behaviour checked**: the game over every circuit, stage and course, the menu, photo mode and the tests (all but the longest races) under AddressSanitizer and UBSan. One finding, in a test (a pointer into a temporary), mended.
+- **A field of single-seaters no longer breaks itself up** (`Driver.cpp`). They reached the flag, but a third had lost a wing or a wheel against each other. They followed 1.7 m behind a car that brakes at 4 g; pressed the pedal as hard for a small difference in speed as a road car's driver may; and went by with 5 cm between bare wheels. Now they leave room for the speed about to be shed, press by how hard the car stops, brake as the closing gap asks, and leave bare wheels 0.35 m (all priors). Hurt, of all that started (two or three laps, five circuits): equal drivers in the dry 33 of 105 before, 9 of 140 now; quick drivers starting behind slow ones 68 of 105, now 46; in the rain on slicks 43 of 70, now 33. Lap times are the same; the other cars as they were. They are back in the races shown at the menu, in the dry.
+
 ## An electric car's pedal, and going back for a checkpoint (2026-12-29)
 
 The owner's account of such a car, which the search for a published pedal map or a force for each level did not better.

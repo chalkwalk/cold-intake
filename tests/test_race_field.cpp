@@ -441,6 +441,31 @@ TEST_CASE("seven_on_a_reversed_grid_get_through_and_all_come_home") {
   }
 }
 
+// Two laps of the Downs by seven single-seaters, amateurs and pros. (A third of them used to be broken against each other: too close for cars that
+// brake at 4 g, and no room between bare wheels)
+TEST_CASE("single_seaters_race_each_other_home") {
+  const std::string stem = "formula_v10";
+  const es::CarConfig cfg = cfgOf(stem);
+  auto race = [&](FieldLevel level) {
+    const Track t = Track::layout(1);
+    Field f(t);
+    f.setup(7, level, cfg, stem, 5u, 7, 0);
+    RaceCar me(raceSpecFor(stem), cfg.engine, cfg.car, t, cfg.turbo);
+    me.reset(t.centre(400.f) + V3{20000.f, 20000.f, 0}, 0.f);  // (nobody there: a contact is judged from above, whatever the height)
+    for (float clock = 0; clock < 200.f; clock += 1e-3f) {
+      f.step(1e-3f, clock < 3.f, me, 101325.f);
+      f.track(clock, 2);
+      if (std::all_of(f.racers().begin(), f.racers().end(), [](const Racer& r) { return r.finishTime > 0.f || r.retired; })) break;
+    }
+    int whole = 0;  // (home is not enough: they limped home with a wing or a wheel gone)
+    for (const Racer& r : f.racers()) whole += r.finishTime > 0.f && !r.retired && r.car->damage().severity() < 0.3f;
+    return whole;
+  };
+  auto pros = std::async(std::launch::async, race, FieldLevel::Pro);
+  CHECK(race(FieldLevel::Amateur) >= 6);
+  CHECK(pros.get() >= 6);
+}
+
 // Side by side (Air.h): the two sources it is drawn from
 TEST_CASE("a_car_alongside_drags_the_one_ahead_and_shelters_behind_it") {
   auto stock = [](float ahead, float gap) { return 1.f + sideAir(ahead, gap) / 0.374f; };  // (their car's Cd)

@@ -55,8 +55,7 @@ struct Show {
   int level = 1;    // theirs (Field.h)
 };
 inline Show showRace(uint32_t seed, int notTrack = -1) {
-  // (not the single-seater: too many of a field of them leave the road at once)
-  static const std::vector<const char*> road = {"i4_na", "i6", "v6_60", "v8_crossplane", "v12", "v8_flatplane", "flat4_turbo_unequal", "single", "ev_dual_motor"};
+  static const std::vector<const char*> road = {"i4_na", "i6", "v6_60", "v8_crossplane", "v12", "v8_flatplane", "flat4_turbo_unequal", "single", "ev_dual_motor", "formula_v10"};
   std::mt19937 rng(seed);
   auto any = [&](int n) { return int(rng() % uint32_t(n)); };
   Show w;
@@ -79,6 +78,7 @@ inline Show showRace(uint32_t seed, int notTrack = -1) {
   q.hour = 7.f + 0.5f * float(any(26));  // 7:00 to 19:30
   w.weather = any(3) == 0 ? 1 + any(3) : 0;
   w.level = 1 + any(3);
+  if (q.car == "formula_v10") w.weather = 0;  // (on slicks: a field of them in the rain breaks up, ROADMAP)
   return w;
 }
 
