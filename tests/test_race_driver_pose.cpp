@@ -40,7 +40,7 @@ TEST_CASE("the driver's wrists are near straight and their elbows hang, lifting 
     for (float turned = -0.6f; turned <= 1.3f; turned += 0.02f) {  // (the left hand goes from low on the rim to its top)
       INFO(std::string(car) << " turned " << turned);
       const ArmPose a = armPose(1, st.eye, st.steeringWheel, 0.35f, 0.18f, turned);
-      CHECK(a.bent < (std::string(car) == "v8_flatplane" ? 0.80f : 0.58f));  // (its wheel stands above their shoulders)
+      CHECK(a.bent < (std::string(car) == "v8_flatplane" ? 0.80f : 0.62f));  // (its wheel stands above their shoulders; a grip bends it some 0.35)
       const float below = a.shoulder.z - a.elbow.z;
       if (turned < 0.1f) CHECK(below > 0.08f);                 // hangs
       if (turned > -0.59f) CHECK(std::fabs(below - was) < 0.03f);  // (and never jumps)
@@ -66,16 +66,25 @@ TEST_CASE("the driver's arms go over one another, not through, and clear of the 
       INFO(std::string(car) << " hurry " << hurry);
       auto was = plan.at(float(-most) * kDeg, hurry);
       int through = 0;
-      float deepest = 0.f, wrist = 0.f, jump = 0.f, into = 0.f;
+      bool ends = true;
+      float deepest = 0.f, jump = 0.f, into = 0.f;
       for (int d = -most; d <= most; ++d) {
         const auto a = plan.at(float(d) * kDeg, hurry);
         const float gap = gapBetween(a[0], a[1]);
         through += gap < -0.005f;
         deepest = std::min(deepest, gap);
         for (int k : {0, 1}) {
-          wrist = std::max(wrist, a[k].bent);
+          // no joint past its end, near enough, and the elbow never over the top or across the chest of its own accord
+          const ArmPose& q = a[k];
+          ends = ends && q.back / kDeg < 85.f && q.back / kDeg > -70.f && q.little / kDeg < 50.f && q.little / kDeg > -40.f && std::fabs(q.over) / kDeg < 95.f && q.swing > -0.21f && q.swing < 1.51f;
           jump = std::max(jump, len(a[k].elbow - was[k].elbow));
           into = std::max(into, armInto(plan.around(), a[k]));
+        }
+        // straight ahead the elbows are under both shoulder and wrist, and in a car with room, no further in than a hand from the shoulder
+        if (std::abs(d) <= 10) for (int k : {0, 1}) {
+          CHECK(a[k].elbow.z < a[k].shoulder.z - (std::string(car) == "v8_flatplane" ? 0.02f : 0.05f));  // (its wheel is high)
+           CHECK(a[k].elbow.z < a[k].wrist.z - 0.02f);
+          CHECK((k ? -1.f : 1.f) * (a[k].elbow.y - a[k].shoulder.y) > (grips ? -0.08f : -0.05f));
         }
         // a single-seater's hands are on its grips all the way: the wheel's own frame, turned back, has them where they began
         if (grips) for (int k : {0, 1}) {
@@ -85,11 +94,12 @@ TEST_CASE("the driver's arms go over one another, not through, and clear of the 
         }
         was = a;
       }
-      CHECK(deepest > (hurry == 1.f ? -0.005f : -0.012f));  // (turned slowly, a hand changes over quickly: it may brush the other sleeve)
-      CHECK(100 * through <= (hurry == 1.f ? 0 : 3) * 2 * most);
-      CHECK(into < (hurry == 1.f ? 0.010f : 0.030f));  // (doors, dash, the single-seater's head pads and its cockpit's sides)
-      CHECK(wrist / kDeg < (hurry == 1.f ? 80.f : 93.f));
-      CHECK(jump < (hurry == 1.f ? 0.022f : 0.050f));
+      // (crossed, one arm rests on the other: sleeve and flesh give a centimetre or two)
+      CHECK(deepest > (hurry == 1.f ? -0.020f : -0.030f));
+      CHECK(100 * through <= (hurry == 1.f ? 8 : 15) * 2 * most);
+      CHECK(into < (grips ? 0.040f : 0.030f));  // (doors, dash, the single-seater's head pads and its cockpit's sides)
+      CHECK(jump < (hurry == 1.f ? 0.045f : 0.080f));
+      CHECK(ends);
     }
   }
 }

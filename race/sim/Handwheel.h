@@ -28,10 +28,10 @@ inline float handsRate(const RaceCarSpec& s, float speed) {
   return (kHandsSlow + (kHandsFast - kHandsSlow) * std::clamp(speed / 15.f, 0.f, 1.f)) / handwheelLock(s);
 }
 
-// Hand over hand. Both hold it till the hand going up reaches the top; then the other lets go, reaches across, and has it again 50 degrees
-// past the top on the far side by the time the first is 90 degrees past; then the first lets go in its turn (held any longer, its arm is
-// wrung round under the other), and has it again by the time the second is 90 past; and so on. Unwinding is the same backwards, so all of
-// it goes by where the wheel stands. Angles from the top of the wheel, rad, + to the driver's left.
+// Hand over hand. Turning left, the right hand pushes its side of the wheel up and over the top, and the left lets go, reaches over that arm
+// and takes the wheel just beyond the top; the right, at eleven o'clock by then, lets go at once (held on to, its arm is wrung round under
+// the other), goes back to its own side, and takes it again as the left comes down to its own. So each time round. Unwinding is the same
+// backwards, so all of it goes by where the wheel stands. Angles from the top of the wheel, rad, + to the driver's left.
 struct Hand {
   float at = 0;     // on the rim
   float free = 0;   // 0 held .. 1 half way across .. 0 held again
@@ -42,23 +42,26 @@ struct HandPair { Hand left, right; };
 // home: how far from the top each hand rests; hurry: 0 .. 1, how briskly it is turned (a hand does not wait in the air: slowly turned, or
 // held there, it is at one hold or the other for most of the way)
 inline HandPair handsOn(float turn, float home, float hurry = 1.f) {
-  constexpr float kFar = 50.f * kDeg, kPast = 90.f * kDeg, kGoes = 98.f * kDeg;  // (the last, where one lets go: a prior, a little after the other has it)
-  const float w = std::fabs(turn), each = kPast + kFar;
+  const float w = std::fabs(turn);
   auto on = [](float at) { return Hand{at, 0.f, std::sin(at), std::cos(at)}; };
   constexpr float kLate = 0.45f, kSoon = 0.05f;  // (over the other arm only once that is far enough round to be crossed; back again at once)
   auto ease = [](float p) { return p * p * (3.f - 2.f * p); };
-  // a hand that starts at `at`, lets go at `off` and has it again at `back`; then every second hold after that
-  auto hand = [&](float at, float off, float back, bool reach) {
+  // a hand that starts at `at`, lets go with the wheel at `off` and has it again, at `to` on the rim, `goes` later, for `holds`; and so on, once in kRound
+  constexpr float kRound = 199.f * kDeg, kLast = 400.f * kDeg;  // (nobody changes hands for the last of the lock, 476 at the most: the rim slides through the one that would)
+  auto hand = [&](float at, float off, float goes, float to, float holds, bool reach) {
     if (w <= off) return on(at + w);
-    float from = at + off;
-    while (w > back + kFar + kGoes) { off = back + kFar + kGoes; back += 2.f * each; from = kGoes; }
-    if (w >= back) return on(w - back - kFar);
+    float from = at + off, back = off + goes;
+    while (w > back + holds) { off = back + holds; back += kRound; from = to + holds; }
+    if (w >= back) return on(to + w - back);
+    if (off > kLast) return on(from);
     const float q = (w - off) / (back - off), p = q + (ease(std::clamp((q - (reach ? kLate : kSoon)) / 0.5f, 0.f, 1.f)) - q) * (1.f - hurry), s = ease(p);
-    const Hand a = on(from), b = on(-kFar);
-    return Hand{from + (-kFar - from) * s, std::sin(3.14159265f * p), a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s, reach};
+    const Hand a = on(from), b = on(to);
+    return Hand{from + (to - from) * s, std::sin(3.14159265f * p), a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s, reach};
   };
-  // for a turn to the left: `up` is the right hand's place, `down` the left's; to the right, mirrored
-  const Hand up = hand(-home, home + kGoes, home + kPast + each, false), down = hand(home, home, home + kPast, true);
+  // for a turn to the left: `up` is the right hand's place, `down` the left's; to the right, mirrored. One always has it, and they are
+  // never nearer than a hand's breadth on the rim (the arms' clearest of a search over the cars; the ends of each hold by its own side, priors)
+  const Hand up = hand(-home, home + 31.f * kDeg, 93.f * kDeg, -75.f * kDeg, 106.f * kDeg, false),
+             down = hand(home, home - 30.f * kDeg, 52.f * kDeg, -19.f * kDeg, 114.f * kDeg, true);
   if (turn >= 0.f) return {down, up};
   return {{-up.at, up.free, -up.y, up.z, up.reach}, {-down.at, down.free, -down.y, down.z, down.reach}};
 }

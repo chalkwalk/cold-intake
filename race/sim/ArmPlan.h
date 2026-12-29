@@ -137,12 +137,14 @@ public:
   }
 
 private:
-  static constexpr float kStep = 4.f * kDeg, kSwing0 = -1.25f, kSwingStep = 0.25f;
-  static constexpr int kSwings = 20;
+  static constexpr float kStep = 4.f * kDeg, kSwing0 = -0.2f, kSwingStep = 0.1f;
+  static constexpr int kSwings = 18;
   static constexpr float kClear = 0.012f;  // m between the arms, wanted
 
+  static constexpr float kSqueeze = 0.025f;  // m: a single-seater's sides hold the shoulders in (a prior)
+
   ArmPose arm(int side, float turn, float hurry, float swing) const {
-    if (fixed_) return armPose(side, eye_, hub_, tilt_, rim_, -turn, kGripUpFormula, swing);
+    if (fixed_) return armPose(side, eye_ - V3{0.f, float(side) * kSqueeze, 0.f}, hub_, tilt_, rim_, -turn, kGripUpFormula, swing, kGripTurns * turn + float(side) * kGripRest);
     const HandPair h = handsOn(turn, 1.5707963f - kGripUp, hurry);
     const Hand& q = side > 0 ? h.left : h.right;
     const HandWay by = q.reach ? kReach : kBack;
@@ -151,10 +153,11 @@ private:
   }
   float price(const ArmPose& a, float swing) const {
     auto over = [](float x) { return x > 0.f ? x * x : 0.f; };
-    float c = a.bent * a.bent + 4.f * over(a.bent - 1.05f) + 0.15f * swing * swing;  // (a wrist goes some 60 to 75 degrees)
+    // (an elbow hangs a little out from the body, and goes no higher than it must)
+    float c = strain(a) + 0.6f * (swing - 0.3f) * (swing - 0.3f) + 30.f * over(a.elbow.z - a.shoulder.z);
     c += 400.f * over(std::fabs(a.elbow.y - eye_.y) - 0.33f);  // the door
     const float in = armInto(around_, a);
-    c += 120.f * in + 3000.f * in * in;
+    c += 200.f * in + 6000.f * in * in;
     // their own chest, and the wheel, which a forearm passes on the near side of
     const Limb chest{eye_ + V3{-0.09f, 0.f, -0.27f}, eye_ + V3{-0.10f, 0.f, -0.60f}, 0.13f, 0.13f}, fore = limbsOf(a).fore;
     c += 400.f * over(0.01f - gapBetween(fore, chest));
@@ -168,7 +171,7 @@ private:
   }
   void plan(int n, float hurry, std::vector<std::array<float, 2>>& out) const {
     constexpr int kAll = kSwings * kSwings;
-    const int most = hurry > 0.5f ? 1 : 2;  // (steps of swing for one of the wheel's: turned slowly, there is time)
+    const int most = hurry > 0.5f ? 2 : 4;  // (steps of swing for one of the wheel's: turned slowly, there is time)
     std::vector<std::array<short, kAll>> from(n);
     std::array<float, kAll> was{}, now{};
     std::array<ArmPose, kSwings> l, r;
@@ -179,7 +182,6 @@ private:
         l[k] = arm(1, kStep * float(i) - lock_, hurry, swing(k)); pl[k] = price(l[k], swing(k));
         r[k] = arm(-1, kStep * float(i) - lock_, hurry, swing(k)); pr[k] = price(r[k], swing(k));
       }
-      float least = 1e9f;
       for (int a = 0; a < kSwings; ++a)
         for (int b = 0; b < kSwings; ++b) {
           float best = 1e9f;
@@ -189,13 +191,10 @@ private:
               for (int db = -most; db <= most; ++db) {
                 const int p = a + da, q = b + db;
                 if (p < 0 || q < 0 || p >= kSwings || q >= kSwings) continue;
-                const float c = was[p * kSwings + q] + 0.03f * float(da * da + db * db);
+                const float c = was[p * kSwings + q] + 0.005f * float(da * da + db * db);
                 if (c < best) { best = c; from[i][a * kSwings + b] = static_cast<short>(p * kSwings + q); }
               }
-          // (what costs far more than the best without the arms being compared is not worth comparing)
           float& cost = now[a * kSwings + b] = best + pl[a] + pr[b];
-          least = std::min(least, cost);
-          if (cost > least + 8.f) { cost += 8.f; continue; }
           const float in = std::max(kClear - gapBetween(l[a], r[b]), 0.f);
           cost += 250.f * in + 6000.f * in * in;
         }

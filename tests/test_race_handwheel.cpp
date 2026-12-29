@@ -7,21 +7,23 @@ TEST_CASE("the_hands_go_round_the_wheel_one_over_the_other") {
   const float home = 72.f * kDeg;
   auto deg = [](float r) { return r / kDeg; };
   auto at = [&](float d) { return handsOn(d * kDeg, home); };
-  // straight on, and as far as the top, both hold it where they took it
+  // straight on, and for the first of the turn, both hold it where they took it
   CHECK(deg(at(0).left.at) == doctest::Approx(72)); CHECK(deg(at(0).right.at) == doctest::Approx(-72));
-  CHECK(deg(at(60).left.at) == doctest::Approx(132)); CHECK(deg(at(60).right.at) == doctest::Approx(-12));
-  CHECK(at(60).left.free == 0.f);
-  // to the left: the right hand is at the top at 72; at 162 it is 90 past, and the left has it 50 beyond the top on the right
-  CHECK(at(117).left.free > 0.9f); CHECK(at(117).right.free == 0.f); CHECK(deg(at(117).right.at) == doctest::Approx(45));
-  CHECK(deg(at(162.1f).right.at) == doctest::Approx(90).epsilon(0.01)); CHECK(deg(at(162.1f).left.at) == doctest::Approx(-50).epsilon(0.01));
-  CHECK(at(162.1f).left.free == doctest::Approx(0).epsilon(0.01));
-  // then the right lets go, a little after, and is back at its own side by the time the left is 90 past the top
-  CHECK(at(168).right.free == 0.f); CHECK(at(172).right.free > 0.f); CHECK_FALSE(at(230).right.reach); CHECK(at(117).left.reach);
-  CHECK(deg(at(212).left.at) == doctest::Approx(0).epsilon(0.02).scale(10));
-  CHECK(at(236).right.free > 0.9f); CHECK(at(257).left.free == 0.f);
-  CHECK(deg(at(302.1f).right.at) == doctest::Approx(-50).epsilon(0.01));
+  CHECK(deg(at(40).left.at) == doctest::Approx(112)); CHECK(deg(at(40).right.at) == doctest::Approx(-32));
+  CHECK(at(40).left.free == 0.f);
+  // to the left: the left lets go, over the right arm, and has it just past the top as the right, at eleven o'clock, is about to let go
+  CHECK(at(68).left.free > 0.9f); CHECK(at(68).left.reach); CHECK(at(68).right.free == 0.f);
+  CHECK(deg(at(94.1f).left.at) == doctest::Approx(-19).epsilon(0.01)); CHECK(at(94.1f).left.free == doctest::Approx(0).epsilon(0.01));
+  CHECK(at(102).right.free == 0.f); CHECK(at(110).right.free > 0.f); CHECK_FALSE(at(150).right.reach);
+  // the right never goes further than that on the far side, and has it again on its own before the left, down at its own, lets go
+  for (float d = 0; d <= 470; d += 1.f) CHECK(deg(at(d).right.at) < 31.5f);
+  CHECK(deg(at(196.1f).right.at) == doctest::Approx(-75).epsilon(0.01)); CHECK(at(196.1f).left.free == 0.f); CHECK(at(250).left.free > 0.9f);
+  // where both have it at once they are a hand's breadth apart, at the least
+  for (float d = 0; d <= 470; d += 1.f) if (at(d).left.free == 0.f && at(d).right.free == 0.f) CHECK(std::fabs(deg(at(d).left.at - at(d).right.at)) > 40.f);
   // no hand is ever carried further round on the rim than where it started from by half a turn: an arm goes no further
-  for (float d = 0; d <= 470; d += 1.f) for (const Hand& h : {at(d).left, at(d).right}) { CHECK(deg(h.at) < 146.f); CHECK(deg(h.at) > -73.f); }
+  for (float d = 0; d <= 470; d += 1.f) for (const Hand& h : {at(d).left, at(d).right}) { CHECK(deg(h.at) < 146.f); CHECK(deg(h.at) > -76.f); }
+  // at full lock, in every car, neither is left in the air
+  for (float d : {448.f, 450.f, 476.f}) for (float hurry : {0.f, 1.f}) { const HandPair h = handsOn(d * kDeg, home, hurry); CHECK(h.left.free == 0.f); CHECK(h.right.free == 0.f); }
   // held still, a hand is on the rim at one side or the other, not in the air (but in the act of changing)
   int air = 0;
   for (float d = 0; d < 470; d += 1.f) { const HandPair h = handsOn(d * kDeg, home, 0.f); air += h.left.free > 0.f || h.right.free > 0.f; }
