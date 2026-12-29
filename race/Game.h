@@ -47,6 +47,7 @@ namespace race {
 
 struct DriverKeys {
   bool up = false, down = false, left = false, right = false, handbrake = false;
+  bool clutch = false;  // the pedal down: the engine runs free, and bites when it comes up
   float padSteer = 0, padThrottle = 0, padBrake = 0;  // gamepad, used when non-zero
   bool padActive = false;
   bool mouse = false;    // the steering is where the mouse holds it (MouseSteer.h), unless a key steers
@@ -56,7 +57,8 @@ struct DriverKeys {
   FineKeyState fineKeys;
 };
 
-enum class CameraMode { Chase, Cockpit, Bonnet, Trackside };
+// Follow: the chase camera nearer, looking where the driver looks (in this order: the player's choice is kept by number)
+enum class CameraMode { Chase, Cockpit, Bonnet, Trackside, Follow };
 struct StartState {
   StartPhase phase = StartPhase::None;
   int lights = 0;            // red lights showing (0-5)
@@ -161,9 +163,9 @@ class Game {
   // 1, 2: air out of all four tyres and back in, a tenth of a bar a time, standing still
   void addAir(int tenths) { if (car_ && std::fabs(car_->speedMs()) < 0.5f) car_->addPressure(0.1f * float(tenths)); }
   bool diffLock() const { return diffLock_ && car_ && car_->spec().diffLockable; }
-  // C: the three views to drive from: behind the car, the driver's seat, over the bonnet. (The trackside camera is for films and for watching.)
+  // C: the views to drive from: behind the car, nearer and looking into the bend, the driver's seat, over the bonnet. (The trackside camera is for films and for watching.)
   void toggleCamera() {
-    cam_ = cam_ == CameraMode::Chase ? CameraMode::Cockpit : cam_ == CameraMode::Cockpit ? CameraMode::Bonnet : CameraMode::Chase;
+    cam_ = cam_ == CameraMode::Chase ? CameraMode::Follow : cam_ == CameraMode::Follow ? CameraMode::Cockpit : cam_ == CameraMode::Cockpit ? CameraMode::Bonnet : CameraMode::Chase;
   }
   void setCamera(CameraMode m) { cam_ = m; }
   void lookBack(bool held) { lookBack_ = held; }  // while a key is held, at once, in any of the three
@@ -228,6 +230,7 @@ class Game {
   void setToBeat(const TimesToBeat& t) { toBeat_ = t; }
   bool timing() const { return lap_.timing(); }
   int laps() const { return lap_.laps(); }
+  const es::CarConfig& config() const { return cfg_; }
   // help for the player (Guide.h): the line on the road, a hand on the steering. None on a 4x4 course
   void setHelp(bool line, bool steering);
   const Guide* guide() const { return showLine_ ? guide_.get() : nullptr; }
@@ -301,6 +304,7 @@ class Game {
   std::vector<CarSeen> seen_;  // the cars as the people see them
   int gearWanted_ = 1;
   AutoGears autoGears_;
+  float clutchPedal_ = 0.f;  // 1: down
   int regen_ = 2;
   float accum_ = 0, driverSteer_ = 0;
   CameraMode cam_ = CameraMode::Chase;

@@ -122,6 +122,8 @@ class Renderer {
   void setPaint(int index);
   void setDazed(float k) { dazed_ = k; }  // the driver's sight after a blow: 0 clear .. 1 (Daze.h)
   void setMotionBlur(bool on) { move_.on = on; }
+  // a photograph of a world standing still: blurred, if at all, by the speeds the cars had, the camera swung along with the player's
+  void setPhoto(bool on) { photo_ = on; }
   void setAdverts(int level);  // how many the player's own car carries (Livery::adverts)
   void setBareNumbers(bool on);  // numbers with no livery round them, on every car
   void setNumber(int n) { number_ = n; }  // the player's racing number, and its livery with it (Livery.h); 0: plain paint
@@ -392,6 +394,7 @@ class Renderer {
   void drawShade(const Mat4& proj);
   void noteMovement(const Camera&, const Mat4& proj, const RaceCar&, const DrawExtras&, double now);
   void drawBlur();
+  bool photo_ = false;
   float dazed_ = 0.f;
   unsigned dazeProg_ = 0, dazeTex_ = 0;
   void drawDazed();

@@ -12,6 +12,10 @@
 #pragma GCC diagnostic ignored "-Wsign-compare"
 #endif
 #include "stb/stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#define STBI_WRITE_NO_STDIO
+#include "stb/stb_image_write.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -29,6 +33,16 @@ EM_JS(int, es_decoded, (const char* path, unsigned char* to), {
 #endif
 
 namespace race {
+
+std::vector<uint8_t> pngOf(const std::vector<unsigned char>& px, int w, int h) {
+  std::vector<uint8_t> out;
+  if (w <= 0 || h <= 0 || px.size() < size_t(w) * h * 3) return out;
+  stbi_write_png_to_func([](void* to, void* data, int n) {
+    const auto* p = static_cast<const uint8_t*>(data);
+    static_cast<std::vector<uint8_t>*>(to)->assign(p, p + n);
+  }, &out, w, h, 3, px.data() + size_t(h - 1) * w * 3, -w * 3);
+  return out;
+}
 
 const std::vector<std::string>& carDetailLayers() {
   static const std::vector<std::string> l = {"carbon", "plastic", "brushed", "leather", "fabric",

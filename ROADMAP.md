@@ -32,7 +32,7 @@ Asked for by the owner:
     - [ ] Mouse steering is in (2026-12-28); how far the hand moves for full lock and how soft it is about the middle (`MouseSteer.h`) are priors: the owner to drive with it.
     - [ ] Gamepad: the basics are in (sticks, triggers, gears, camera). Left: everything else on it, rumble from the tyres, kerbs and ABS, and somebody to try it (no hardware here).
     - [ ] Steering wheel and pedals: as SDL joysticks, with force feedback from the front tyres' own aligning torque. No hardware here: needs a tester. In a browser: axes only, no force.
-    - [ ] Clutch: a pedal or a key, and an H-pattern gate. The car's physics has a clutch input already (`RaceInput::clutch`), but `Game.cpp` holds it at 1. Stalling, a missed gear, bump starts; "automatic clutch" stays the default.
+    - [ ] Clutch: a key opens it (2026-12-28; the gearbox still works its own besides). Left: a pedal's axis, an H-pattern gate, stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 
 - [ ] The single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
 
@@ -42,8 +42,8 @@ For later (the owner: "consider for future"):
 Not wanted (the owner, 2026-12-28): a cup of several races.
 
 Also wanted, after those:
-- [ ] Hear the engine: from the car menu, rev it, and see what makes its sound. A door to the sound lab.
-- [ ] Photo mode: stop, move the camera, choose the lens, save.
+- [ ] Hear the engine: R revs it in the menu, which then says what makes its sound (2026-12-28). Left: a button for it on a telephone, and a door to the sound lab.
+- [ ] Photo mode is in (2026-12-28). Left: focus (a sharp car before a soft background), a picture larger than the window, and photographs out of a replay.
 
 ## The game
 - [ ] Drift scoring: the computer's drifter to aim for the zones (DESIGN §16.26). Tried 2026-12-25 and taken out: bending the point they steer for toward each zone and clip

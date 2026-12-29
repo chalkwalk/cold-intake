@@ -22,7 +22,7 @@ void Debris::emit(SurfaceType surface, V3 p, V3 fwd, V3 vel, float slipSpeed, fl
   if (!(grass || gravel || snow) || loadShare <= 0.f) return;
   const float roll = len(vel);
   // particles a second: a few per metre rolled, many more per m/s of slip (prior)
-  const float rate = (grass ? 5.f * roll + 45.f * slipSpeed : 4.f * roll + 30.f * slipSpeed) * std::min(loadShare, 1.5f);
+  const float rate = (grass ? 5.f * roll + 90.f * slipSpeed : snow ? 6.f * roll + 45.f * slipSpeed : 4.f * roll + 30.f * slipSpeed) * std::min(loadShare, 1.5f);
   float& owed = carry_[grass ? 0 : 1];
   owed += rate * dt;
   const V3 up{0, 0, 1};
@@ -41,11 +41,17 @@ void Debris::emit(SurfaceType surface, V3 p, V3 fwd, V3 vel, float slipSpeed, fl
       const float r = rnd();
       // (a sliding tyre tears the turf out in clumps; the dust of dry ground is DustPlume's)
       k = r < 0.62f ? DebrisKind::Grass : r < 0.93f || slipSpeed < 2.f ? DebrisKind::Soil : DebrisKind::Turf;
-      size = k == DebrisKind::Grass ? 0.03f + 0.04f * rnd() : k == DebrisKind::Soil ? 0.01f + 0.03f * rnd() * rnd() : 0.05f + 0.06f * rnd();
+      size = k == DebrisKind::Grass ? 0.03f + 0.04f * rnd() : k == DebrisKind::Soil ? 0.004f + 0.028f * rnd() * rnd() * rnd() : 0.05f + 0.06f * rnd();
       life = 1.2f + 1.5f * rnd();
     } else if (snow) {
+      // most of what a tyre throws up of snow is fine: a low cloud behind each wheel, with crumbs and a few lumps in it (the shares: priors)
+      if (rnd() < 0.42f) {
+        spawn(DebrisKind::Powder, at + up * 0.06f, vel * (0.45f + 0.35f * rnd()) - fwd * kick * 0.7f + up * (0.5f + 1.3f * rnd()) * (0.6f + 0.12f * kick) + side * (rnd() - 0.5f) * (1.2f + 0.3f * kick),
+              0.6f + 0.9f * rnd(), 0.14f + 0.24f * rnd());
+        continue;
+      }
       k = DebrisKind::Snow;
-      size = 0.01f + 0.05f * rnd() * rnd() * (surface == SurfaceType::DeepSnow ? 2.f : 1.f);
+      size = 0.004f + 0.045f * rnd() * rnd() * rnd() * (surface == SurfaceType::DeepSnow ? 2.f : 1.f);
       life = 0.8f + rnd();
     } else if (surface == SurfaceType::Mud) {  // (wet clods, and no dust)
       k = DebrisKind::Mud;
@@ -112,11 +118,14 @@ void Debris::step(float dt, const std::function<float(float, float)>& groundZ, c
     if (!q.resting) {
       // drag as a share of speed per second: light clippings and dust slow
       // fast, stones carry (prior)
-      const float drag = q.kind == DebrisKind::Spray ? 3.0f : q.kind == DebrisKind::Dust ? 2.5f : q.kind == DebrisKind::Grass ? 1.8f : q.kind == DebrisKind::Soil || q.kind == DebrisKind::Turf || q.kind == DebrisKind::Water ? 0.6f : 0.2f;
+      const float drag = q.kind == DebrisKind::Spray || q.kind == DebrisKind::Powder ? 3.0f : q.kind == DebrisKind::Dust ? 2.5f : q.kind == DebrisKind::Grass ? 1.8f : q.kind == DebrisKind::Soil || q.kind == DebrisKind::Turf || q.kind == DebrisKind::Water ? 0.6f : 0.2f;
       q.v = q.v * std::max(0.f, 1.f - drag * dt);
       if (q.kind == DebrisKind::Spray) {
         q.v.z -= 1.5f * dt;  // a fine mist settles slowly
         q.size *= 1.f + 2.2f * dt;
+      } else if (q.kind == DebrisKind::Powder) {
+        q.v.z -= 1.2f * dt;
+        q.size += (1.6f / (1.f + 1.5f * q.age)) * dt;
       } else if (q.kind == DebrisKind::Dust) {
         q.v.z += (0.28f - 0.12f * q.age) * dt;  // dust lifts in the wake then settles softly
         q.size += (0.85f / (1.f + 0.6f * q.age)) * dt;  // expands quickly early, then drifts
@@ -145,7 +154,7 @@ void Debris::step(float dt, const std::function<float(float, float)>& groundZ, c
         } else {
           q.v = {0, 0, 0};
           if (q.kind == DebrisKind::Water) continue;
-          q.resting = q.kind != DebrisKind::Dust && q.kind != DebrisKind::Spray;
+          q.resting = q.kind != DebrisKind::Dust && q.kind != DebrisKind::Spray && q.kind != DebrisKind::Powder;
           if (q.resting && keep && keep(q)) continue;
         }
       }
@@ -160,6 +169,7 @@ float Debris::alpha(const DebrisParticle& q) {
   const float t = q.age / q.life;
   const float fade = t < 0.7f ? 1.f : std::max(0.f, (1.f - t) / 0.3f);
   if (q.kind == DebrisKind::Water) return 0.42f * fade * std::min(1.f, q.age / 0.05f);
+  if (q.kind == DebrisKind::Powder) return 0.5f * (1.f - t) * (1.f - t) * std::min(1.f, q.age / 0.03f);
   if (q.kind == DebrisKind::Spray) return 0.10f * fade * std::min(1.f, q.age / 0.1f);
   // (dust thins as it spreads into a soft translucent plume)
   return q.kind == DebrisKind::Dust ? 0.38f * fade * std::min(1.f, q.age / 0.18f) / (1.f + 0.55f * q.age) : fade;

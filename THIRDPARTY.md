@@ -6,7 +6,7 @@
 | [Dear ImGui](https://github.com/ocornut/imgui) | MIT | submodule, through chalkwalk-enginesound |
 | [nlohmann/json](https://github.com/nlohmann/json) | MIT | submodule, through chalkwalk-enginesound |
 | [doctest](https://github.com/doctest/doctest) (tests only) | MIT | submodule, through chalkwalk-enginesound |
-| [stb_image](https://github.com/nothings/stb) | public domain, or MIT | `race/third_party/stb` |
+| [stb_image, stb_image_write](https://github.com/nothings/stb) | public domain, or MIT | `race/third_party/stb` |
 | [Inter](https://rsms.me/inter/) | OFL-1.1 | `race/assets/fonts`, unaltered, with its licence |
 | Ground scans and plants from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) | CC0 1.0 | `race/assets/textures/SOURCES.md` lists each with its maker |
 | Stars from [Wikidata](https://www.wikidata.org) | CC0 1.0 | `race/assets/stars.txt` |

@@ -3,7 +3,7 @@
 //   cold-intake [preset.json]       (default: the car menu)
 // Headless checks: ES_SCREENSHOT=out.ppm (ES_SCREENSHOT_AFTER, default 4 s)
 // saves a frame and quits; ES_VIDEO=out.mp4 (ES_VIDEO_FRAMES, ES_VIDEO_FPS) films with sound; ES_AUTODRIVE=1 follows the centre line,
-// =lap a computer driver laps, and ES_WRECK=metres,degrees,seconds[,late] has them lose it there after a lap, `late` seconds straight on first (Game::chauffeur); ES_PRESSURE=front,rear tenths of a bar;
+// =lap a computer driver laps, and ES_WRECK=metres,degrees,seconds[,late] has them lose it there after a lap (on a stage, the first time there), `late` seconds straight on first (Game::chauffeur); ES_PRESSURE=front,rear tenths of a bar;
 // ES_START_S=metres starts that far round the lap; ES_OFF_ROAD=degrees,m/s leaves the road there; ES_LAMPS=brake,reverse
 // lights them; ES_GHOST_DEMO=1 draws a ghost beside the car; ES_MENU=1 shows the
 // car menu. With no preset given it starts at the menu. Best laps are kept in
@@ -18,7 +18,9 @@
 #include "Gl.h"
 #include "Threads.h"
 #include "Hud.h"
+#include "sim/EngineFacts.h"
 #include "sim/MouseSteer.h"
+#include "sim/PhotoCamera.h"
 #include "sim/QuickPlay.h"
 #include "sim/Textures.h"
 #include "sim/Fetched.h"
@@ -38,6 +40,7 @@
 #include <set>
 #include <thread>
 #include <cstdlib>
+#include <ctime>
 #include <memory>
 #include <cmath>
 #include <cstdio>
@@ -210,7 +213,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   ImGui::SetNextWindowBgAlpha(0.45f);
   ImGui::Begin("##keys", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
   if (gControls == 1) {
-    ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer  F1 details  Esc");
+    ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer  F1 details  Esc");
     // the keys the keyboard reports held, and where the pedals and wheel are
     const char* names[3][4] = {{"Q", "W", "E", "R"}, {"A", "S", "D", "F"}, {"M", ",", ".", "/"}};
     const bool* held[3] = {gFineSeen.throttle, gFineSeen.brake, gFineSeen.steer};
@@ -228,9 +231,9 @@ void keysLine(const Game& g, const Hud& h, float shown) {
     }
     ImGui::End();
   } else if (gControls == 2) {
-    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   (keys too: arrows, W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
+    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: arrows, W/S, A/Z)   T traction   Y stability   C view   B look back   R reset   Enter start   F1 details   Esc menu");
   } else {
-    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F1 details   Esc menu");
+    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F1 details   Esc menu");
   }
   if (g.car().spec().lowRange > 0.f) ImGui::TextUnformatted(g.car().spec().winchN > 0.f ? "V low range (at a walk)   L locks   I winch   1 / 2 tyres down / up (standing)" : "V low range (at a walk)   L locks   1 / 2 tyres down / up (standing)");
   ImGui::End();
@@ -353,8 +356,8 @@ struct Choices {
   int adverts = 1;            // how many adverts the player's race paint carries: 0 a few, 1 some, 2 covered (Livery.h)
   int blur = 1;               // motion blur (on unless switched off: the owner, 2026-12-27)
   int head = 0;               // the head in the cockpit view: 0 natural, 1 gentle, 2 still
-  int view = 0;               // to drive from (CameraMode): 0 behind, 1 the seat, 2 over the bonnet
-  int alone = 0;              // left alone at the menu: 0 a race to watch, quietly, 1 the same in silence, 2 nothing
+  int view = 0;               // to drive from (CameraMode): 0 behind, 1 the seat, 2 over the bonnet, 4 behind and looking into the bend
+  int alone = 0;              // left alone at the menu: 0 a race to watch, 1 the same in silence, 2 nothing
   int regen = 2;              // an electric car's lift-off regeneration (RaceInput::regen)
   int setup = 0;              // the car's setup (CarStyle.h Setup): 0 stock, 1 track, 2 rally, 3 drift
   std::string car;
@@ -399,7 +402,7 @@ Choices loadChoices(const std::string& dir) {
   c.livery = std::clamp(c.livery, 0, 4);
   c.adverts = std::clamp(c.adverts, 0, 2);
   c.head = std::clamp(c.head, 0, 2);
-  c.view = std::clamp(c.view, 0, 2);
+  if (c.view != int(CameraMode::Follow)) c.view = std::clamp(c.view, 0, 2);
   c.alone = std::clamp(c.alone, 0, 2);
   c.number = std::clamp(c.number, 1, 99);
   c.pressF = std::clamp(c.pressF, -kPressSteps, kPressSteps);
@@ -607,6 +610,46 @@ void writePpm(const char* path, int w, int h) {
   }
 }
 
+// photo mode: the picture as it stands, before anything is drawn over it. Into the player's pictures; a browser downloads it. What to tell them
+std::string savePhoto(int w, int h) {
+  std::vector<unsigned char> px(size_t(w) * h * 3), png;
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+#if ES_WEB
+  std::vector<unsigned char> four(size_t(w) * h * 4);  // (a browser reads four or none)
+  glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, four.data());
+  for (size_t i = 0; i < size_t(w) * h; ++i) std::copy(&four[4 * i], &four[4 * i] + 3, &px[3 * i]);
+#else
+  glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+#endif
+  png = pngOf(px, w, h);
+  char name[64];
+  const std::time_t t = std::time(nullptr);
+  std::strftime(name, sizeof name, "Cold Intake %Y-%m-%d %H.%M.%S.png", std::localtime(&t));
+  if (png.empty()) return "The picture could not be made";
+#if ES_WEB
+  EM_ASM({
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([HEAPU8.slice($0, $0 + $1)], { type: 'image/png' }));
+    a.download = UTF8ToString($2);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }, png.data(), int(png.size()), name);
+  return "Downloaded: " + std::string(name);
+#else
+  const char* own = SDL_getenv("ES_PHOTOS");  // (checks: a folder of their own)
+  const char* pictures = own ? own : SDL_GetUserFolder(SDL_FOLDER_PICTURES);
+  const fs::path dir = own ? fs::path(own) : pictures ? fs::path(pictures) / "Cold Intake" : fs::path(recordsDirectory()) / "photos";
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  fs::path to = dir / name;
+  for (int i = 2; fs::exists(to, ec); ++i) to = dir / (std::string(name, std::strlen(name) - 4) + " " + std::to_string(i) + ".png");
+  std::ofstream f(to, std::ios::binary);
+  f.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+  f.close();
+  return f ? "Saved: " + to.string() : "Could not write " + to.string();
+#endif
+}
+
 std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, int track, int paint, float hour, int weather, int oil, std::string& note) {
   char b[96];
   auto upper = [](std::string s) { if (!s.empty()) s[0] = char(std::toupper(s[0])); return s; };
@@ -637,7 +680,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                     {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", gBlur ? "On" : "Off"},
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
                     {"C", "Co-driver", gVoice == 1 ? "Shown only" : "Reads the stage out"},
-                    {"S", "Left alone", gAlone == 0 ? "Shows a race, quietly" : gAlone == 1 ? "Shows a race in silence" : "Stays at the menu"}}}};
+                    {"S", "Left alone", gAlone == 0 ? "Shows a race, with its sound" : gAlone == 1 ? "Shows a race in silence" : "Stays at the menu"}}}};
 }
 
 void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<MenuGroup>& groups, const MenuWalk& walk, std::string note, bool audioOk) {
@@ -847,6 +890,12 @@ int main(int argc, char** argv) {
   bool showDetails = SDL_getenv("ES_DETAILS") != nullptr;  // (F1; checks)
   float driving = 0.f;  // seconds since the menu
   bool paused = false;
+  // photo mode, while paused: the camera, what is held of it, and what became of the last picture
+  bool photo = false, photoTake = false, photoTurns = false, photoAims = false;
+  PhotoCamera photoCam;
+  std::string photoSaid;
+  float photoSaidFor = 0.f;
+  std::map<int64_t, ImVec2> photoFingers;
   int pauseRow = 0;
   // the best lap of this sitting by car and track (a restart begins a new Game)
   std::map<std::pair<std::string, int>, std::pair<float, GhostLap>> sitting;
@@ -1142,14 +1191,16 @@ int main(int argc, char** argv) {
   const bool noHud = SDL_getenv("ES_NO_HUD") != nullptr;  // (check aid: the scene alone)
   SDL_Gamepad* pad = nullptr;
   bool quit = false, showMixer = false;
+  float revved = 0.f;  // s more that the menu tells what makes the engine's sound
   bool mouseGo = false, mouseStop = false, mouseHand = false, mouseHeld = false, pauseNow = false;  // the buttons down; the pointer given up to the steering
   es::Meters meters;
   uint64_t last = SDL_GetTicksNS();
   const uint64_t start = last;
   if (autodrive) gamePtr->shiftUp();
   if (autodrive && std::string(SDL_getenv("ES_AUTODRIVE")) == "drift") gamePtr->shiftUp();
-  if (const char* v = SDL_getenv("ES_CAMERA"); v && (std::string(v) == "cockpit" || std::string(v) == "pillar")) gamePtr->toggleCamera();
+  if (const char* v = SDL_getenv("ES_CAMERA"); v && (std::string(v) == "cockpit" || std::string(v) == "pillar")) gamePtr->setCamera(CameraMode::Cockpit);
   if (const char* v = SDL_getenv("ES_CAMERA"); v && std::string(v) == "tv") gamePtr->setCamera(CameraMode::Trackside);
+  if (const char* v = SDL_getenv("ES_CAMERA"); v && std::string(v) == "follow") gamePtr->setCamera(CameraMode::Follow);
   if (const char* v = SDL_getenv("ES_CAMERA"); v && std::string(v) == "bonnet") gamePtr->setCamera(CameraMode::Bonnet);
   if (const char* v = SDL_getenv("ES_START_S")) gamePtr->placeAt(float(SDL_atof(v)));
   if (SDL_getenv("ES_STANDING")) gamePtr->standingStart(1u);  // checks: the grid under the lights
@@ -1174,7 +1225,7 @@ int main(int argc, char** argv) {
     inMenu = false;
     watching = true;
     shown = stopped = 0.f;
-    audio.synth.setMasterGain(gAlone == 0 ? 0.3f * gVolume : 0.f);  // (-10 dB: a prior)
+    audio.synth.setMasterGain(gAlone == 0 ? gVolume : 0.f);
   };
   // a lap watched again (Replay.h), as it was driven: its setup, weather and hour
   std::unique_ptr<Game> waiting;  // the drive it was watched from, waiting
@@ -1225,6 +1276,7 @@ int main(int argc, char** argv) {
     const auto it = sitting.find(here());
     if (it != sitting.end() && (best <= 0.f || it->second.first > best)) rows.push_back({"sitting", "Watch this session's best  " + fmtTime(it->second.first), ""});
     if (best > 0.f && !gamePtr->lap().ghost().empty()) rows.push_back({"best", "Watch your best  " + fmtTime(best), ""});
+    rows.push_back({"photo", "Take a photo", ""});
     rows.push_back({"menu", "Quit to the menu", ""});
     return rows;
   };
@@ -1335,7 +1387,24 @@ int main(int argc, char** argv) {
       beginRace();
     };
     auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
+    auto photograph = [&](bool on) {
+      photo = on;
+      photoTurns = photoAims = false;
+      photoFingers.clear();
+      photoSaid.clear();
+      renderer.setPhoto(on);
+      if (on) {
+        pause(true);
+        // (from outside, whatever they drove from: the seat's camera has none of the driver's own head)
+        const CameraMode was = gamePtr->cameraMode();
+        if (was != CameraMode::Trackside) gamePtr->setCamera(CameraMode::Chase);
+        const Camera c = gamePtr->camera();
+        photoCam.begin(gamePtr->car().pos(), c.eye, c.fovYDeg);
+        gamePtr->setCamera(was);
+      }
+    };
     auto pauseDo = [&](const std::string& what) {
+      if (what == "photo") { photograph(true); return; }
       if (what == "best") { watchBest(); return; }
       if (what == "sitting") { watchSitting(); return; }
       const LapTimer& lt = gamePtr->lap();
@@ -1397,7 +1466,24 @@ int main(int argc, char** argv) {
         SDL_GetWindowSize(win, &pw, &ph);
         const float fx = ev.tfinger.x * float(pw), fy = ev.tfinger.y * float(ph);
         const auto id = int64_t(ev.tfinger.fingerID);
-        if (paused) {
+        if (photo) {
+          // one finger goes round the car, two pinched come nearer, or move what is looked at
+          if (ev.type == SDL_EVENT_FINGER_DOWN) {
+            if (const MenuTap* tap = display.tapped(fx, fy)) { if (tap->key == "take") photoTake = true; else photograph(false); }
+            else photoFingers[id] = {fx, fy};
+          } else if (ev.type == SDL_EVENT_FINGER_MOTION && photoFingers.count(id)) {
+            const ImVec2 was = photoFingers[id];
+            const float dx = (fx - was.x) / float(ph), dy = (fy - was.y) / float(ph);
+            if (photoFingers.size() == 1) photoCam.turn(-3.f * dx, 2.f * dy);
+            else {
+              ImVec2 other = photoFingers.begin()->first == id ? std::next(photoFingers.begin())->second : photoFingers.begin()->second;
+              const float a = std::hypot(was.x - other.x, was.y - other.y), b = std::hypot(fx - other.x, fy - other.y);
+              if (a > 1.f && b > 1.f) photoCam.nearer(std::log(b / a));
+              photoCam.aim(-0.5f * dx, 0.5f * dy);
+            }
+            photoFingers[id] = {fx, fy};
+          } else photoFingers.erase(id);
+        } else if (paused) {
           if (ev.type == SDL_EVENT_FINGER_DOWN) if (const MenuTap* tap = display.tapped(fx, fy)) pauseDo(tap->key);
         } else if (!inMenu) {
           if (ev.type == SDL_EVENT_FINGER_DOWN) touch.down(id, fx, fy);
@@ -1457,6 +1543,34 @@ int main(int argc, char** argv) {
         else walk.keepWithin(rowsNow());
         continue;
       }
+      if (photo) {
+        if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) switch (ev.key.key) {
+          case SDLK_ESCAPE: case SDLK_P: case SDLK_BACKSPACE: photograph(false); break;
+          case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: photoTake = true; break;
+          case SDLK_X: switchBlur(); break;
+          default: break;
+        }
+        if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
+          case SDL_GAMEPAD_BUTTON_SOUTH: photoTake = true; break;
+          case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: photograph(false); break;
+          case SDL_GAMEPAD_BUTTON_WEST: switchBlur(); break;
+          default: break;
+        }
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID) {
+          if (const MenuTap* t = display.tapped(ev.button.x, ev.button.y)) { if (t->key == "take") photoTake = true; else photograph(false); }
+          else (ev.button.button == SDL_BUTTON_LEFT ? photoTurns : photoAims) = true;
+        }
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) (ev.button.button == SDL_BUTTON_LEFT ? photoTurns : photoAims) = false;
+        if (ev.type == SDL_EVENT_MOUSE_MOTION && ev.motion.which != SDL_TOUCH_MOUSEID) {
+          int pw = 1, ph = 1;
+          SDL_GetWindowSize(win, &pw, &ph);
+          const float dx = ev.motion.xrel / float(ph), dy = ev.motion.yrel / float(ph);
+          if (photoTurns) photoCam.turn(-3.f * dx, 2.f * dy);
+          if (photoAims) photoCam.aim(-dx, dy);
+        }
+        if (ev.type == SDL_EVENT_MOUSE_WHEEL) photoCam.nearer(0.1f * ev.wheel.y);
+        continue;
+      }
       if (paused) {
         const int n = int(pauseRows().size());
         int by = 0;
@@ -1505,6 +1619,7 @@ int main(int argc, char** argv) {
           case SDLK_F1: showDetails = !showDetails; break;
           case SDLK_F2: if (gControls == 1) showMixer = !showMixer; break;
           case SDLK_C: nextView(); break;
+          case SDLK_F: if (gControls != 1) photograph(true); break;
           case SDLK_O:
             choices.oil = (choices.oil + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
             keep();
@@ -1574,6 +1689,20 @@ int main(int argc, char** argv) {
       stopped = still || game.playerFinish() >= 0.f ? stopped + std::min(dt, 0.1f) : 0.f;
     }
 
+    if (photo) {
+      // held: round the car and up (arrows, the left stick), where it looks (WASD, the right stick), nearer and farther (R F, the triggers), the lens (Q E, the shoulders)
+      const bool* ks = SDL_GetKeyboardState(nullptr);
+      const auto held = [&](SDL_Scancode plus, SDL_Scancode minus) { return float(ks[plus]) - float(ks[minus]); };
+      const auto stick = [&](SDL_GamepadAxis a) { const float v = pad ? SDL_GetGamepadAxis(pad, a) / 32767.f : 0.f; return std::fabs(v) > 0.12f ? v : 0.f; };
+      const auto button = [&](SDL_GamepadButton b) { return pad && SDL_GetGamepadButton(pad, b) ? 1.f : 0.f; };
+      const float by = std::min(dt, 0.1f);
+      photoCam.turn(by * 1.2f * (held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) + stick(SDL_GAMEPAD_AXIS_LEFTX)), by * 0.8f * (held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) - stick(SDL_GAMEPAD_AXIS_LEFTY)));
+      photoCam.aim(by * 0.5f * (held(SDL_SCANCODE_D, SDL_SCANCODE_A) + stick(SDL_GAMEPAD_AXIS_RIGHTX)), by * 0.5f * (held(SDL_SCANCODE_W, SDL_SCANCODE_S) - stick(SDL_GAMEPAD_AXIS_RIGHTY)));
+      photoCam.nearer(by * (held(SDL_SCANCODE_R, SDL_SCANCODE_F) + stick(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - stick(SDL_GAMEPAD_AXIS_LEFT_TRIGGER)));
+      photoCam.longer(by * (held(SDL_SCANCODE_E, SDL_SCANCODE_Q) + button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) - button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)));
+      photoSaidFor -= dt;
+    }
+
     // a mouse that steers gives up its pointer while it does
     {
       const bool want = gControls == 2 && !gTouch && !inMenu && !paused && !watching && !carShow && !showMixer && !autodrive;
@@ -1595,7 +1724,14 @@ int main(int argc, char** argv) {
     // input
     DriverKeys k;
     if (carShow) { k.padActive = true; k.padBrake = 1.f; k.handbrake = true; }
-    else if (inMenu) k.padActive = true;  // (no input: the car idles in the showroom)
+    else if (inMenu) {  // the car idles in the showroom, and revs while R or a gamepad's trigger is held
+      k.padActive = true;
+      k.padBrake = 1.f;
+      static const bool always = SDL_getenv("ES_REV") != nullptr;  // (checks)
+      const float pull = pad ? SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.f : 0.f;
+      k.padThrottle = always || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_R] ? 1.f : pull > 0.04f ? pull : 0.f;
+      revved = k.padThrottle > 0.f ? 5.f : revved - dt;
+    }
     else {
     const bool* ks = SDL_GetKeyboardState(nullptr);
     if (gControls == 1) {
@@ -1624,6 +1760,7 @@ int main(int argc, char** argv) {
         k.down = k.down || mouseStop;
       }
     }
+    k.clutch = ks[SDL_SCANCODE_LSHIFT] || (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK));
     if (pad) {
       const float sx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.f;
       const float rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.f;
@@ -1771,6 +1908,18 @@ int main(int argc, char** argv) {
     if (game.cameraMode() == CameraMode::Cockpit && !inMenu) c.hearing = game.dazedHearing();
     c.rain = game.rainOnCar();
     c.echoes = game.echoes();
+    if (game.cameraMode() == CameraMode::Trackside && !inMenu) {
+      // as television does: heard from where the camera stands, theirs as the others' (below), coming, passing and going
+      const Camera tv = game.camera();
+      const V3 f = norm(V3{tv.at.x - tv.eye.x, tv.at.y - tv.eye.y, 0.f}), d = car.pos() - tv.eye, v = car.vel();
+      c.beside = {true, d.x * f.x + d.y * f.y, -d.x * f.y + d.y * f.x, d.z, v.x * f.x + v.y * f.y, -v.x * f.y + v.y * f.x, v.z};
+      {
+        const TrackHit h = game.track().query(tv.eye.x, tv.eye.y);
+        c.beside.near = len(tv.eye - game.track().centre(h.s));
+      }
+      c.echoes = game.echoesOf(car, tv.eye, f);
+      for (int k = 0; k < c.echoes.n; ++k) c.echoes.e[k].z = d.z;
+    }
     audio.synth.setControls(c);
     // the co-driver reads the road out
     if ((game.lap().stage() || game.field().timed()) && !choices.voice) bringVoice();
@@ -1787,6 +1936,13 @@ int main(int argc, char** argv) {
     audio.synth.setListener(game.cameraMode() != CameraMode::Cockpit ? es::ListenerPos::ExteriorRear : es::ListenerPos::Cabin);
     audio.synth.setEar(game.style().eye.x, game.style().eye.y, game.style().eye.z);
     audio.synth.setClosed(game.style().closed);
+    {
+      const Damage& d = game.car().damage();
+      unsigned open = 0;
+      const Pane panes[es::Listener::kPanes] = {Pane::Rear, Pane::FrontLeft, Pane::FrontRight, Pane::BackLeft, Pane::BackRight};
+      for (int i = 0; i < es::Listener::kPanes; ++i) if (d.gone(panes[i])) open |= 1u << i;
+      audio.synth.setOpen(open);
+    }
     audio.synth.setMounts(car.spec().engineMounts, car.spec().bushes);
     audio.synth.pollConfig();
 
@@ -1797,7 +1953,13 @@ int main(int argc, char** argv) {
     ImGui::NewFrame();
     gRefsPending = refs.pending();
     display.setMainBeam(renderer.mainBeam());
-    if (inMenu) { std::string note; const auto groups = groupsNow(note); menu(display, cars, sel, groups, walk, note, audioOk); } else if (paused) display.pauseMenu(pauseRows(), pauseRow);
+    if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); } else if (photo) {
+      char set[96];
+      std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s", photoCam.lens(), photoCam.distance(), gBlur ? "movement blurred" : "sharp");
+      display.photo(set, gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   X: blur   Enter: take   Esc: back",
+                    photoSaidFor > 0.f ? photoSaid.c_str() : "");
+    }
+    else if (paused) display.pauseMenu(pauseRows(), pauseRow);
     else if (watching && heldChoices) {
       const Replay& r = *game.replaying();
       display.showNote((replayTitle + "     now " + fmtTime(r.time())).c_str(), std::max(1.f - r.time() / 0.5f, 1.f - (r.duration() - r.time()) / 0.5f), gTouch ? "Tap to go back" : "C: another camera     any other key: back");
@@ -1829,6 +1991,13 @@ int main(int argc, char** argv) {
       cam.at = car.pos() + V3{1.5f * std::sin(a), -1.5f * std::cos(a), 0.05f};
       cam.up = {0, 0, 1};
       cam.fovYDeg = 45;
+    }
+    if (photo) {
+      cam = Camera{};
+      cam.eye = photoCam.eye([&](float x, float y) { return game.track().query(x, y).height; });
+      cam.at = photoCam.at();
+      cam.fovYDeg = photoCam.fovYDeg();
+      cam.nearPlane = 0.2f;
     }
     if (const char* v = SDL_getenv("ES_CAMERA"); v && std::string(v) == "top") {
       // overview for checks: above the circuit's middle, looking down
@@ -1963,6 +2132,9 @@ int main(int argc, char** argv) {
           const V3 d = r.car->pos() - cam.eye;
           es::OtherCar& o = heard.car[i];
           o.x = d.x * f.x + d.y * f.y; o.y = -d.x * f.y + d.y * f.x; o.z = d.z;
+          V3 v = r.car->vel();
+          if (game.cameraMode() != CameraMode::Trackside) v = v - car.vel();  // (every other view goes along with the car)
+          o.vx = v.x * f.x + v.y * f.y; o.vy = -v.x * f.y + v.y * f.x; o.vz = v.z;
           o.rpm = r.car->engineRpm(); o.load = r.car->engine().load; 
           {
             // foot off (a crackle map keeps the fuel and fires it late: its table's closed throttle has that), or down with the fuel or spark cut
@@ -2010,7 +2182,7 @@ int main(int argc, char** argv) {
     renderer.setBareNumbers(gLivery == 3);
     renderer.setAdverts(choices.adverts);
     renderer.setNumber(gLivery == 1 || gLivery == 3 || (gLivery == 0 && game.competing()) || (gLivery == 4 && game.racing()) ? gNumber : 0);
-    ex.ghost = game.ghostVisible();
+    ex.ghost = game.ghostVisible() && !photo;
     if (ex.ghost) ex.ghostPose = game.ghostPose();
     if (SDL_getenv("ES_GHOST_DEMO")) {  // checks: a ghost beside the car, to its right
       ex.ghost = true;
@@ -2049,12 +2221,14 @@ int main(int argc, char** argv) {
     renderer.setDipped(dipped);
     renderer.setDaylight(daylightAt(choices.hour), dipped ? 1.5f : 2.7f, car.spec().lampPod);
     if (shot || vidPath) renderer.setClock(double(now - start) * 1e-9);
-    renderer.setDazed(game.cameraMode() == CameraMode::Cockpit && !inMenu ? game.dazedSight() : 0.f);
+    renderer.setDazed(game.cameraMode() == CameraMode::Cockpit && !inMenu && !photo ? game.dazedSight() : 0.f);
     if (static const char* held = std::getenv("ES_DAZED"); held) renderer.setDazed(float(std::atof(held)));  // (to look at it, and time it)
     renderer.beginFrame(w, h);
-    renderer.setGuide(game.guide() ? game.guide()->paint(car) : std::vector<float>{});
+    renderer.setGuide(game.guide() && !photo ? game.guide()->paint(car) : std::vector<float>{});
     renderer.draw(cam, car, game.skids(), w, h, ex);
     renderer.endFrame();
+    if (photoTake && photo) { photoSaid = savePhoto(w, h); photoSaidFor = 6.f; }
+    photoTake = false;
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
     if (vidPath && !quit) {

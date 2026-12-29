@@ -11,13 +11,21 @@ title: Driving
 | Throttle, brake | Up, Down (or W, S) | triggers |
 | Gear up, down | A, Z | shoulder buttons |
 | Handbrake | Space | bottom button |
+| Clutch | hold left Shift | hold the left stick in |
 | Next view | C | top button |
 | Look back | hold Tab | hold the right stick in |
 | Back on the track | R | Back |
 | Start again from the lights | G | left button |
 | Pause | Esc | Start |
+| Take a photo | F | in the pause menu |
 | Dip the headlamps | J | |
 | Traction control, stability control | T, Y | |
+
+## Views
+
+**C** goes round four: behind the car; nearer behind it, looking into the bend as a driver does; the driver's seat; over the bonnet.
+
+From the seat, a broken window can be heard: the wind and the cars on that side come in.
 
 ## Help, if you want it
 

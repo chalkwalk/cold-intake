@@ -5,7 +5,7 @@ title: The menu
 
 # The menu
 
-Up and Down go through the rows, Left and Right change them; a mouse, a gamepad or a finger will do too. **Enter** drives. **Q** is quick play.
+Up and Down go through the rows, Left and Right change them; a mouse, a gamepad or a finger will do too. **Enter** drives. **Q** is quick play. Hold **R** to rev the car: the menu tells you what makes its sound.
 
 - **Track**: the place, the hour, the weather.
 - **Car**: which one, its paint, number and adverts; its **setup** (stock, track, rally, drift, where they suit the car) and tyre pressures.
@@ -25,7 +25,8 @@ novice do. The next one to beat is above the lap time, and the menu's list of ca
 ### Watch it again
 
 Press Esc after a good lap and choose **Watch your best**, or press **W** in the menu. You see it from the trackside cameras; **C** changes to the views
-from the car. It is driven again as you drove it, so it sounds as it did.
+from the car. It is driven again as you drove it, so it sounds as it did; from the trackside
+you hear it from where the camera stands, coming, passing and going.
 
 ## A race
 

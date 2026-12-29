@@ -4583,22 +4583,33 @@ void main() {
 const char* kDebrisVs = R"(#version 330 core
 )" ES_CLOUD_SHADE R"(out float vSunHere;
 layout(location=0) in vec3 aPos; layout(location=1) in float aSize; layout(location=2) in float aKind;
-layout(location=3) in float aAlpha; layout(location=4) in float aSeed; layout(location=5) in float aTurn;
-uniform mat4 uVp; uniform float uScale; uniform vec3 uEye;
-flat out float vKind, vAlpha, vSeed, vTurn, vPx; out vec3 vWorld;
+layout(location=3) in float aAlpha; layout(location=4) in float aSeed; layout(location=5) in float aTurn; layout(location=6) in vec3 aVel;
+uniform mat4 uVp; uniform float uScale, uShut; uniform vec3 uEye; uniform vec2 uSize;
+flat out float vKind, vAlpha, vSeed, vTurn, vPx, vLong; out vec3 vWorld; out vec2 vAt; flat out vec2 vWay;
 void main() {
+  // a square facing the eye; what is solid is drawn out along the way it flies while the shutter is open (uShut, s)
   gl_Position = uVp * vec4(aPos, 1.0);
-  float px = uScale * aSize / max(gl_Position.w, 0.1);
-  gl_PointSize = clamp(px, 1.0, 220.0);
+  float px = uScale * aSize / max(gl_Position.w, 0.1), half_ = 0.5 * clamp(px, 1.0, 900.0);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  bool puff = aKind > 2.5 && aKind < 4.5 || aKind > 7.5;
+  vec4 was = uVp * vec4(aPos - aVel * uShut, 1.0);
+  vec2 way = puff || was.w < 0.1 || gl_Position.w < 0.1 ? vec2(0.0) : (gl_Position.xy / gl_Position.w - was.xy / was.w) * 0.5 * uSize;
+  float far = min(length(way), 160.0);
+  vWay = far > 0.01 ? normalize(way) : vec2(1.0, 0.0);
+  vLong = 0.5 * far / half_;  // half the streak, in half sizes
+  vAt = corner * vec2(1.0 + vLong, 1.0);
+  vec2 mid = far > 0.01 ? -0.5 * vWay * far : vec2(0.0);
+  gl_Position.xy += (mid + (vWay * vAt.x + vec2(-vWay.y, vWay.x) * vAt.y) * half_) * 2.0 / uSize * gl_Position.w;
   vSunHere = cloudShade(aPos.xy);
   vKind = aKind; vWorld = aPos; vSeed = aSeed; vTurn = aTurn; vPx = max(px, 1.0);
   // under a pixel across: fade with coverage; dust/spray fade gently near the lens
   vAlpha = aAlpha * clamp(px, 0.0, 1.0);
-  if (aKind > 2.5 && aKind < 4.5) vAlpha *= smoothstep(1.0, 3.2, length(aPos - uEye));
+  if (aKind > 2.5 && aKind < 4.5 || aKind > 8.5) vAlpha *= smoothstep(1.0, 3.2, length(aPos - uEye));
+  vAlpha /= 1.0 + 0.8 * vLong;  // (it is before each place on its way for a part of the time only)
 })";
 // (after the plants' own functions, as kPeopleMain: a clipping is lit as the turf it was cut from)
 const char* kDebrisMain = R"(
-flat in float vKind, vAlpha, vSeed, vTurn, vPx;
+flat in float vKind, vAlpha, vSeed, vTurn, vPx, vLong; in vec2 vAt; flat in vec2 vWay;
 float sunOne(vec3 p) {
   float s = 1.0;
   vec4 l = uLightVpNear * vec4(p, 1.0);
@@ -4610,7 +4621,8 @@ float sunOne(vec3 p) {
   return s;
 }
 void main() {
-  vec2 d = gl_PointCoord * 2.0 - 1.0;
+  vec2 l = vec2(sign(vAt.x) * max(abs(vAt.x) - vLong, 0.0), vAt.y), d = vWay * l.x + vec2(-vWay.y, vWay.x) * l.y;
+  d.y = -d.y;  // (down)
   float ca = cos(vTurn), sa = sin(vTurn);
   vec2 rd = vec2(ca * d.x - sa * d.y, sa * d.x + ca * d.y), at = rd * 2.4 + vec2(vSeed * 17.3, vSeed * 31.7);
   int k = int(vKind + 0.5);
@@ -4625,6 +4637,16 @@ void main() {
     a *= pow(1.0 - max(e, 0.0), 1.65) * (0.60 + 0.65 * n1);
     alb = k == 3 ? mix(vec3(0.40, 0.335, 0.25), vec3(0.52, 0.45, 0.35), n1) : vec3(0.80, 0.82, 0.85);
     sun = 0.62;
+    n = vec3(0.0, 0.0, 1.0);
+  } else if (k == 9) {
+    // powder snow: a cloud with an edge that breaks up, grains in it, white in the sun and blue where it is thick and turned away
+    vec2 s = rd + vec2(vSeed * 41.0, vSeed * 67.0);
+    float n1 = vnF(s * 1.6), n2 = vnF(s * 4.3 + 3.1), n3 = vnF(s * 13.0 + 9.7), e = length(d) + 0.5 * (n1 - 0.5) + 0.28 * (n2 - 0.5);
+    a *= (1.0 - smoothstep(0.15, 0.95, e)) * (0.55 + 0.5 * n2) * (0.7 + 0.6 * n3);
+    if (a < 0.006) discard;
+    alb = vec3(0.86, 0.88, 0.91);
+    float through = pow(max(dot(-v, sunDir), 0.0), 4.0);  // (toward the sun it glows)
+    sun = 0.55 + 0.30 * clamp(-d.y + 0.8 * (n1 - 0.5), -1.0, 1.0) + 0.7 * through;
     n = vec3(0.0, 0.0, 1.0);
   } else if (k == 8) {
     // water in the air: threads and drops, finer toward its edge, brown with the ford's silt and white where it is thin
@@ -4659,7 +4681,7 @@ void main() {
                  : clamp(dot(n, sunDir) * 0.6 + 0.4, 0.0, 1.0);  // (crumbly: its lit side shows past its edge)
     around = 0.9;
   }
-  alb *= k == 4 || k == 6 || k == 8 ? 1.0 : mix(1.0, 0.55, uWet);
+  alb *= k == 4 || k == 6 || k >= 8 ? 1.0 : mix(1.0, 0.55, uWet);
   float lamp = floodLight(vWorld, vec3(0.0, 0.0, 1.0)) + 0.6 * headLight(vWorld, v);
   vec3 c = alb * (around * mix(0.68, 0.92, uRain) * skyAmbF(n) + 0.92 * sun * sunOne(vWorld) * uSunCol + lamp);
   frag = vec4(toDispF(c), a);
@@ -5593,6 +5615,24 @@ const char* kBlurFs = R"(
 uniform sampler2D uPicture, uMove; uniform vec2 uSize; out vec4 frag;
 uniform vec4 uReach[8], uGo[8];  // each car: the part of the picture it sweeps while the shutter is open; its movement (z: 1 if any)
 const int kTaps = 8;
+// a car's shade on the ground here, evened out over a few pixels where a car is near: each blade of grass has its own, and a clod in the air
+// has none, and put back as they were they stood sharp in ground that is smeared
+float shadeHere(float a) {
+  bool near_ = false;
+  for (int k = 0; k < uCars; ++k) {
+    vec2 wide = 0.35 * (uReach[k].zw - uReach[k].xy);
+    near_ = near_ || (all(greaterThan(vUv, uReach[k].xy - wide)) && all(lessThan(vUv, uReach[k].zw + wide)));
+  }
+  if (!near_) return a;
+  float sum = a, n = 1.0, r = uSize.y / 1080.0;
+  for (int i = 0; i < 12; ++i) {
+    float t = 2.39996 * float(i);  // (a sunflower's spiral)
+    vec2 uv = vUv + vec2(cos(t), sin(t)) * (2.0 + 0.5 * float(i)) * r / uSize;
+    if (texture(uMove, uv).z > 0.5) continue;
+    sum += min(texture(uPicture, uv).a, 1.0); n += 1.0;
+  }
+  return sum / n;
+}
 // what is at this pixel, along its own movement
 vec3 behind(vec4 m, float off) {
   vec4 px = texture(uPicture, vUv);
@@ -5634,7 +5674,7 @@ vec3 behind(vec4 m, float off) {
     if (max(c.r, max(c.g, c.b)) > most && m.z > 0.5) continue;
     sum += c * c; n += 1.0;  // (light adds up linearly; 2 is near enough the display's 2.2)
   }
-  return n > 0.0 ? sqrt(sum / n) * (m.z < 0.5 ? px.a : 1.0) : own;
+  return n > 0.0 ? sqrt(sum / n) * (m.z < 0.5 ? shadeHere(px.a) : 1.0) : own;
 }
 void main() {
   vec4 m = texture(uMove, vUv);
@@ -5666,11 +5706,12 @@ constexpr float kShutter = 1.f / 60.f;  // s: a 180 degree shutter at 30 picture
 void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& player, const DrawExtras& ex, double now) {
   Move& m = move_;
   if (!m.on) { m.valid = false; m.at = -1.0; m.cars.clear(); return; }
-  const float dt = float(now - m.at);
+  const float dt = photo_ ? kShutter : float(now - m.at);
   const V3 fwd = norm(cam.at - cam.eye);
   const Mat4 turn = Mat4::lookAt({0, 0, 0}, cam.at - cam.eye, cam.up);
   // a cut (another camera, a car put back on the track) is not a movement
   m.valid = m.at >= 0.0 && dt > 1e-4f && dt < 0.15f && len(cam.eye - m.eye) < 150.f * dt && dot(fwd, m.fwd) > 0.9f;
+  if (photo_) { m.valid = true; m.eye = cam.eye - player.vel() * dt; m.turn = turn; }
   m.share = m.valid ? kShutter / dt : 0.f;
   m.inv = inverse(proj * turn);
   m.still = proj * m.turn * Mat4::translate(cam.eye - m.eye);
@@ -5686,7 +5727,7 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
     seen[c.car] = is;
     if (m.n == 8 || !m.valid) continue;
     const auto it = m.cars.find(c.car);
-    const Moving was = it != m.cars.end() && len(it->second.pos - is.pos) < 150.f * dt ? it->second : is;
+    const Moving was = photo_ ? Moving{is.pos - c.car->vel() * dt, is.rot} : it != m.cars.end() && len(it->second.pos - is.pos) < 150.f * dt ? it->second : is;
     const int k = m.n++;
     const V3 rel = is.pos - cam.eye;
     const M3 back = is.rot.transpose();
@@ -5695,7 +5736,10 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
     const bool open = c.style->body == "formula";
     const float x0 = open ? -2.5f : ms.footMin.x - 0.05f, x1 = open ? 2.75f : ms.footMax.x + 0.05f;
     const float y = open ? 0.95f : std::max(ms.footMax.y, 0.5f * c.style->track + 0.2f) + 0.05f;
-    const V3 lo{x0 + mid, -y, 0.04f - cg}, hi{x1 + mid, y, (open ? 1.15f : 1.8f) - cg};
+    // (soft ground stands above the tyres' feet, which sink in: taken for the car's own it was left sharp under it, in a smeared field)
+    bool soft = false;
+    for (int i = 0; i < 4; ++i) soft = soft || (c.car->wheel(i).grounded && !sealed(c.car->wheel(i).surface) && c.car->wheel(i).surface != SurfaceType::Rock);
+    const V3 lo{x0 + mid, -y, (soft ? 0.15f : 0.04f) - cg}, hi{x1 + mid, y, (open ? 1.15f : 1.8f) - cg};
     const float ball[4] = {rel.x, rel.y, rel.z, 12.f};
     std::copy(ball, ball + 4, m.ball + 4 * k);
     const float l[4] = {lo.x, lo.y, lo.z, 0.f}, h[4] = {hi.x, hi.y, hi.z, 0.f};
@@ -5744,7 +5788,7 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
       std::copy(a, a + 4, m.hub + 4 * m.wheels);
       std::copy(b, b + 4, m.axle + 4 * m.wheels);
       // (past the gap between five spokes it is all one blur)
-      m.foot[m.wheels] = 0.012f - (w.grounded ? len(w.centre - w.contact) : r);  // (from the hub, the car's own way up)
+      m.foot[m.wheels] = (w.grounded && !sealed(w.surface) && w.surface != SurfaceType::Rock ? 0.06f : 0.012f) - (w.grounded ? len(w.centre - w.contact) : r);  // (from the hub, the car's own way up)
       m.spin[m.wheels++] = std::clamp(w.omega * kShutter, -1.2566f, 1.2566f);
     }
   }
@@ -6348,14 +6392,15 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
   glGenBuffers(1, &debrisVbo_);
   glBindVertexArray(debrisVao_);
   glBindBuffer(GL_ARRAY_BUFFER, debrisVbo_);
-  glBufferData(GL_ARRAY_BUFFER, (Debris::kCapacity + Strewn::kCapacity) * 8 * sizeof(float), nullptr, GL_STREAM_DRAW);
-  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
-  glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
-  glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(4 * sizeof(float)));
-  glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(5 * sizeof(float)));
-  glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
-  glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(7 * sizeof(float)));
-  for (int a = 0; a < 6; ++a) glEnableVertexAttribArray(a);
+  glBufferData(GL_ARRAY_BUFFER, (Debris::kCapacity + Strewn::kCapacity) * 11 * sizeof(float), nullptr, GL_STREAM_DRAW);
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)0);
+  glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(3 * sizeof(float)));
+  glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(4 * sizeof(float)));
+  glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(5 * sizeof(float)));
+  glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(6 * sizeof(float)));
+  glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(7 * sizeof(float)));
+  glVertexAttribPointer(6, 3, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)(8 * sizeof(float)));
+  for (int a = 0; a < 7; ++a) { glEnableVertexAttribArray(a); glVertexAttribDivisor(GLuint(a), 1); }
   glBindVertexArray(0);
   uShadowVp_ = glGetUniformLocation(shadowProg_, "uVp");
   glGenVertexArrays(1, &shadowVao_);
@@ -10563,15 +10608,18 @@ void Renderer::drawCrumbs(const GlassCrumbs& g, const Mat4& vp, V3 eye, int w, i
 void Renderer::drawDebris(const Debris* d, const Strewn* lie, const Mat4& vp, float pxPerRad, V3 eye) {
   static std::vector<float> buf;
   buf.clear();
+  GLint view[4];
+  glGetIntegerv(GL_VIEWPORT, view);
+  const float size[2] = {float(view[2]), float(view[3])};
   if (lie)
     for (const Strewn::Piece& q : lie->all()) {
       const V3 o = q.p - eye;
-      if (dot(o, o) < 60.f * 60.f) buf.insert(buf.end(), {q.p.x, q.p.y, q.p.z, q.size, float(int(q.kind)), 1.f, q.seed, 6.2831853f * q.seed});
+      if (dot(o, o) < 60.f * 60.f) buf.insert(buf.end(), {q.p.x, q.p.y, q.p.z, q.size, float(int(q.kind)), 1.f, q.seed, 6.2831853f * q.seed, 0.f, 0.f, 0.f});
     }
   if (d) for (const DebrisParticle& q : d->particles()) {
     const float a = Debris::alpha(q);
     if (a <= 0.f) continue;
-    buf.insert(buf.end(), {q.p.x, q.p.y, q.p.z, q.size, float(int(q.kind)), a, q.seed, q.turn});
+    buf.insert(buf.end(), {q.p.x, q.p.y, q.p.z, q.size, float(int(q.kind)), a, q.seed, q.turn, q.v.x, q.v.y, q.v.z});
   }
   if (buf.empty()) return;
   glBindBuffer(GL_ARRAY_BUFFER, debrisVbo_);
@@ -10580,15 +10628,18 @@ void Renderer::drawDebris(const Debris* d, const Strewn* lie, const Mat4& vp, fl
   setFoliageLight(debrisProg_, eye, 0.f, 0.f);
   glUniformMatrix4fv(glGetUniformLocation(debrisProg_, "uVp"), 1, GL_FALSE, vp.m);
   glUniform1f(glGetUniformLocation(debrisProg_, "uScale"), pxPerRad);
-  glEnablePointSize(true);
+  glUniform2f(glGetUniformLocation(debrisProg_, "uSize"), size[0], size[1]);
+  glUniform1f(glGetUniformLocation(debrisProg_, "uShut"), move_.on ? kShutter : 0.25f * kShutter);
   glEnable(GL_BLEND);
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, move_.on ? GL_ONE : GL_ZERO, move_.on ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
   glDepthMask(GL_FALSE);
+  const bool cull = glIsEnabled(GL_CULL_FACE);
+  glDisable(GL_CULL_FACE);
   glBindVertexArray(debrisVao_);
-  glDrawArrays(GL_POINTS, 0, GLsizei(buf.size() / 8));
+  glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(buf.size() / 11));
+  if (cull) glEnable(GL_CULL_FACE);
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
-  glEnablePointSize(false);
   glUseProgram(prog_);
   setLightUniforms(prog_);
 }

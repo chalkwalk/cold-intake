@@ -659,7 +659,8 @@ void Hud::map(const Game& g) {
   for (const ImVec2& u : unit) pts.push_back({o.x + u.x * size, o.y + u.y * size});
   const ImDrawFlags shut = tr.kind() == TrackKind::Rally ? 0 : ImDrawFlags_Closed;
   dl()->AddPolyline(pts.data(), int(pts.size()), plate(0.65f), shut, 9.f * k);
-  // (a stage: as far as its finish)
+  // (a stage: as far as its finish; the road on from there grey, not left to its dark edging, which a dark dashboard hides)
+  if (g.lap().stage()) dl()->AddPolyline(pts.data(), int(pts.size()), IM_COL32(128, 134, 142, 255), shut, 2.5f * k);
   const int bright = g.lap().stage() ? std::min(int(g.lap().run() / 10.f) + 1, int(pts.size())) : int(pts.size());
   dl()->AddPolyline(pts.data(), bright, kInk, shut, 3.5f * k);
   for (int i = 0; i < g.lap().sectors(); ++i) {
@@ -763,7 +764,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
   quick.key = "Q";
   place({qx, dy, qx + dw, dy + dh}, quick);
   float kx = qx + dw + 18.f * k;
-  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"W", "watch your best lap"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
+  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"W", "watch your best lap"}, std::pair{"R", "hold to rev"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
     if (key[0] == 'W' && cars[size_t(sel)].best <= 0.f) continue;
     const float from = kx;
     kx += keyCap(key, kx, dy + 0.5f * dh) + 7.f * k;
@@ -771,7 +772,11 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
     if (key[0] == 'W') { MenuTap t; t.key = key; place({from, dy, kx + textWidth(small_, 13.f * k, what), dy + dh}, t); }
     kx += textWidth(small_, 13.f * k, what) + 18.f * k;
   }
-  if (!note.empty()) text(small_, 14.f * k, {x, dy - 14.f * k}, kAmber, note.c_str(), 0.f, true);
+  if (!note.empty()) {
+    const float ny = dy - 18.f * k;
+    dl()->AddRectFilled({x, ny - 12.f * k}, {x + textWidth(small_, 14.f * k, note.c_str()) + 20.f * k, ny + 12.f * k}, plate(0.72f), 4.f * k);
+    text(small_, 14.f * k, {x + 10.f * k, ny}, kAmber, note.c_str(), 0.f, true);
+  }
 }
 
 // what the thumbs have hold of
@@ -861,6 +866,28 @@ void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
     t.at = {x, y, x + w, y + h};
     taps_.push_back(t);
   }
+}
+
+void Hud::photo(const char* set, const char* keys, const char* said) {
+  const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
+  taps_.clear();
+  const float w = 130.f * u, h = 48.f * u, edge = 20.f * u, gap = 8.f * u;
+  float x = W - edge - w;
+  for (const auto& [key, name] : {std::pair{"take", "TAKE"}, std::pair{"back", "BACK"}}) {
+    const TouchRect at{x, H - edge - h, x + w, H - edge};
+    const bool take = key[0] == 't';
+    dl()->AddRectFilled({at.x0, at.y0}, {at.x1, at.y1}, take ? kAmber : plate(0.7f), 6.f * u);
+    text(mid_, 19.f * u, {x + 0.5f * w, H - edge - 0.5f * h}, take ? IM_COL32(20, 20, 22, 255) : kInk, name, 0.5f);
+    MenuTap t;
+    t.key = key;
+    t.at = at;
+    taps_.push_back(t);
+    x -= w + gap;
+  }
+  text(big_, 26.f * u, {edge, edge + 14.f * u}, kInk, "PHOTO", 0.f, true);
+  text(mid_, 17.f * u, {edge, edge + 44.f * u}, kInk, set, 0.f, true);
+  if (*said) text(mid_, 17.f * u, {edge, H - edge - (*keys ? 40.f : 14.f) * u}, kAmber, said, 0.f, true);
+  if (*keys) text(mid_, 15.f * u, {edge, H - edge - 12.f * u}, kInk, keys, 0.f, true);
 }
 
 const MenuTap* Hud::tapped(float x, float y) const {

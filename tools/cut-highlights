@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """cut-highlights DIR OUT.mp4 [CUTS]: the highlights film from tools/film-highlights' scenes in DIR. CUTS (tools/highlights.txt): a line
-for each piece: scene, from, to (s), and a caption for the first of a scene's. Each scene's sound is brought to one loudness."""
+for each piece: scene, from, to (s), and a caption for the first of a scene's. Each scene's sound is brought to one loudness, and runs
+from a piece into the next: over a cut the two are heard together for a moment, at an even strength, and where the next piece takes up
+within a fifth of a second of the last (another camera, the same moment) the scene simply goes on, picture and sound."""
 import os, re, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 src, out = sys.argv[1:3]
 cuts = sys.argv[3] if len(sys.argv) > 3 else os.path.join(here, "highlights.txt")
 font = os.path.join(here, "..", "race", "assets", "fonts", "InterDisplay-SemiBold.otf")
-FADE = 0.08  # s: the sound's ends, so that no cut clicks
+OVER = 0.5   # s that two pieces are heard together, half of it before the cut
+SAME = 0.2   # s left out between two pieces of a scene that are really one
 
 
 def loudness(name):  # integrated, LUFS
@@ -20,9 +23,13 @@ pieces = []
 for line in open(cuts):
     if line.strip() and not line.startswith("#"):
         name, a, b, *title = line.split(None, 3)
-        pieces.append((name, float(a), float(b), title[0].strip() if title else ""))
+        a, b, title = float(a), float(b), title[0].strip() if title else ""
+        if pieces and pieces[-1][0] == name and 0 <= a - pieces[-1][2] < SAME and not title:
+            pieces[-1] = (name, pieces[-1][1], b, pieces[-1][3])
+        else:
+            pieces.append((name, a, b, title))
 level = {n: loudness(n) for n in {p[0] for p in pieces}}
-args, graph, joins = [], [], ""
+args, heard, graph, joins, sounds, at = [], [], [], "", "", 0.0
 for i, (name, a, b, title) in enumerate(pieces):
     d = b - a
     args += ["-ss", str(a), "-t", str(d), "-i", os.path.join(src, name + ".mp4")]
@@ -35,15 +42,22 @@ for i, (name, a, b, title) in enumerate(pieces):
             text += f",drawtext=fontfile={font}:text='{t}':fontsize={size}:fontcolor=white:shadowcolor=black@0.6:shadowx=2:shadowy=2:x=80:y={y}:{alpha}"
     first = ",fade=in:d=0.5" if i == 0 else ""
     graph.append(f"[{i}:v]fps=60,setsar=1{text}{first}[v{i}]")
-    graph.append(f"[{i}:a]volume={-16.0 - level[name]:.2f}dB,afade=in:d={FADE},afade=out:st={d - FADE:.3f}:d={FADE}[a{i}]")
-    joins += f"[v{i}][a{i}]"
+    # its sound, from a little before the cut to a little after the next (the scene goes on there), laid where it belongs
+    before, after = (0.0 if i == 0 else min(OVER / 2, a)), (OVER / 2 if i < len(pieces) - 1 else 1.5)  # (the last dies away under the title)
+    rise, fall, long = (0.3 if i == 0 else OVER), (OVER if i < len(pieces) - 1 else 1.7), before + d + after
+    heard += ["-ss", str(a - before), "-t", str(long), "-i", os.path.join(src, name + ".mp4")]
+    graph.append(f"[{len(pieces) + 1 + i}:a]aresample=48000,volume={-16.0 - level[name]:.2f}dB,afade=in:d={rise}:curve=qsin,"
+                 f"afade=out:st={long - fall:.3f}:d={fall}:curve=qsin,adelay={round((at - before) * 1000)}:all=1[a{i}]")
+    joins += f"[v{i}]"
+    sounds += f"[a{i}]"
+    at += d
 n = len(pieces)
 end = 4.0
-args += ["-f", "lavfi", "-t", str(end), "-i", "color=c=0x0b0d10:s=1920x1080:r=60", "-f", "lavfi", "-t", str(end), "-i", "anullsrc=r=48000:cl=stereo"]
+args += ["-f", "lavfi", "-t", str(end), "-i", "color=c=0x0b0d10:s=1920x1080:r=60"] + heard
 graph.append(f"[{n}:v]drawtext=fontfile={font}:text='Cold Intake':fontsize=120:fontcolor=white:x=(w-tw)/2:y=h/2-110,"
              f"drawtext=fontfile={font}:text='intake.chalkwalkmusic.com':fontsize=40:fontcolor=0xb8c4d0:x=(w-tw)/2:y=h/2+50,fade=in:d=0.4,fade=out:st={end - 0.6}:d=0.6[v{n}]")
-joins += f"[v{n}][{n + 1}:a]"
-graph.append(f"{joins}concat=n={n + 1}:v=1:a=1[v][a0x];[a0x]alimiter=limit=0.89:level=0[a]")
+graph.append(f"{joins}[v{n}]concat=n={n + 1}:v=1:a=0[v]")
+graph.append(f"{sounds}amix=inputs={n}:duration=longest:normalize=0,apad,atrim=end={at + end:.3f},alimiter=limit=0.89:level=0[a]")
 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *args, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]", "-c:v", "libx264",
                 "-preset", os.environ.get("PRESET", "medium"), "-crf", os.environ.get("CRF", "18"), "-pix_fmt", "yuv420p", "-threads", "4",
                 "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", out], check=True)

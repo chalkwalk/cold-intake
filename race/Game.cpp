@@ -127,6 +127,16 @@ void Game::raiseDust(float dt) {
   raise(*car_, 0);
   for (size_t i = 0; i < field_.racers().size(); ++i)
     if (len(field_.racers()[i].car->pos() - car_->pos()) < 300.f) raise(*field_.racers()[i].car, 1 + int(i));
+  // and what the others' tyres throw, those near enough for it to be seen
+  for (const Racer& r : field_.racers()) {
+    if (len(r.car->pos() - car_->pos()) > 90.f) continue;
+    for (int i = 0; i < 4; ++i) {
+      const WheelState& w = r.car->wheel(i);
+      V3 fwd = r.car->rot().toMat3().col(0);
+      fwd.z = 0.f;
+      if (w.grounded && len(fwd) > 1e-3f) debris_.emit(w.surface, w.contact, norm(fwd), r.car->vel(), w.f.slipSpeed, w.load / 3500.f, dt, r.car->wheelWetness(i));
+    }
+  }
   // and the smoke off any tyre sliding on the road
   auto smoke = [&](const RaceCar& c, int id) {
     for (int i = 0; i < 4; ++i) {
@@ -420,7 +430,9 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   in_.regen = regen_;
   // the gearbox may refuse a downshift; keep asking for what the driver chose
   in_.gear = gearWanted_;
-  in_.clutch = 1.f;  // the gearbox works its own clutch
+  // the gearbox works its own clutch; the pedal opens it besides: a foot down in a tenth of a second, and off it as quickly (priors: a kick's)
+  clutchPedal_ = approach(clutchPedal_, k.clutch ? 1.f : 0.f, 10.f * dt);
+  in_.clutch = 1.f - clutchPedal_;
 
   accum_ += std::min(dt, 0.25f);
   int n = 0;
@@ -731,15 +743,24 @@ V3 Game::seat() const { return onCar(style_.eye); }
 Camera Game::camera() const {
   Camera c;
   const M3 R = car_->rot().toMat3();
-  if (cam_ == CameraMode::Chase) {
-    const float dist = 6.0f + chasePull_;
+  if (cam_ == CameraMode::Chase || cam_ == CameraMode::Follow) {
+    const bool follow = cam_ == CameraMode::Follow;
+    const float dist = follow ? 4.6f + 0.6f * chasePull_ : 6.0f + chasePull_;
     // reversing, it has swung round to the front, and looks back over the car
     const float behind = lookBack_ ? 1.f : back_.share();
-    const float a = 3.1415927f * behind, ca = std::cos(a), sa = std::sin(a);
+    // looking where the driver looks (Head::into): it swings out round the car by some of that angle, and turns its own view by the
+    // rest, so that the car stays in the picture and the bend comes into the middle of it (the share: a prior)
+    const float look = follow ? head_.yaw() * (1.f - behind) : 0.f, round = 0.6f * look, turn = look - round;
+    const float a = 3.1415927f * behind + round, ca = std::cos(a), sa = std::sin(a);
     const V3 along{chaseFwd_.x * ca - chaseFwd_.y * sa, chaseFwd_.x * sa + chaseFwd_.y * ca, chaseFwd_.z};
-    c.eye = V3{car_->pos().x, car_->pos().y, chaseZ_} - along * dist + V3{0, 0, 2.15f + 0.08f * chasePull_};
+    c.eye = V3{car_->pos().x, car_->pos().y, chaseZ_} - along * dist + V3{0, 0, (follow ? 1.85f : 2.15f) + 0.08f * chasePull_};
     if (behind > 0.f) c.eye.z = std::max(c.eye.z, track_.query(c.eye.x, c.eye.y).height + 1.2f);  // (backing down a climb, the hill is there)
     c.at = car_->pos() + V3{0, 0, 0.78f} + along * 0.6f;
+    if (follow) {
+      const V3 d = c.at - c.eye;
+      const float ct = std::cos(turn), st = std::sin(turn);
+      c.at = c.eye + V3{d.x * ct - d.y * st, d.x * st + d.y * ct, d.z};
+    }
     c.fovYDeg = 59.f + clampf((len(car_->vel()) - 15.f) * 0.06f, 0.f, 3.f);
     c.nearPlane = 0.35f;
   } else if (cam_ == CameraMode::Bonnet || (cam_ == CameraMode::Cockpit && lookBack_ && car_->spec().openWheels)) {
@@ -820,7 +841,7 @@ void Game::chauffeurDrives(float dt) {
   }
   const M3 R = car_->rot().toMat3();
   const float yaw = std::atan2(R.col(0).y, R.col(0).x);
-  if (wrecking_ == 0 && wreckAt_ >= 0.f && distance_ > track_.length() && lastS_ >= wreckAt_ && lastS_ < wreckAt_ + 30.f) {
+  if (wrecking_ == 0 && wreckAt_ >= 0.f && (lap_.stage() || distance_ > track_.length()) && lastS_ >= wreckAt_ && lastS_ < wreckAt_ + 30.f) {
     wrecking_ = 1;
     wreckYaw_ = yaw + wreckTurn_;
     wreckT_ = 0.f;

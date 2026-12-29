@@ -37,6 +37,9 @@ bool loadTextureArray(const std::string& dir, const std::vector<std::string>& na
 // one picture of any shape, RGBA8, rows top to bottom; empty if it cannot be read
 std::vector<uint8_t> loadPicture(const std::string& path, int& w, int& h);
 
+// a PNG file's bytes of a picture (RGB, its last row first, as OpenGL reads one); empty if it could not be made
+std::vector<uint8_t> pngOf(const std::vector<unsigned char>& px, int w, int h);
+
 // a zlib stream into `out`, which must be just the size of what comes out (stb_image's own reader)
 bool unzip(const uint8_t* data, size_t size, std::vector<uint8_t>& out);
 

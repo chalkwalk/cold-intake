@@ -2,6 +2,19 @@
 
 Done roadmap items and what they found, newest first.
 
+## Television's sound, broken windows, a chase view that looks into bends (2026-12-28, evening)
+The owner's: a film's sound changed oddly at its cuts; "for the TV view, maybe it should be camera perspective audio". `libs/enginesound/DESIGN.md` §7 and §7.4.
+- **Trackside** (replays, films): the player's car is heard from the camera, as the others were, with their Doppler shift. It had been heard from 5 m behind it whatever the camera.
+- **Found**: the others' pitch was 2 % flat when passing at 50 m/s (the delay was taken from where a car is, not where it was). Put right for all.
+- **A broken window**, from the seat of a closed car, lets in the wind and the cars on its side. It had changed nothing but the crash's own noise.
+- **Follow view**: nearer, and turned by the driver's own head (`Head::into`), 0.6 of it by swinging round the car.
+- **Its loudness** (`es::Broadcast`): the first form was very quiet, and the race shown at an idle menu was at a third of the volume by a choice of ours. Now a boost for each camera's distance, a compressor, the limiter.
+- **Snow and grass that looked crude** were mostly the motion blur's: ground that soft tyres sink into was taken for the car and left sharp under it, and each blade's own shade was put back sharp. Then the
+  particles: powder snow, streaks along their flight, finer soil, and the other cars' too (they had thrown nothing).
+- **The stage's map** past the finish was only its dark edging, lost against a dashboard: grey now.
+- **A crash on a stage** can be filmed (`ES_WRECK`, no lap needed): the film ends with one, at night, from the seat.
+- **The film's cuts** (`tools/cut-highlights`): half a second of overlap at each; a scene that only changed camera goes straight on.
+
 ## The third set's six pairs (2026-12-28, 01:00 to 08:00)
 Six stills beside the photographs generated from them (DESIGN §16.70, its end). Most differences were of wear and clutter; what else they turned out to be:
 - **The ground too dark and blue in shade**: its program had never been given the daylight map (`uBelow`) after 12-26 22:12, because `shareUniforms` skips those names. Barriers and banks are now lit by the road before them too.
@@ -1428,3 +1441,10 @@ What the owner asked for before the game goes public (their answers to nine idea
 - Mouse steering (`race/sim/MouseSteer.h`), a third choice of controls: the steering stays where the mouse is moved to, as a hand holds a wheel; a mark at the foot of the picture shows
   it. Buttons are the pedals, the scroll wheel the gears. In a browser Escape goes to the browser, which frees the pointer: the game pauses when that happens.
 - A button to look back on a telephone (LOOK, held).
+- Photo mode (`race/sim/PhotoCamera.h`), from the pause menu or F: the camera goes round the car, with a lens from 18 to 300 mm, and the picture is saved without anything drawn over it
+  (in a browser, downloaded). The world stands still, so the motion blur is worked out from the speeds the cars had, the camera swung along with the player's.
+- A clutch key (left Shift): held, the engine runs free; let go, its speed goes into the tyres. The gearbox still works the clutch for itself.
+- Hear the engine: R, or a gamepad's trigger, revs the car in the menu, and a line says what makes its sound (`race/sim/EngineFacts.h`), read off the crank: a cross-plane V8 fires every 90
+  degrees, but 90 to 270 apart on each side.
+- The highlights film's sound fell by 8 to 15 dB at all 19 of its cuts (found by the owner): the cutting tool faded it out and in. Now pieces overlap by half a second, and two cameras' views
+  of one moment are left in one piece (`tools/cut-highlights`).

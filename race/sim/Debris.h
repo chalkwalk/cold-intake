@@ -16,7 +16,7 @@
 
 namespace race {
 
-enum class DebrisKind : uint8_t { Grass, Soil, Stone, Dust, Spray, Turf, Snow, Mud, Water };  // (Turf: a torn-out clump; Mud: a wet clod; Water: a sheet of it breaking into drops)
+enum class DebrisKind : uint8_t { Grass, Soil, Stone, Dust, Spray, Turf, Snow, Mud, Water, Powder };  // (Turf: a torn-out clump; Mud: a wet clod; Water: a sheet of it breaking into drops; Powder: snow as a fine cloud)
 
 // a car's body as a box in its own frame, for what it throws to strike
 struct CarHull { V3 pos; M3 rot; V3 lo, hi; };
