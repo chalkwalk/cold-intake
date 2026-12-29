@@ -108,6 +108,7 @@ class Renderer {
   void beginFrame(int w, int h);
   // a fixed clock for the clouds' drift (screenshot runs); < 0: the real one
   void setClock(double seconds) { clock_s_ = seconds; }
+  void setStill(bool on) { still_ = on; }  // the game stands still: so does what moves by itself
   void endFrame();
   void draw(const Camera&, const RaceCar&, SkidMarks&, int width, int height, const DrawExtras& = {});
   // the boards knocked down (Game::knocked): drawn where they have been thrown, the rest standing
@@ -123,7 +124,9 @@ class Renderer {
   void setDazed(float k) { dazed_ = k; }  // the driver's sight after a blow: 0 clear .. 1 (Daze.h)
   void setMotionBlur(bool on) { move_.on = on; }
   // a photograph of a world standing still: blurred, if at all, by the speeds the cars had, the camera swung along with the player's
-  void setPhoto(bool on) { photo_ = on; }
+  // photo mode, and how the camera was held while what moves was blurred: still, turned after the car, or carried along beside it
+  enum class Held { Still, Turned, Carried };
+  void setPhoto(bool on, Held held = Held::Still) { photo_ = on; held_ = held; }
   // a lens that is sharp at one distance only (m; PhotoCamera::spread, 0: sharp everywhere); fine: many more samples, for the picture taken
   void setFocus(float spread, float at, bool fine) { focusSpread_ = spread; focusAt_ = at; focusFine_ = fine; }
   void setAdverts(int level);  // how many the player's own car carries (Livery::adverts)
@@ -376,6 +379,8 @@ class Renderer {
   double envAt_ = -1e9;
   void renderEnvironment(float time, bool projectLight);
   double clock_s_ = -1.0;
+  bool still_ = false;
+  double lastDrawn_ = -1.0, stoodStill_ = 0.0;
   Quality q_ = qualities()[kNormalQuality];
   unsigned msFbo_ = 0, msRb_[2] = {0, 0}, msDepth_ = 0;  // the scene's own 4x multisampled buffer
   unsigned resFbo_ = 0, resTex_[2] = {0, 0};  // it resolved, at its own size: colour, depth
@@ -397,6 +402,7 @@ class Renderer {
   void noteMovement(const Camera&, const Mat4& proj, const RaceCar&, const DrawExtras&, double now);
   void drawBlur();
   bool photo_ = false;
+  Held held_ = Held::Still;
   float dazed_ = 0.f;
   unsigned dazeProg_ = 0, dazeTex_ = 0;
   void drawDazed();

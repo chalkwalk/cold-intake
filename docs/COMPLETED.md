@@ -8,6 +8,10 @@ Done roadmap items and what they found, newest first.
 - **A film's race is the same each time it is made** (seed 1; `ES_SEED`: another): refilmed, the speedway had had other cars, and a cut fell on a change of camera
 - **A telephone's REV button**, held; what the menu says of the engine runs over as many lines as it needs there.
 - **F while a lap is watched again** stops it for a photo, and Esc lets it go on.
+- **A photo's blur is the photographer's** (the owner: from the cockpit, F, and the place was a blur where the car should have been). The camera is held still, turned after the car, or carried along beside it (the only way until now); or nothing is blurred. X, or its button.
+- **Nothing waves in a photo**: people's arms, flags, leaves and rain had a clock of their own that ran on while the game stood still. 0.8 s apart in photo mode 0.01 % of the picture differs, 12 % before. Clouds still drift.
+- **What the wheels throw up is shaded by the car**: the dust plumes read only the scenery's shadows, and neither they nor the debris knew of the sky a car hides. Now the car's own shadow at four depths, its floor's solid angle off the sky (exact, for a rectangle), and a twentieth of the sun left in its shade (a prior; under trees a fifth). Other cars' dust under other cars: not done.
+- **The browser's one-off `glUniform1i` warning**: `uBodyR`, a 3x3 matrix for the drops on the car's windows, was handed to the ground's program as a whole number. Nothing drawn there reads it; it is no longer handed on. `INJECT=file.js tools/web-shot` found it.
 
 ## Focus in photo mode (2026-12-28)
 

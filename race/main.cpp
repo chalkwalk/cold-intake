@@ -893,6 +893,7 @@ int main(int argc, char** argv) {
   // photo mode, while paused: the camera, what is held of it, and what became of the last picture
   bool photo = false, photoTake = false, photoTurns = false, photoAims = false;
   PhotoCamera photoCam;
+  int photoBlur = 0;  // what moves is blurred, the camera 0 held still, 1 turned after the car, 2 carried along beside it; 3: nothing is
   std::string photoSaid;
   float photoSaidFor = 0.f;
   std::map<int64_t, ImVec2> photoFingers;
@@ -1398,13 +1399,19 @@ int main(int argc, char** argv) {
       beginRace();
     };
     auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
+    auto photoSees = [&]() {
+      renderer.setMotionBlur(photo ? photoBlur < 3 : gBlur != 0);
+      renderer.setPhoto(photo, Renderer::Held(std::min(photoBlur, 2)));
+    };
     auto photograph = [&](bool on) {
       photo = on;
       if (!on && watching) pause(false);  // (out of a replay: it goes on)
       photoTurns = photoAims = false;
       photoFingers.clear();
       photoSaid.clear();
-      renderer.setPhoto(on);
+      photoBlur = gBlur ? 0 : 3;
+      if (const char* v = std::getenv("ES_PHOTO_BLUR")) photoBlur = std::atoi(v);  // (checks)
+      photoSees();
       if (on) {
         pause(true);
         // (from outside, whatever they drove from: the seat's camera has none of the driver's own head)
@@ -1423,6 +1430,7 @@ int main(int argc, char** argv) {
     auto photoButton = [&](const std::string& key) {
       if (key == "take") photoTake = true;
       else if (key == "focus") photoCam.nextStop();
+      else if (key == "blur") { photoBlur = (photoBlur + 1) % 4; photoSees(); }
       else photograph(false);
     };
     auto pauseDo = [&](const std::string& what) {
@@ -1573,14 +1581,14 @@ int main(int argc, char** argv) {
         if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) switch (ev.key.key) {
           case SDLK_ESCAPE: case SDLK_P: case SDLK_BACKSPACE: photograph(false); break;
           case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: photoTake = true; break;
-          case SDLK_X: switchBlur(); break;
+          case SDLK_X: photoButton("blur"); break;
           case SDLK_Z: photoCam.nextStop(ev.key.mod & SDL_KMOD_SHIFT ? -1 : 1); break;
           default: break;
         }
         if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
           case SDL_GAMEPAD_BUTTON_SOUTH: photoTake = true; break;
           case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: photograph(false); break;
-          case SDL_GAMEPAD_BUTTON_WEST: switchBlur(); break;
+          case SDL_GAMEPAD_BUTTON_WEST: photoButton("blur"); break;
           case SDL_GAMEPAD_BUTTON_NORTH: photoCam.nextStop(); break;
           default: break;
         }
@@ -1985,8 +1993,8 @@ int main(int argc, char** argv) {
     if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); } else if (photo) {
       char set[120], stop[16] = "All sharp";
       if (photoCam.stop() > 0.f) std::snprintf(stop, sizeof stop, "f/%.2g", photoCam.stop());
-      std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s%s", photoCam.lens(), photoCam.distance(), photoCam.stop() > 0.f ? stop : "all of it sharp", gBlur ? ", movement blurred" : "");
-      display.photo(set, stop, gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   Z: focus   X: blur   Enter: take   Esc: back",
+      std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s%s", photoCam.lens(), photoCam.distance(), photoCam.stop() > 0.f ? stop : "all of it sharp", photoBlur == 0 ? ", camera held still" : photoBlur == 1 ? ", camera turned after the car" : photoBlur == 2 ? ", camera carried beside the car" : ", movement frozen");
+      display.photo(set, stop, photoBlur == 0 ? "Still" : photoBlur == 1 ? "Turning" : photoBlur == 2 ? "Alongside" : "Frozen", gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   Z: focus   X: blur   Enter: take   Esc: back",
                     photoSaidFor > 0.f ? photoSaid.c_str() : "");
     }
     else if (paused) display.pauseMenu(pauseRows(), pauseRow);
@@ -2252,6 +2260,7 @@ int main(int argc, char** argv) {
     renderer.setDipped(dipped);
     renderer.setDaylight(daylightAt(choices.hour), dipped ? 1.5f : 2.7f, car.spec().lampPod);
     if (shot || vidPath) renderer.setClock(double(now - start) * 1e-9);
+    renderer.setStill(paused);
     renderer.setDazed(game.cameraMode() == CameraMode::Cockpit && !inMenu && !photo ? game.dazedSight() : 0.f);
     if (static const char* held = std::getenv("ES_DAZED"); held) renderer.setDazed(float(std::atof(held)));  // (to look at it, and time it)
     const double vidAt = double(vidFrame) / vidFps;

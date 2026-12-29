@@ -6,7 +6,8 @@ drawn: the shader check only compiles.
     tools/web-shot /tmp/harbour.png ES_TRACK=3 ES_HOUR=13 ES_EYE=-4,3,1.8,60,30,3
 
 SECS=8: how long after its first frame. SLOW=5: a processor so many times slower. NET=20: a connection of so many megabits a second. PHONE=1: a telephone's screen and fingers. TURNS="390x844 800x830": then turned or unfolded to each of these, with a picture of each (OUT-390x844.png). EARLY=2: what the page says
-while it starts, every so many seconds. With no ES_ setting the page waits for a click: CLICK=800,450. SOFTWARE=1: drawn without the GPU (about a minute; while
+while it starts, every so many seconds. With no ES_ setting the page waits for a click: CLICK=800,450. INJECT=file.js: run in the page before anything else (to watch its calls).
+SOFTWARE=1: drawn without the GPU (about a minute; while
 someone has a desktop open). Needs google-chrome and Python's websockets; serves on a free port itself."""
 import asyncio, base64, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 import websockets
@@ -59,7 +60,7 @@ async def main():
                     line = d["params"]["entry"]["text"]
                 if line and line not in said:
                     said[line] = True
-                    print("  >", line[:600])
+                    print("  >", line[:2000])
 
         async def call(method, **params):
             nonlocal number
@@ -92,6 +93,8 @@ async def main():
                     except Exception:
                         print("  @ (busy)")
             asyncio.create_task(early())
+        if os.environ.get("INJECT"):
+            await call("Page.addScriptToEvaluateOnNewDocument", source=open(os.environ["INJECT"]).read())
         await call("Page.navigate", url="http://localhost:%d/index.html?%s" % (web, query))
         start, last = time.time(), None
         while time.time() - start < 120 and not last:

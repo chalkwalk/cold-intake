@@ -4468,6 +4468,17 @@ void main() {
   "  return min(body, cabin);\n" \
   "}\n"
 
+// how much of the sky something small in the air sees past the car over it (uToCar and the box as above): the car's floor is a rectangle, and what it takes
+// of the sky is its solid angle, exactly; within the body's height that fades out
+#define ES_CAR_SKY \
+  "float skyPastCar(vec3 p) {\n" \
+  "  vec3 q = (uToCar * vec4(p, 1.0)).xyz;\n" \
+  "  float z = max(uCarLo.z - q.z, 0.04);\n" \
+  "  vec2 a = uCarLo.xy - q.xy, b = uCarHi.xy - q.xy;\n" \
+  "  vec4 x = vec4(b.x, a.x, b.x, a.x), y = vec4(b.y, b.y, a.y, a.y), t = atan(x * y / (z * sqrt(x * x + y * y + z * z)));\n" \
+  "  return 1.0 - clamp((t.x - t.y - t.z + t.w) / 6.2831853, 0.0, 1.0) * (1.0 - smoothstep(uCarLo.z, uCarLo.z + 0.5, q.z));\n" \
+  "}\n"
+
 // Sparks (Sparks.h): each a streak as long as it flies while the shutter is open (1/60 s), never thinner than a pixel
 // and a bit; added to the picture, its colour that of iron cooling from white-yellow to red. How bright: a prior.
 // the veil round a lamp at night (Glare.h): a patch of the picture centred on it, laid over what is there. How much of the lamp is in sight
@@ -4608,7 +4619,7 @@ void main() {
   vAlpha /= 1.0 + 0.8 * vLong;  // (it is before each place on its way for a part of the time only)
 })";
 // (after the plants' own functions, as kPeopleMain: a clipping is lit as the turf it was cut from)
-const char* kDebrisMain = R"(
+const char* kDebrisMain = ES_CAR_BOX ES_CAR_SKY R"(
 flat in float vKind, vAlpha, vSeed, vTurn, vPx, vLong; in vec2 vAt; flat in vec2 vWay;
 float sunOne(vec3 p) {
   float s = 1.0;
@@ -4683,7 +4694,7 @@ void main() {
   }
   alb *= k == 4 || k == 6 || k >= 8 ? 1.0 : mix(1.0, 0.55, uWet);
   float lamp = floodLight(vWorld, vec3(0.0, 0.0, 1.0)) + 0.6 * headLight(vWorld, v);
-  vec3 c = alb * (around * mix(0.68, 0.92, uRain) * skyAmbF(n) + 0.92 * sun * sunOne(vWorld) * uSunCol + lamp);
+  vec3 c = alb * (around * mix(0.68, 0.92, uRain) * skyPastCar(vWorld) * skyAmbF(n) + 0.92 * sun * sunOne(vWorld) * uSunCol + lamp);
   frag = vec4(toDispF(c), a);
 })";
 
@@ -4708,7 +4719,8 @@ void main() {
   vDeep = 0.5 * (uLightVpNear * vec4(normalize(aAt.xyz - uEye) * aAt.w, 0.0)).xyz;
   gl_Position = uVp * vec4(p, 1.0);
 })";
-const char* kDustFs = "#version 330 core\n" ES_CAR_BOX R"(in vec2 vQ; in vec3 vAt; flat in vec4 vLook; in vec3 vL; flat in float vHalf; flat in vec3 vDeep; out vec4 frag;
+const char* kDustFs = "#version 330 core\n" ES_CAR_BOX ES_CAR_SKY R"(uniform sampler2DArrayShadow uShadowCar; uniform mat4 uLightVpCar;
+in vec2 vQ; in vec3 vAt; flat in vec4 vLook; in vec3 vL; flat in float vHalf; flat in vec3 vDeep; out vec4 frag;
 uniform sampler2D uNoise; uniform sampler2DShadow uShadowNear;
 uniform vec3 uEye, uSunCol, sunDir; uniform float uExposure, uSkyLevel; uniform int uCover; uniform vec3 uDust;
 in float vSunHere;  // the clouds' shade
@@ -4725,20 +4737,28 @@ void main() {
   a *= smoothstep(-0.05, 0.5, vAt.z - vLook.z);
   if (!steam && !oil) a *= smoothstep(0.0, 0.3, outOfCar(vAt));  // (steam comes out of the car)
   if (a < 0.003) discard;
-  float lit = 1.0;
+  float lit = 1.0, past = 1.0;
   if (vL.x > 0.01 && vL.x < 0.99 && vL.y > 0.01 && vL.y < 0.99 && vL.z < 1.0) {
     // (a cloud has depth: the sun is let in at four places through it, and at one sheet the trees' shadows cut a plume into bright
     // balls; and the lit dust lights what is beside it in the shade, a fifth: a prior)
     lit = 0.0;
     for (int i = 0; i < 4; ++i) { vec3 at = vL + vDeep * (float(i) * 0.6 - 0.9 + 0.5 * (n - 0.5)); lit += 0.25 * texture(uShadowNear, vec3(at.xy, at.z - 0.001)); }
-    lit = mix(0.2, 1.0, lit);
   }
+  // (and past the player's own car, whose shadow is a map of its own: what its wheels throw up shone under it)
+  vec3 cL = (uLightVpCar * vec4(vAt, 1.0)).xyz * 0.5 + 0.5, cDeep = 0.5 * (uLightVpCar * vec4(normalize(vAt - uEye) * vHalf, 0.0)).xyz;
+  if (!steam && !oil && all(greaterThan(cL, vec3(0.01))) && all(lessThan(cL, vec3(0.99)))) {
+    past = 0.0;
+    for (int i = 0; i < 4; ++i) { vec3 at = cL + cDeep * (float(i) * 0.6 - 0.9 + 0.5 * (n - 0.5)); past += 0.25 * texture(uShadowCar, vec4(at.xy, 0.0, at.z - 0.002)); }
+  }
+  // (under it there is little lit dust to light the rest: a twentieth, a prior)
+  lit = min(mix(0.2, 1.0, lit), mix(0.05, 1.0, past));
+  float sky = steam || oil ? 1.0 : skyPastCar(vAt);
   // brighter toward the sun (dust throws light forward) and on the side of the cloud that faces it
   vec3 v = normalize(vAt - uEye);
   float ahead = pow(max(dot(v, sunDir), 0.0), 5.0);
   float side = 0.72 + 0.28 * clamp(vQ.y * 0.8 + 1.2 * (n - 0.5), -1.0, 1.0);
   vec3 alb = oil ? mix(vec3(0.07, 0.072, 0.078), vec3(0.17, 0.173, 0.18), n) : steam ? vec3(0.93) : smoke ? mix(vec3(0.66, 0.67, 0.69), vec3(0.88, 0.89, 0.90), n) : uCover == 2 ? mix(vec3(0.78, 0.80, 0.83), vec3(0.90, 0.91, 0.93), n) : mix(uDust, uDust + 0.12, n);
-  vec3 col = alb * (0.62 * uSunCol * lit * side * (1.0 + 1.3 * ahead) + 0.42 * uSkyLevel * (0.8 + 0.2 * vQ.y) + uFloodOn * 650.0 * (0.85 / 1.01e5));
+  vec3 col = alb * (0.62 * uSunCol * lit * side * (1.0 + 1.3 * ahead) + 0.42 * uSkyLevel * sky * (0.8 + 0.2 * vQ.y) + uFloodOn * 650.0 * (0.85 / 1.01e5));
   col *= 0.9 * uExposure * ES_WB;
   col = ES_CONTRAST(col);
   col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
@@ -5711,7 +5731,12 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
   const Mat4 turn = Mat4::lookAt({0, 0, 0}, cam.at - cam.eye, cam.up);
   // a cut (another camera, a car put back on the track) is not a movement
   m.valid = m.at >= 0.0 && dt > 1e-4f && dt < 0.15f && len(cam.eye - m.eye) < 150.f * dt && dot(fwd, m.fwd) > 0.9f;
-  if (photo_) { m.valid = true; m.eye = cam.eye - player.vel() * dt; m.turn = turn; }
+  if (photo_) {
+    m.valid = true;
+    const V3 gone = player.vel() * dt;
+    m.eye = held_ == Held::Carried ? cam.eye - gone : cam.eye;
+    m.turn = held_ == Held::Turned ? Mat4::lookAt({0, 0, 0}, cam.at - gone - cam.eye, cam.up) : turn;
+  }
   m.share = m.valid ? kShutter / dt : 0.f;
   m.inv = inverse(proj * turn);
   m.still = proj * m.turn * Mat4::translate(cam.eye - m.eye);
@@ -6264,6 +6289,7 @@ void Renderer::shareUniforms(unsigned own, std::vector<SharedUniform>& into) {
           continue;
         }
         if (to >= 0 && from < 0) std::fprintf(stderr, "shader: %s is not kept (KEEP in kFs)\n", one.c_str());
+        if (type == GL_FLOAT_MAT3) continue;  // (uBodyR, for the drops on the car's windows: nothing drawn with these has any)
         if (to >= 0 && from >= 0) shared->push_back({type, from, to});
       }
     }
@@ -9356,7 +9382,7 @@ void Renderer::drawSurround(const Mat4& vp, V3 c, V3 ahead, float reach, float t
       }
     glUseProgram(prog_);
   }
-  drawFoliage(vp, c, haze(), linearOut, time, true);
+  drawFoliage(vp, c, haze(), linearOut, clock_, true);
   if (people_) drawPeople(*people_, vp, c, haze(), linearOut, 60.f);
 }
 
@@ -9781,7 +9807,10 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
       podOn_ = true;
     }
   } else podOn_ = false;
-  clock_ = float(std::fmod(now, 3600.0));
+  // (what moves by itself, flags, leaves and rain, stands still with the game: a flag waved on in front of a photographer)
+  if (still_ && lastDrawn_ >= 0.0) stoodStill_ += std::max(now - lastDrawn_, 0.0);
+  lastDrawn_ = now;
+  clock_ = float(std::fmod(now - stoodStill_, 3600.0));
   static const bool nobody = std::getenv("ES_NO_PEOPLE") != nullptr;  // (checks: what they cost)
   people_ = nobody ? nullptr : ex.people;
   // the eight oil patches nearest the car
@@ -10103,7 +10132,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   if (!oldOrder) {
   gStages.mark("foliage");
   pickFoliage(cam.eye, &vp, 1e9f, q_.hero, q_.small, q_.grass);
-  drawFoliage(vp, cam.eye, cam.fog ? haze() : 0.f, 0.f, float(now), false);
+  drawFoliage(vp, cam.eye, cam.fog ? haze() : 0.f, 0.f, clock_, false);
   }
   gStages.mark("track, ground");
   glUniform1f(uKeepShade_, move_.on ? 1.f : 0.f);
@@ -10121,7 +10150,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   if (oldOrder) {
   gStages.mark("foliage");
   pickFoliage(cam.eye, &vp, 1e9f, q_.hero, q_.small, q_.grass);
-  drawFoliage(vp, cam.eye, cam.fog ? haze() : 0.f, 0.f, float(now), false);
+  drawFoliage(vp, cam.eye, cam.fog ? haze() : 0.f, 0.f, clock_, false);
   }
 
   gStages.mark("people");
@@ -10539,6 +10568,8 @@ void Renderer::drawDust(const DustPlume& d, const Mat4& vp, V3 eye, V3 right, V3
   else glUniform3f(U("uDust"), 0.40f, 0.335f, 0.268f);
   glUniform1i(U("uNoise"), 15);
   glUniform1i(U("uShadowNear"), 4);
+  glUniform1i(U("uShadowCar"), 1);
+  glUniformMatrix4fv(U("uLightVpCar"), 1, GL_FALSE, carVp_.m);
   glEnable(GL_BLEND);
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, move_.on ? GL_ONE : GL_ZERO, move_.on ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);  // (alpha: uKeepShade. Over a car's shadow the dust
   // hides it: the motion blur took the shade out of the dust as well, and drew a white line round the shadow)
@@ -10690,6 +10721,7 @@ void Renderer::drawDebris(const Debris* d, const Strewn* lie, const Mat4& vp, fl
   glBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(buf.size() * sizeof(float)), buf.data());
   glUseProgram(debrisProg_);
   setFoliageLight(debrisProg_, eye, 0.f, 0.f);
+  setCarBox(debrisProg_);
   glUniformMatrix4fv(glGetUniformLocation(debrisProg_, "uVp"), 1, GL_FALSE, vp.m);
   glUniform1f(glGetUniformLocation(debrisProg_, "uScale"), pxPerRad);
   glUniform2f(glGetUniformLocation(debrisProg_, "uSize"), size[0], size[1]);

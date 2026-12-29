@@ -868,12 +868,12 @@ void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
   }
 }
 
-void Hud::photo(const char* set, const char* stop, const char* keys, const char* said) {
+void Hud::photo(const char* set, const char* stop, const char* blur, const char* keys, const char* said) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
   taps_.clear();
   const float w = 130.f * u, h = 48.f * u, edge = 20.f * u, gap = 8.f * u;
   float x = W - edge - w;
-  for (const auto& [key, name] : {std::pair<const char*, const char*>{"take", "TAKE"}, {"focus", stop}, {"back", "BACK"}}) {
+  for (const auto& [key, name] : {std::pair<const char*, const char*>{"take", "TAKE"}, {"focus", stop}, {"blur", blur}, {"back", "BACK"}}) {
     const TouchRect at{x, H - edge - h, x + w, H - edge};
     const bool take = key[0] == 't';
     dl()->AddRectFilled({at.x0, at.y0}, {at.x1, at.y1}, take ? kAmber : plate(0.7f), 6.f * u);
