@@ -389,7 +389,8 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   } else {
     const float target = (k.left ? 1.f : 0.f) - (k.right ? 1.f : 0.f);
     const float rate = (target == 0.f || target * driverSteer_ < 0.f) ? 4.f : 2.5f;
-    driverSteer_ = approach(driverSteer_, target, rate * dt);
+    if (k.mouse && target == 0.f) driverSteer_ = k.mouseSteer;
+    else driverSteer_ = approach(driverSteer_, target, rate * dt);
     // a key presses the pedal over ~0.8 s (throttle) or ~0.25 s (brake) and
     // lifts it quickly, so a tap gives part throttle and power comes in progressively
     in_.throttle = approach(in_.throttle, k.up ? 1.f : 0.f, (k.up ? 1.25f : 8.f) * dt);

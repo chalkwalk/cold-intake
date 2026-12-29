@@ -807,6 +807,7 @@ void Hud::thumbs(const Game& g) {
       case TouchButton::Reverse: s = car.gear() < 0 ? "AHEAD" : "BACK"; lit = lit || car.gear() < 0; break;
       case TouchButton::Menu: s = "MENU"; break;
       case TouchButton::Camera: s = "VIEW"; break;
+      case TouchButton::LookBack: s = "LOOK"; break;
       case TouchButton::Reset: s = "RESET"; break;
       case TouchButton::Start: s = "START"; lit = lit || car.damage().power() <= 0.f; break;
       case TouchButton::Low: s = "LOW"; break;

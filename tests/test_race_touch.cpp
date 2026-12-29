@@ -51,7 +51,7 @@ TEST_CASE("a button is pressed once, held while the finger stays, and lies on th
       const bool shifts = kind % 2 == 1;
       Touch t;
       t.layOut(w, h, shifts, kind < 4, kind >= 2, kind >= 4);
-      CHECK(t.keys().size() == 3u + 4u + (shifts ? 0u : 1u) + (kind < 4 ? 3u : 0u) + (kind >= 2 ? 1u : 0u));
+      CHECK(t.keys().size() == 3u + 4u + 1u + (shifts ? 0u : 1u) + (kind < 4 ? 3u : 0u) + (kind >= 2 ? 1u : 0u));
       const auto& keys = t.keys();
       for (size_t i = 0; i < keys.size(); ++i) {
         const TouchRect& a = keys[i].at;

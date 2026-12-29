@@ -14,7 +14,7 @@ struct TouchRect {
   bool has(float x, float y) const { return x >= x0 && x < x1 && y >= y0 && y < y1; }
 };
 
-enum class TouchButton { Handbrake, ShiftUp, ShiftDown, Reverse, Menu, Camera, Reset, Start, Low, DiffLock, Winch, Lamps, RegenLess, RegenMore };
+enum class TouchButton { Handbrake, ShiftUp, ShiftDown, Reverse, Menu, Camera, LookBack, Reset, Start, Low, DiffLock, Winch, Lamps, RegenLess, RegenMore };
 struct TouchKey { TouchButton what; TouchRect at; };
 
 class Touch {
@@ -32,6 +32,7 @@ class Touch {
   float throttle() const { return throttle_; }
   float brake() const { return brake_; }
   bool handbrake() const { return held(TouchButton::Handbrake); }
+  bool lookBack() const { return held(TouchButton::LookBack); }
   bool held(TouchButton) const;
   std::vector<TouchButton> pressed();  // since last asked
 

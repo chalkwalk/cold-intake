@@ -49,6 +49,8 @@ struct DriverKeys {
   bool up = false, down = false, left = false, right = false, handbrake = false;
   float padSteer = 0, padThrottle = 0, padBrake = 0;  // gamepad, used when non-zero
   bool padActive = false;
+  bool mouse = false;    // the steering is where the mouse holds it (MouseSteer.h), unless a key steers
+  float mouseSteer = 0;  // -1 right .. 1 left, as padSteer
   // the fine keyboard scheme (FineKeys.h): used instead of up/down/left/right
   bool fine = false;
   FineKeyState fineKeys;

@@ -1425,3 +1425,6 @@ What the owner asked for before the game goes public (their answers to nine idea
 - White edges low round the car in the motion blur, worst in the wet (found by the owner). The ground is smeared with the cars' shade taken out, by dividing, then each pixel's own put
   back. Four things came out white: a pixel half car and half dark ground; the car's own pixels, taken for ground; a tyre's foot, below the box that tells car from
   road; and rain and snow drawn over a shadow, which left the shade under them. And a crumb of snow in front of a tyre was smeared round it. The splash picture was taken again.
+- Mouse steering (`race/sim/MouseSteer.h`), a third choice of controls: the steering stays where the mouse is moved to, as a hand holds a wheel; a mark at the foot of the picture shows
+  it. Buttons are the pedals, the scroll wheel the gears. In a browser Escape goes to the browser, which frees the pointer: the game pauses when that happens.
+- A button to look back on a telephone (LOOK, held).

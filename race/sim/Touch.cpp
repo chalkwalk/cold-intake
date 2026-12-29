@@ -32,6 +32,7 @@ void Touch::layOut(float W, float H, bool shifts, bool crawls, bool dark, bool r
   if (crawls) own = {TouchButton::Low, TouchButton::DiffLock, TouchButton::Winch};
   if (!shifts) own.insert(own.begin(), TouchButton::Reverse);
   if (dark) own.push_back(TouchButton::Lamps);
+  own.push_back(TouchButton::LookBack);  // (held, so nearest the thumb)
   for (size_t i = 0; i < own.size(); i += 4)  // (four fit beside the steering)
     middleTop_ = row({own.begin() + long(i), own.begin() + long(std::min(i + 4, own.size()))}, middleTop_);
   steerArea_ = {0.f, 0.22f * H, tall ? cx - 0.5f * edge : middleRight_ - 4.f * bw - 3.f * gap - 0.5f * edge, H};

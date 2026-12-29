@@ -29,12 +29,12 @@ Replays, times to beat and help for beginners: done the same day. Then: controls
 
 Asked for by the owner:
 - [ ] **Controls (G15).** One layer of actions (throttle, steer, clutch, gear ...) that any device can be bound to, with a page to bind them, dead zones and curves; pictures of the device in use in the hints. Then, on it:
-    - [ ] Mouse steering: G15 has it as a goal; there is none in the game yet.
+    - [ ] Mouse steering is in (2026-12-28); how far the hand moves for full lock and how soft it is about the middle (`MouseSteer.h`) are priors: the owner to drive with it.
     - [ ] Gamepad: the basics are in (sticks, triggers, gears, camera). Left: everything else on it, rumble from the tyres, kerbs and ABS, and somebody to try it (no hardware here).
     - [ ] Steering wheel and pedals: as SDL joysticks, with force feedback from the front tyres' own aligning torque. No hardware here: needs a tester. In a browser: axes only, no force.
     - [ ] Clutch: a pedal or a key, and an H-pattern gate. The car's physics has a clutch input already (`RaceInput::clutch`), but `Game.cpp` holds it at 1. Stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 
-- [ ] A button to look back on a telephone; the single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
+- [ ] The single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
 
 For later (the owner: "consider for future"):
 - [ ] A challenge that is the same for everybody: track, car and weather made from the date, no server; or carried in a link, to send to a friend, that opens in the browser version.
