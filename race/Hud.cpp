@@ -330,7 +330,7 @@ void Hud::timer(const Game& g) {
   text(big_, 38.f * k, {x0 + 26.f * k, 48.f * k}, g.timing() || done ? kInk : kDim, shortTime(t).c_str());
   const ImVec2 end{x0 + w - 28.f * k, 49.f * k};
   if (done) {}
-  else if (g.timing() && lt.lapVoid()) text(mid_, 20.f * k, end, kRed, "VOID", 1.f);
+  else if (g.timing() && lt.lapVoid()) text(mid_, 20.f * k, end, kRed, "MISSED", 1.f);
   else if (timed) {}
   else if (lt.standing()) text(small_, 13.f * k, end, kDim, "STANDING", 1.f);
   else if (lt.hasLiveDelta()) {
@@ -521,15 +521,16 @@ void Hud::notices(const Game& g) {
     board(b, share > 0.6f ? kGreen : share > 0.25f ? kAmber : kRed, "", 0, note);
   }
   const bool lap = lt.lastSplit() == lt.sectors() - 1, stage = lt.stage();
-  if (lt.splitAge() < 4.f && lt.lastSplit() >= 0 && (lt.bestLap() > 0.f || !lap || lt.lastLapVoid())) {
+  if (g.timing() && (lt.lapVoid() || lt.finishMissed()))
+    board(lt.finishMissed() ? "Finish line missed" : "Checkpoint missed", kRed, "", 0, "go back across it on the road, either way, and it counts");
+  else if (lt.splitAge() < 4.f && lt.lastSplit() >= 0 && (lt.bestLap() > 0.f || !lap || lt.lastLapVoid())) {
     const float t = lap ? lt.lastLap() : lt.splits().empty() ? 0.f : lt.splits().back(), d = lt.lastSplitDelta();
-    if (lap && lt.lastLapVoid()) board(stage ? "Stage not counted" : "Lap not counted", kRed, "", 0, "a checkpoint was crossed off the track");
+    if (lap && lt.lastLapVoid()) board(stage ? "Stage not counted" : "Lap not counted", kRed, "", 0, "a checkpoint was missed");
     else {
       const Medal won = lap && (stage || !lt.lastLapStanding()) ? g.toBeat().earned(lt.lastLap()) : Medal::None;
       std::string s = lap ? (stage ? "Stage " : "Lap ") : "S" + std::to_string(lt.lastSplit() + 1) + "  ", e;
       ImU32 ec = kRed;
-      if (!lap && lt.lapVoid()) e = stage ? "off the road: stage void" : "off track: lap void";
-      else if (d != 0.f) { std::snprintf(b, sizeof b, "%+.2f", d); e = b; ec = d <= 0.f ? kGreen : kRed; }
+      if (d != 0.f) { std::snprintf(b, sizeof b, "%+.2f", d); e = b; ec = d <= 0.f ? kGreen : kRed; }
       board(s + fmtTime(t), kInk, e, ec, lap && won != Medal::None ? (std::string(won == Medal::Gold ? "Gold" : won == Medal::Silver ? "Silver" : "Bronze") + (stage ? ".  Enter: run it again" : ".  Pause to watch it again")).c_str() : lap && stage ? "Enter: run it again" : lap && lt.lastLapStanding() ? "from a standing start (flying laps set the record)" : nullptr);
     }
   }

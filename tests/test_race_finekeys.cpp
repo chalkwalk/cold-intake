@@ -87,3 +87,9 @@ TEST_CASE("fine_keys_slew_like_hands_and_feet") {
   run(0.2f);
   CHECK(c.steer == doctest::Approx(-0.5f).epsilon(0.05));
 }
+
+TEST_CASE("an_electric_cars_keys_are_quarters_of_the_pedal") {
+  for (int i = 0; i < 4; ++i) CHECK(quarters(kFinePedal[i]) == doctest::Approx(0.25f * float(i + 1)));
+  CHECK(quarters(0.f) == 0.f);
+  CHECK(quarters(0.5f * (kFinePedal[0] + kFinePedal[1])) == doctest::Approx(0.375f));  // two keys: between
+}

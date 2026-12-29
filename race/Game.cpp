@@ -223,9 +223,11 @@ void Game::shiftItself(float dt) {
   if (gearWanted_ == 0 && in_.throttle > 0.05f && !start_.holding()) gearWanted_ = 1;
   if (gearWanted_ >= 1) gearWanted_ = autoGears_.step(*car_, gearWanted_, dt);
 }
-// (below neutral is reverse; the gearbox refuses it while rolling forwards)
+// (below neutral is reverse; the gearbox refuses it while rolling forwards. An electric car's selector wants a foot on the brake, as real ones do: without
+// it these change the regeneration, standing still too, or there was no way back from coasting there)
 void Game::shiftDown() {
-  if (car_->electric() && gearWanted_ == 1 && car_->speedMs() > 1.f) { setRegen(regen_ + 1); return; }
+  const bool moving = std::fabs(car_->speedMs()) > 1.f, braked = in_.brake > 0.1f;
+  if (car_->electric() && gearWanted_ >= 0 && ((gearWanted_ == 1 && moving) || (!braked && regen_ < kOnePedal))) { setRegen(regen_ + 1); return; }
   gearWanted_ = std::max(gearWanted_ - 1, -1);
 }
 
@@ -392,7 +394,9 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     in_.brake = k.padBrake;
   } else if (k.fine) {
     // keys set the pedals' depths and the steering's position (FineKeys.h)
-    fine_.step(fineTargets(k.fineKeys), dt);
+    FineTargets to = fineTargets(k.fineKeys);
+    if (car_->electric()) to.throttle = quarters(to.throttle);  // (its pedal asks for a speed: 40, 80, 120 and 160 mph)
+    fine_.step(to, dt);
     driverSteer_ = k.mouse ? k.mouseSteer : -fine_.steer;  // (here + steers left)
     in_.throttle = fine_.throttle;
     in_.brake = fine_.brake;

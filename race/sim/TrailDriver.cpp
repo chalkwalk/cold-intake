@@ -176,7 +176,7 @@ RaceInput TrailDriver::drive(const RaceCar& car, float dt) {
   const float e = want - v;
   held_ = std::clamp(held_ + 0.35f * e * dt, 0.f, 0.9f);
   in.brake = std::clamp(-0.5f * (e + 0.5f), 0.f, 1.f);
-  in.throttle = in.brake > 0.f ? 0.f : std::clamp(held_ + 0.35f * e, 0.f, 1.f);
+  in.throttle = in.brake > 0.f ? 0.f : car.pedalFor(held_ + 0.35f * e);
   // a spinning wheel digs and polishes: ease off until it bites, but for mud, which only a turning tread throws off
   if (car.wheel(2).bog < 0.05f && car.wheel(2).mud < 0.5f) in.throttle *= std::clamp(1.f - (spin - 0.6f) / 1.8f, 0.05f, 1.f);
   if (v < -0.3f || (want <= 0.f && v < 0.6f)) { in.brake = 1.f; in.throttle = 0.f; held_ = 0.f; }  // (rolling back: held)

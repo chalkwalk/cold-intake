@@ -203,3 +203,68 @@ TEST_CASE("crossing_the_line_from_the_grid_is_not_a_lap") {
   CHECK(!lt.lastLapVoid());
   CHECK(lt.bestLap() <= 0.f);
 }
+
+// The owner's: a missed checkpoint can be gone back for, and crossed either way; so can the finish
+TEST_CASE("a_missed_checkpoint_or_finish_is_made_good_by_going_back") {
+  auto back = [](LapTimer& lt, float& s, float t, bool onTrack = true) {
+    for (float u = 0; u < t; u += 0.01f) { s = std::fmod(s - 0.1f + 300.f, 300.f); CarPose p; p.pos = {s, 0, 0}; lt.update(s, 0.01f, p, onTrack); }
+  };
+  LapTimer lt(300.f);
+  float s = 250.f;
+  drive(lt, s, 10.f, 14.f);               // 90 m into the lap
+  drive(lt, s, 10.f, 2.f, 0.01f, false);  // the 100 m line, on the grass
+  CHECK(lt.lapVoid()); CHECK(lt.splits().empty());
+  SUBCASE("back over it, then on") {
+    back(lt, s, 2.f);
+    CHECK_FALSE(lt.lapVoid());
+    CHECK(lt.splits().size() == 1);
+    drive(lt, s, 10.f, 21.5f);
+    CHECK(lt.laps() == 1); CHECK_FALSE(lt.lastLapVoid());
+    CHECK(lt.lastLap() == doctest::Approx(34.f).epsilon(0.01));  // (the time it cost stays)
+  }
+  SUBCASE("back past it on the grass, then forwards on the road") {
+    back(lt, s, 2.f, false);
+    CHECK(lt.lapVoid());
+    drive(lt, s, 10.f, 2.f);
+    CHECK_FALSE(lt.lapVoid());
+  }
+  SUBCASE("the finish") {
+    back(lt, s, 2.f);
+    drive(lt, s, 10.f, 20.f);               // to 290 m
+    drive(lt, s, 10.f, 2.f, 0.01f, false);  // over the finish on the grass
+    CHECK(lt.finishMissed()); CHECK(lt.laps() == 0);
+    SUBCASE("back over it") {
+      back(lt, s, 1.5f);
+      CHECK(lt.laps() == 1); CHECK_FALSE(lt.finishMissed()); CHECK_FALSE(lt.lastLapVoid());
+      CHECK(lt.lastLap() == doctest::Approx(36.f).epsilon(0.01));
+      CHECK(lt.ghost().duration() == doctest::Approx(36.f).epsilon(0.01));
+      CHECK_FALSE(lt.timing());
+      drive(lt, s, 10.f, 2.f);  // round again: the next lap
+      CHECK(lt.timing()); CHECK(lt.laps() == 1);
+    }
+    SUBCASE("round and over it forwards") {
+      back(lt, s, 2.f, false);
+      CHECK(lt.laps() == 0);
+      drive(lt, s, 10.f, 2.f);
+      CHECK(lt.laps() == 1); CHECK(lt.timing()); CHECK(lt.lapTime() < 1.5f);
+    }
+    SUBCASE("not gone back for: the next lap counts by itself") {
+      drive(lt, s, 10.f, 30.f);
+      CHECK_FALSE(lt.finishMissed());
+      CHECK(lt.laps() == 1); CHECK(lt.lastLap() == doctest::Approx(30.f).epsilon(0.01));
+    }
+  }
+}
+
+TEST_CASE("a_stages_missed_finish_can_be_gone_back_for") {
+  LapTimer lt(300.f, 3, 240.f);
+  float s = 1.f;
+  drive(lt, s, 0.f, 0.1f);
+  lt.startStanding();
+  drive(lt, s, 10.f, 23.f);
+  drive(lt, s, 10.f, 2.f, 0.01f, false);
+  CHECK_FALSE(lt.finished()); CHECK(lt.finishMissed()); CHECK(lt.timing());
+  for (int i = 0; i < 200; ++i) { s -= 0.1f; lt.update(s, 0.01f, {}); }
+  CHECK(lt.finished()); CHECK_FALSE(lt.lastLapVoid()); CHECK_FALSE(lt.finishMissed());
+  CHECK(lt.lastLap() == doctest::Approx(26.f).epsilon(0.02));
+}

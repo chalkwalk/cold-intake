@@ -69,10 +69,13 @@ class LapTimer {
   // after each frame: the car's distance round the lap (s, 0 at the line),
   // and whether it is on the track (a wheel on tarmac or kerb). A lap counts
   // only if every checkpoint (the sector lines and the finish) was crossed
-  // on the track; one crossed off it voids the lap, which still runs on.
+  // on the track. One crossed off it is missed, and the clock runs on: going back
+  // and crossing it on the track, either way, makes it good. A missed finish starts the
+  // next lap too, and can be made good until that lap's first checkpoint.
   void update(float s, float dt, const CarPose& pose, bool onTrack = true);
-  // this lap missed a checkpoint (it will not count)
+  // this lap has a checkpoint missed and not made good (it will not count so)
   bool lapVoid() const { return void_; }
+  bool finishMissed() const { return held_.on || lateFinish_; }
   // the last lap to reach the finish missed one (it did not count)
   bool lastLapVoid() const { return lastVoid_; }
 
@@ -122,6 +125,11 @@ class LapTimer {
  private:
   float length_, finish_ = 0.f;
   bool finished_ = false;
+  // a lap whose finish was missed, kept while it can still be made good
+  struct Held { bool on = false, standing = false; float time = 0; std::vector<float> splits, recordingS; GhostLap recording; } held_;
+  bool lateFinish_ = false;  // a stage's finish missed
+  void begin(bool timing);
+  void finish(const CarPose& pose, bool counts);
   bool void_ = false, lastVoid_ = false, standing_ = false, lastStanding_ = false;
   int sectors_;
   float lastS_ = -1, lapTime_ = 0, lastLap_ = 0, bestLap_ = 0, lastDelta_ = 0, splitAge_ = 1e9f, sampleT_ = 0;

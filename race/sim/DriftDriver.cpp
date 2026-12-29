@@ -101,7 +101,7 @@ RaceInput DriftDriver::drive(const RaceCar& car, float dt) {
 
   in = RaceInput{};
   in.steer = car.steerFor(steer_);
-  in.throttle = thr_;
+  in.throttle = car.pedalFor(thr_);
   in.brake = brake_;
   in.handbrake = hand_;
   in.gear = g;

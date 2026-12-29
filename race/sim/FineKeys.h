@@ -29,6 +29,15 @@ constexpr float kFinePedal[4] = {0.20f, 0.45f, 0.70f, 1.00f};
 constexpr float kFineSteer[4] = {-1.f, -1.f / 3.f, 1.f / 3.f, 1.f};
 
 FineTargets fineTargets(const FineKeyState&);
+// a throttle between those levels, with the four keys at a quarter, a half, three quarters and all of it (the owner's, for the electric car)
+inline float quarters(float pedal) {
+  float from = 0.f;
+  for (int i = 0; i < 4; ++i) {
+    if (pedal <= kFinePedal[i]) return 0.25f * (float(i) + (pedal - from) / (kFinePedal[i] - from));
+    from = kFinePedal[i];
+  }
+  return 1.f;
+}
 
 // the pedals and steering moving toward their targets
 struct FineControls {

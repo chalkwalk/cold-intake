@@ -1,5 +1,5 @@
 # track car seconds: a professional computer driver's, in the setup that suits the place; written by es-race-laps --beat
-0 ev_dual_motor 87.83
+0 ev_dual_motor 87.80
 0 flat4_turbo_unequal 92.94
 0 formula_v10 57.01
 0 i4_na 108.17
@@ -12,7 +12,7 @@
 0 v8_crossplane_tube_headers 105.53
 0 v8_flatplane 91.22
 0 vtwin 106.90
-1 ev_dual_motor 74.14
+1 ev_dual_motor 74.10
 1 flat4_turbo_unequal 77.94
 1 formula_v10 45.83
 1 i4_na 88.59
@@ -25,7 +25,7 @@
 1 v8_crossplane_tube_headers 88.14
 1 v8_flatplane 76.46
 1 vtwin 87.54
-2 ev_dual_motor 67.19
+2 ev_dual_motor 67.18
 2 flat4_turbo_unequal 70.95
 2 formula_v10 46.34
 2 i4_na 77.73
@@ -38,7 +38,7 @@
 2 v8_crossplane_tube_headers 79.54
 2 v8_flatplane 69.32
 2 vtwin 74.02
-3 ev_dual_motor 84.08
+3 ev_dual_motor 84.06
 3 flat4_turbo_unequal 88.75
 3 formula_v10 53.85
 3 i4_na 97.46
@@ -51,7 +51,7 @@
 3 v8_crossplane_tube_headers 99.88
 3 v8_flatplane 86.50
 3 vtwin 94.11
-4 ev_dual_motor 227.96
+4 ev_dual_motor 227.70
 4 flat4_turbo_unequal 235.40
 4 formula_v10 183.67
 4 i4_na 249.36
@@ -77,7 +77,7 @@
 5 v8_crossplane_tube_headers 63.67
 5 v8_flatplane 55.35
 5 vtwin 79.71
-6 ev_dual_motor 149.21
+6 ev_dual_motor 149.12
 6 flat4_turbo_unequal 158.54
 6 formula_v10 106.59
 6 i4_na 174.79
@@ -87,10 +87,10 @@
 6 v12 154.73
 6 v6_60 160.89
 6 v8_crossplane 163.31
-6 v8_crossplane_tube_headers 185.21
+6 v8_crossplane_tube_headers 185.37
 6 v8_flatplane 153.79
 6 vtwin 162.13
-7 ev_dual_motor 192.10
+7 ev_dual_motor 192.03
 7 flat4_turbo_unequal 192.42
 7 formula_v10 177.54
 7 i4_na 202.78

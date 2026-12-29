@@ -58,5 +58,5 @@ Soft tyres grip better on sand and rock. Go slowly.
 
 - **ABS is always on.** Traction and stability control are on until you turn them off.
 - **With your feet off the pedals the car creeps**, as an automatic does. Hold it on the brake.
-- **The electric car has no gears.** A and Z set how hard it slows when you lift off.
+- **The electric car has no gears, and its accelerator asks for a speed.** Half way down is half its top speed: it drives up to it, and slows down to it by charging the battery. With the fine keys Q, W, E and R are about 40, 80, 120 and 160 mph. A and Z (T and G) set how hard it may slow as you lift: **Coast** not at all, **Regen 1** like a petrol car's engine, **Regen 2** harder, **Regen 3** hardest, down to about 10 mph; **One pedal** is as hard and goes on to a stop, and holds the car there. The brake pedal charges the battery first at every setting, and adds the discs when you ask for more. The Track setup slows harder as you lift. To go backwards, stop, hold the brake, and press Z twice.
 - **Tyres** need warming, and wear. **Damage** bends the suspension, costs downforce, cooks the engine. You can turn it off.

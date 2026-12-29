@@ -335,6 +335,7 @@ RaceCarSpec withSetup(RaceCarSpec s, Setup set, Cover cover) {
   auto lsd = [](DiffSpec& d, float pre, float lp, float lc) { if (d.open()) d = {pre, lp, lc}; };
   const bool front = s.drive != Drive::Rear, rear = s.drive != Drive::Front;
   if (set == Setup::Track) {
+    s.liftG = 0.25f;
     if (!s.trackBuilt) {
       s.rideFreqF *= 1.3f; s.rideFreqR *= 1.3f;
       s.travel *= 0.75f;

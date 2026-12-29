@@ -135,11 +135,96 @@ TEST_CASE("lifting_off_brakes_by_the_level_chosen") {
   for (int level = 1; level <= kOnePedal; ++level) {
     const float g = lift(level, 20.f);
     MESSAGE("level " << level << ": " << g << " g");
-    CHECK(g > last + 0.02f);
+    if (level == kOnePedal) CHECK(g == doctest::Approx(last).epsilon(0.05));  // (as strong as 3: it only goes on to a stop)
+    else CHECK(g > last + 0.02f);
     last = g;
   }
-  CHECK(last - coast == doctest::Approx(0.25f).epsilon(0.1));  // the maker's figure for one-pedal driving
+  CHECK(last - coast == doctest::Approx(0.20f).epsilon(0.1));  // (the owner's; 0.25 in a track setup)
+  {
+    EvRig t; const_cast<Battery&>(t.car.battery()).charge(0.6f);
+    RaceCar car{withSetup(raceSpecFor("ev_dual_motor"), Setup::Track), t.cfg.engine, t.cfg.car, t.track};
+    car.reset({0, 0, 0}, 0); car.setVelocity({20, 0, 0});
+    RaceInput in; in.gear = 1; in.regen = 3;
+    for (int i = 0; i < 300; ++i) car.step(in, 1e-3f);
+    const float a = car.speedMs();
+    for (int i = 0; i < 200; ++i) car.step(in, 1e-3f);
+    CHECK((a - car.speedMs()) / 0.2f / 9.81f - coast == doctest::Approx(0.25f).epsilon(0.1));
+  }
   CHECK(lift(kOnePedal, 20.f, 1.f) == doctest::Approx(coast).epsilon(0.1));  // a full battery takes nothing, as the manual warns
+}
+
+// The pedal asks for a speed (the owner): it drives or brakes by the difference between that and the car's
+TEST_CASE("the_electric_cars_pedal_asks_for_a_speed") {
+  auto pull = [](int level, float v, float pedal) {  // m/s2, half a second on
+    EvRig r; const_cast<Battery&>(r.car.battery()).charge(0.6f);
+    r.car.setVelocity({v, 0, 0});
+    RaceInput in; in.gear = 1; in.regen = level; in.throttle = pedal;
+    for (int i = 0; i < 300; ++i) r.car.step(in, 1e-3f);
+    const float a = r.car.speedMs();
+    for (int i = 0; i < 100; ++i) r.car.step(in, 1e-3f);
+    return (r.car.speedMs() - a) / 0.1f;
+  };
+  // the same pedal drives a slow car and brakes a fast one
+  CHECK(pull(3, 10.f, 0.25f) > 0.5f);
+  CHECK(pull(3, 45.f, 0.25f) < pull(0, 45.f, 0.25f) - 0.5f);
+  // let up further it brakes harder, and no more than the level allows; every level alike before that. (At 36 m/s a half is where it is)
+  const float free = pull(0, 36.f, 0.f), a = pull(3, 36.f, 0.42f) - free, b = pull(3, 36.f, 0.25f) - free, c = pull(3, 36.f, 0.f) - free;
+  CAPTURE(free); CAPTURE(a); CAPTURE(b); CAPTURE(c);
+  CHECK(a < -0.2f); CHECK(b < a - 0.3f); CHECK(c < b - 0.3f);
+  CHECK(pull(1, 36.f, 0.25f) == doctest::Approx(pull(1, 36.f, 0.f)).epsilon(0.03));
+  CHECK(pull(2, 36.f, 0.42f) == doctest::Approx(a + free).epsilon(0.03));
+  // coasting: nothing, however far it is let up
+  CHECK(pull(0, 36.f, 0.25f) == doctest::Approx(free).epsilon(0.03));
+  // held at a quarter, a half and three quarters it settles near 40, 80 and 120 mph, from above and from below: a little under, as the air has to be paid for
+  for (int q = 1; q <= 3; ++q)
+    for (float from : {5.f, 65.f}) {
+      EvRig r; r.car.setVelocity({from, 0, 0});
+      RaceInput in; in.gear = 1; in.regen = 3; in.throttle = 0.25f * float(q);
+      for (int i = 0; i < 60000; ++i) r.car.step(in, 1e-3f);
+      const float mph = r.car.speedMs() / 0.44704f;
+      MESSAGE(q << " quarters of the pedal: " << mph << " mph");
+      CHECK(mph > 40.f * float(q) - 9.f); CHECK(mph < 40.f * float(q) + 2.f);
+    }
+}
+
+TEST_CASE("the_first_level_slows_it_as_a_petrol_car_and_the_third_lets_it_roll") {
+  std::ifstream f(std::string(ES_SOUND_DIR) + "/presets/i6.json");
+  std::stringstream s; s << f.rdbuf();
+  const auto six = es::parseConfig(s.str(), nullptr);
+  REQUIRE(six);
+  const Track flat = Track::flat(SurfaceType::Tarmac);
+  auto slows = [](RaceCar& car, int gear, int level) {  // g, over a second from 20 m/s
+    car.reset({0, 0, 0}, 0); car.setVelocity({20, 0, 0});
+    RaceInput in; in.gear = gear; in.regen = level;
+    for (int i = 0; i < 1500; ++i) car.step(in, 1e-3f);
+    const float a = car.speedMs();
+    for (int i = 0; i < 1000; ++i) car.step(in, 1e-3f);
+    return (a - car.speedMs()) / 9.81f;
+  };
+  RaceCar petrol{raceSpecFor("i6"), six->engine, six->car, flat};
+  EvRig r;
+  const float third = slows(petrol, 3, 0), second = slows(petrol, 2, 0), one = slows(r.car, 1, 1);
+  MESSAGE("petrol: " << third << " g in third, " << second << " in second; level 1: " << one);
+  CHECK(one > third); CHECK(one < 1.15f * second);
+  // level 3: down to some 10 mph, then on at a creep
+  r.car.reset({0, 0, 0}, 0); r.car.setVelocity({20, 0, 0});
+  RaceInput in; in.gear = 1; in.regen = 3;
+  float t = 0, at5 = 0;
+  for (; t < 40.f; t += 1e-3f) { r.car.step(in, 1e-3f); if (at5 == 0.f && r.car.speedMs() < 5.5f) at5 = t; }
+  MESSAGE("12 mph after " << at5 << " s, " << r.car.speedMs() << " m/s after 40");
+  CHECK(at5 > 0.f); CHECK(at5 < 9.f);
+  CHECK(r.car.speedMs() > 1.f);
+}
+
+TEST_CASE("coasting_the_brake_pedal_still_charges_the_battery_first") {
+  EvRig r; const_cast<Battery&>(r.car.battery()).charge(0.6f);
+  r.car.setVelocity({25, 0, 0});
+  RaceInput in; in.gear = 1; in.regen = 0; in.brake = 0.2f;
+  float most = 0;
+  const float cool = r.car.wheel(0).brakeTempC;
+  for (int i = 0; i < 1500; ++i) { r.car.step(in, 1e-3f); most = std::fmin(most, r.car.battery().powerW()); }
+  CHECK(most < -50e3f);
+  CHECK(r.car.wheel(0).brakeTempC < cool + 2.f);
 }
 
 TEST_CASE("one_pedal_stops_the_car_and_holds_it") {

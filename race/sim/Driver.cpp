@@ -457,7 +457,7 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
     if (out * (q.lateral - line_.lateral(q.s)) > 0.7f && rate > std::sqrt(8.f * room2)) vt = std::min(vt, v - 0.5f);
   }
   const float err = vt - v;
-  float throttle = std::clamp(0.3f + 0.25f * err, 0.f, 1.f);
+  float throttle = car.pedalFor(0.3f + 0.25f * err);
   // (firmly enough to keep to the plan: at half this they ran 2 m/s over it into every corner)
   float brake = std::clamp(-0.4f * (err + 0.5f), 0.f, 1.f);
   if (brake > 0.f) throttle = 0.f;

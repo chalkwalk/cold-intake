@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace race {
 
@@ -43,6 +44,7 @@ LapTimer::LapTimer(float trackLength, int sectors, float finish) : length_(track
 }
 
 void LapTimer::startStanding() {
+  held_ = {}; lateFinish_ = false;
   timing_ = true;
   standing_ = !stage();  // (a stage's records are from a standing start)
   finished_ = false;
@@ -55,6 +57,7 @@ void LapTimer::startStanding() {
 }
 
 void LapTimer::abandon() {
+  held_ = {}; lateFinish_ = void_ = false;
   standing_ = false;
   timing_ = false;
   finished_ = false;
@@ -80,83 +83,102 @@ void LapTimer::update(float s, float dt, const CarPose& pose, bool onTrack) {
       sampleT_ += 1.f / GhostLap::kRate;
     }
   }
-  const bool wrapped = stage() ? timing_ && lastS_ < finish_ && s >= finish_ && s - lastS_ < 0.1f * length_
-                               : lastS_ > 0.9f * length_ && s < 0.1f * length_;
-  // sector lines inside the lap (k·L/n, k = 1..n-1), crossed forwards
-  if (timing_ && s > lastS_) {  // (not over the line: s falls there)
-    for (int k = int(splits_.size()) + 1; k < sectors_; ++k) {
-      const float line = run() * float(k) / float(sectors_);
-      if (lastS_ < line && s >= line && s - lastS_ < 0.1f * length_) {
-        if (!onTrack) void_ = true;
-        splits_.push_back(lapTime_);
-        lastSplit_ = k - 1;
-        lastDelta_ = !standing_ && bestSplits_.size() > size_t(k - 1) ? lapTime_ - bestSplits_[size_t(k - 1)] : 0.f;
-        splitAge_ = 0;
-      } else {
-        break;
-      }
-    }
-  }
-  // from the grid, behind the line: the first crossing begins the lap already being timed
-  if (wrapped && timing_ && standing_ && splits_.empty()) { lastS_ = s; lastPose_ = pose; return; }
-  if (wrapped) {
-    // a lap counts only if every sector line was passed on the way, and
-    // every checkpoint (this line too) on the track
-    if (timing_ && (!onTrack || void_ || int(splits_.size()) != sectors_ - 1)) {
-      lastVoid_ = true;
-      lastSplit_ = sectors_ - 1;
-      lastDelta_ = 0;
-      splitAge_ = 0;
-    } else if (timing_ && standing_) {
-      lastVoid_ = false;
-      lastStanding_ = true;
-      splits_.push_back(lapTime_);
-      lastLap_ = lapTime_;
-      lastSplit_ = sectors_ - 1;
-      lastDelta_ = 0;
-      splitAge_ = 0;
-      ++laps_;
-    } else if (timing_) {
-      lastVoid_ = false;
-      lastStanding_ = false;
-      splits_.push_back(lapTime_);
-      lastLap_ = lapTime_;
-      lastSplit_ = sectors_ - 1;
-      lastDelta_ = bestLap_ > 0.f ? lapTime_ - bestLap_ : 0.f;
-      splitAge_ = 0;
-      for (int k = 0; k < sectors_; ++k) {
-        const float t = splits_[size_t(k)] - (k ? splits_[size_t(k - 1)] : 0.f);
-        float& b = bestSectors_[size_t(k)];
-        if (b <= 0.f || t < b) b = t;
-      }
-      recording_.add(pose);
-      recordingS_.push_back(run());  // on the line: the whole lap
-      recording_.day = day_;
-      if (sittingBest_ <= 0.f || lastLap_ < sittingBest_) {
-        sittingBest_ = lastLap_;
-        sitting_ = recording_;
-      }
-      if (bestLap_ <= 0.f || lastLap_ < bestLap_) {
-        bestLap_ = lastLap_;
-        bestSplits_ = splits_;
-        ghost_ = recording_;  // the ghost is the best lap
-        ghostS_ = recordingS_;
-        ++bestVersion_;
-      }
-      ++laps_;
-    }
-    timing_ = !stage();
-    finished_ = stage();
-    standing_ = false;
+  // which way a line was crossed since the last frame: 1 forwards, -1 back, 0 not (or in a jump, which crosses nothing)
+  const float d = std::remainder(s - lastS_, length_);
+  const bool near = std::fabs(d) < 0.1f * length_;
+  auto passed = [&](float line) {
+    const float a = std::remainder(lastS_ - line, length_);
+    return std::fabs(a) > 0.5f * length_ - std::fabs(d) ? 0 : a < 0.f && a + d >= 0.f ? 1 : a >= 0.f && a + d < 0.f ? -1 : 0;
+  };
+  auto done = [&] { lastS_ = s; lastPose_ = pose; };
+  // the sector lines inside the lap (k L/n, k = 1..n-1), each in its turn; back over one only to make good a miss
+  while (timing_ && int(splits_.size()) + 1 < sectors_) {
+    const int k = int(splits_.size()) + 1, way = passed(run() * float(k) / float(sectors_));
+    if (way == 0 || (way < 0 && !void_)) break;
+    held_ = {};  // (the lap before is past mending)
+    if (!onTrack || !near) { void_ = void_ || way > 0; break; }
     void_ = false;
-    lapTime_ = 0;
-    sampleT_ = 0;
-    splits_.clear();
-    recording_.clear();
-  recordingS_.clear();
+    splits_.push_back(lapTime_);
+    lastSplit_ = k - 1;
+    lastDelta_ = !standing_ && bestSplits_.size() > size_t(k - 1) ? lapTime_ - bestSplits_[size_t(k - 1)] : 0.f;
+    splitAge_ = 0;
   }
-  lastS_ = s;
-  lastPose_ = pose;
+  const int over = near ? passed(stage() ? finish_ : 0.f) : 0;
+  if (over == 0) return done();
+  if (stage()) {
+    if (!timing_ || (over < 0 && !lateFinish_)) return done();
+    if (!onTrack) lateFinish_ = true;
+    else { finish(pose, !void_ && int(splits_.size()) == sectors_ - 1); begin(false); finished_ = true; }
+    return done();
+  }
+  if (held_.on) {  // the last lap's finish was missed, and its clock has run on
+    if (!onTrack && over < 0) return done();
+    held_.time += lapTime_;
+    for (const CarPose& p : recording_.poses()) held_.recording.add(p);
+    held_.recordingS.resize(held_.recording.poses().size(), run());
+    if (onTrack) {
+      const Held h = std::exchange(held_, {});
+      lapTime_ = h.time; splits_ = h.splits; recording_ = h.recording; recordingS_ = h.recordingS; standing_ = h.standing;
+      finish(pose, true);
+    }
+    begin(!onTrack || over > 0);  // (back over it: the next lap begins once the car has turned round)
+    return done();
+  }
+  if (over < 0) return done();
+  // from the grid, behind the line: the first crossing begins the lap already being timed
+  if (timing_ && standing_ && splits_.empty()) return done();
+  if (timing_) {
+    const bool whole = !void_ && int(splits_.size()) == sectors_ - 1;
+    if (whole && !onTrack) held_ = {true, standing_, lapTime_, splits_, recordingS_, recording_};
+    finish(pose, whole && onTrack);
+  }
+  begin(true);
+  done();
+}
+
+// a lap (or none) from here
+void LapTimer::begin(bool timing) {
+  timing_ = timing;
+  finished_ = standing_ = void_ = lateFinish_ = false;
+  lapTime_ = 0;
+  sampleT_ = 0;
+  splits_.clear();
+  recording_.clear();
+  recordingS_.clear();
+}
+
+// the lap being timed has come to its end: every sector line and the finish passed on the track, or it does not count
+void LapTimer::finish(const CarPose& pose, bool counts) {
+  lastVoid_ = !counts;
+  lastSplit_ = sectors_ - 1;
+  lastDelta_ = 0;
+  splitAge_ = 0;
+  if (!counts) return;
+  lastStanding_ = standing_;
+  splits_.push_back(lapTime_);
+  lastLap_ = lapTime_;
+  ++laps_;
+  if (standing_) return;
+  lastDelta_ = bestLap_ > 0.f ? lapTime_ - bestLap_ : 0.f;
+  for (int k = 0; k < sectors_; ++k) {
+    const float t = splits_[size_t(k)] - (k ? splits_[size_t(k - 1)] : 0.f);
+    float& b = bestSectors_[size_t(k)];
+    if (b <= 0.f || t < b) b = t;
+  }
+  recording_.add(pose);
+  recordingS_.push_back(run());  // on the line: the whole lap
+  recording_.day = day_;
+  if (sittingBest_ <= 0.f || lastLap_ < sittingBest_) {
+    sittingBest_ = lastLap_;
+    sitting_ = recording_;
+  }
+  if (bestLap_ <= 0.f || lastLap_ < bestLap_) {
+    bestLap_ = lastLap_;
+    bestSplits_ = splits_;
+    ghost_ = recording_;  // the ghost is the best lap
+    ghostS_ = recordingS_;
+    ++bestVersion_;
+  }
 }
 
 namespace {

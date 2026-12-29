@@ -22,6 +22,16 @@ Done roadmap items and what they found, newest first.
 - **Road left sharp behind a leaning car in the motion blur**: the car's box ended 4 cm over the road at a height fixed on the body, which squats and rolls. It ends over the plane the tyres stand on (`roadUnderCar`).
 - **The browser's one-off `glUniform1i` warning**: `uBodyR`, a 3x3 matrix for the drops on the car's windows, was handed to the ground's program as a whole number. Nothing drawn there reads it; it is no longer handed on. `INJECT=file.js tools/web-shot` found it.
 
+## An electric car's pedal, and going back for a checkpoint (2026-12-29)
+
+The owner's account of such a car, which the search for a published pedal map or a force for each level did not better.
+- **The accelerator asks for a speed** (`EngineCore::coastPedal`): a quarter of it is a quarter of the top speed, and the difference from the car's own speed drives or brakes. Q, W, E and R settle at 38, 75, 113 mph and the limiter (before, any
+  pedal past its first 6 % drove, at any speed). The computer drivers' pedal is translated (`RaceCar::pedalFor`): their laps changed by under 0.1 s on the circuits, 0.3 on the Forest.
+- **Levels**: 1 is the saloon's engine braking (0.077 g against its 0.078 in second, drag and all), 3 and one pedal 0.20 g, 0.25 in a track setup, 2 between. All but one pedal end by 10 mph. The brake pedal: the motors to 0.6 g, 0.35 under ABS, as
+  before, the discs now coming in by degrees. The battery starts at 80 %, not 90, where it took back two thirds of its power.
+- **Back from Coast at a stand**: the shift keys change the level there too; reverse wants the brake held, or comes after One pedal.
+- **A missed checkpoint or finish can be gone back for**, and crossed on the road either way (`LapTimer`); the clock runs on. A lap's missed finish can be made good until the next lap's first checkpoint. The screen says so.
+
 ## Focus in photo mode (2026-12-28)
 
 Z (a gamepad's top button, a button on the screen) opens the lens by steps from everything sharp to f/1.8. `PhotoCamera::spread` is a thin lens on 36 x 24 film, focused on the point looked at; `kFocusFs` gathers each
