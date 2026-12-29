@@ -33,7 +33,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
             libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
-            libasound2-dev libpulse-dev libpipewire-0.3-dev bc
+            libasound2-dev libpulse-dev libpipewire-0.3-dev bc python3-pil python3-numpy
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 4
       - run: tools/run-tests build
@@ -63,7 +63,7 @@ jobs:
       - name: Configure (macOS)
         if: runner.os == 'macOS'
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build -j 4
+      - run: cmake --build build -j 4 -- -k  # (every error, not only the first)
       # the quick ones: all of them take most of an hour here
       - name: Test
         shell: bash

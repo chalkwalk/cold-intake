@@ -1414,3 +1414,7 @@ What the owner asked for before the game goes public (their answers to nine idea
   so an older version of the game still reads it.
 - Found on the way: a lap's poses were taken at the first frame after each thirtieth of a second, up to half a metre out at 50 m/s, and the ghost shook by
   that. They are now taken between the two frames, at their own times.
+- Help for beginners (`race/sim/Guide.h`), three switches in the menu under Race, noted with the best lap they were used for: the line on the road (green to go, amber
+  to lift, red to brake: the driver's own plan at 0.80 of the grip in corners and 0.65 on the brakes, priors, against the speed now), a hand on the
+  steering, and gears that change by themselves. With the steering helped and nobody's hands on it, following the colours, five cars on four tracks kept to the road for
+  two minutes each; unhelped the hatch was off for 20 s of 30. Somebody new to the game starts with the line and the gears on. None on a 4x4 course.

@@ -12,6 +12,10 @@ Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/R
 - [ ] From the third set, six pairs (compared 2026-12-28, DESIGN §16.70). Left: **people close up** (faces, hands and cloth still look like a game's: the furthest off of the six); the crowd in a stand is a third as bright as the photograph's (its light was looked into, no fault found); a street's concrete in shade is still darker and bluer (red 0.042, red/blue 0.69, against 0.106 and 1.26, after the road's own colour went into the light map); its fence's mesh is closer than the photograph's (no source for the size yet, looked for twice).
 - [ ] The owner, 2026-12-27: view 01 of the twelve (race start, clear midday) "at very first glance, almost read as a photo", the first still to. Its car fills a fifth of the width, a quarter of it is open sky and 4 % is foliage. The same view in rain, and close cars at midday, did not. A guess to test in the next blind round: distance and sun hide what is weak (foliage, people, bare paint close up).
 - [ ] Matched photographs (the owner's idea, 2026-12-27): real photographs of the same kind of car, copied in angle and distance with `ES_SHOT` (`tools/race-shot`), for a truer blind round. Begun. Rough matches only. The first pairs show: real side windows are dark, with a sun strip across the screen, where ours show bright seats; liveries of many stickers in all sizes, following the body's lines; tarmac darker, smoother and streaked along the way they drive, where ours is pale and speckled; plain grass behind, not boards; aerials. After the stills: how it looks in motion, for most photographs of racing are of moving cars. Then eight more, six of them in `photo-or-not-v3`: act on its scores and notes first.
+- [ ] Wet road markings (the owner, 2026-12-28, seen on a real road: "even when the rest of the road doesn't show any reflections, the road markings might"; to be considered, not yet asked for). Ours change the
+      road's colour only (`edge` in the ground's shader); wet, they have the tarmac's own shine and standing stones. Paint fills the road's texture, so a thin film covers it whole while the stones beside it still stand
+      out. To do it: keep how much paint is left at a point, and in the wet step let it reach its mirror at a far smaller depth of water, flatter, with nothing standing out of it. No new texture. Most to be seen as rain
+      starts, as it dries, and at night. Also wet paint's grip on the Harbour streets (a source is needed; the circuits' paint follows the FIA's figure already).
 - [ ] Rain by day, 1.3 ms for the lamps' streaks (docs/perf.md): cheaper by leaving out lamps whose streak a pixel cannot see.
 - [ ] Left from the twelve enhanced stills (compared 2026-12-27, DESIGN §16.70): the roadster's race number; the coupe's creases; boot pins, plate lamps and stickers in rear windows; clearer window glass; floodlight heads in pairs; creased banners; vans, cars and photographers beyond the fences; crowd-control barriers; scuffed and chipped paint.
 - [ ] How it looks in motion (the owner: "once we get the stills up to par"). Begun 2026-12-27 (DESIGN §16.70, its end): film offscreen (`ES_VIDEO`, `ES_CAMERA=tv`, `ES_BLUR=1`), then compare each frame with its neighbours: a place that flips back and forth flickers (compare with a film at twice the size, shrunk), one that jumps and stays has popped. Looked at: 20 s each of the Grand Prix, Downs, Harbour, Forest, Pass, Moor. Rain, dusk, night and the roadster's cockpit 15 s each. Not yet: people and flags close by, the other cockpits, the other cars' suspension. For the owner: motion blur is off by default (1.5 to 2.5 ms); trackside films look much more like television with it on.
@@ -21,7 +25,7 @@ Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/R
 
 ## A game people want to play (the owner, 2026-12-28)
 **Before going public** (the owner: "get key features in before going public"; which ones is the agent's choice): done 2026-12-28 (docs/COMPLETED.md, "A game people want to play").
-Replays and times to beat: done the same day. Then: help for beginners, controls, hear the engine, photo mode.
+Replays, times to beat and help for beginners: done the same day. Then: controls, hear the engine, photo mode.
 
 Asked for by the owner:
 - [ ] **Controls (G15).** One layer of actions (throttle, steer, clutch, gear ...) that any device can be bound to, with a page to bind them, dead zones and curves; pictures of the device in use in the hints. Then, on it:
@@ -31,7 +35,6 @@ Asked for by the owner:
     - [ ] Clutch: a pedal or a key, and an H-pattern gate. The car's physics has a clutch input already (`RaceInput::clutch`), but `Game.cpp` holds it at 1. Stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 
 - [ ] A button to look back on a telephone; the single-seaters in the races shown at the menu (left out: most of a field of them leaves the road at the second corner).
-- [ ] **Help for beginners**: a braking and racing line on the road (the computer drivers' own plan), steering help, automatic gears; each its own switch, noted beside a lap time. The computer drivers get nothing (A4).
 
 For later (the owner: "consider for future"):
 - [ ] A challenge that is the same for everybody: track, car and weather made from the date, no server; or carried in a link, to send to a friend, that opens in the browser version.

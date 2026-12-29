@@ -179,8 +179,8 @@ bool LapTimer::saveBest(const std::string& path, uint32_t track) const {
     const float v[11] = {p.pos.x, p.pos.y, p.pos.z, p.rot.w, p.rot.x, p.rot.y, p.rot.z, p.steer, p.spinF, p.spinR, 0.f};
     ok = ok && std::fwrite(v, 4, 11, f) == 11;
   }
-  const float day[3] = {float(ghost_.day.setup), float(ghost_.day.weather), ghost_.day.hour};
-  ok = ok && std::fwrite(kDrivenMagic, 1, 8, f) == 8 && std::fwrite(day, 4, 3, f) == 3;
+  const float day[4] = {float(ghost_.day.setup), float(ghost_.day.weather), ghost_.day.hour, float(ghost_.day.help)};
+  ok = ok && std::fwrite(kDrivenMagic, 1, 8, f) == 8 && std::fwrite(day, 4, 4, f) == 4;
   for (const CarPose& p : ghost_.poses()) {
     const float v[6] = {p.wheel, p.throttle, p.brake, p.handbrake, float(p.gear), float(p.low) + 2.f * float(p.locked)};
     ok = ok && std::fwrite(v, 4, 6, f) == 6;
@@ -212,12 +212,12 @@ bool LapTimer::loadBest(const std::string& path, uint32_t track) {
     p.steer = v[7]; p.spinF = v[8]; p.spinR = v[9];
     g.add(p);
   }
-  float day[3];
-  if (ok && std::fread(magic, 1, 8, f) == 8 && std::equal(magic, magic + 8, kDrivenMagic) && std::fread(day, 4, 3, f) == 3) {
+  float day[4];
+  if (ok && std::fread(magic, 1, 8, f) == 8 && std::equal(magic, magic + 8, kDrivenMagic) && std::fread(day, 4, 4, f) == 4) {
     std::vector<float> v(size_t(poses) * 6);
     if (std::fread(v.data(), 4, v.size(), f) == v.size()) {
       GhostLap whole;
-      whole.day = {int(day[0]), int(day[1]), day[2]};
+      whole.day = {int(day[0]), int(day[1]), day[2], int(day[3])};
       for (size_t i = 0; i < poses; ++i) {
         CarPose p = g.poses()[i];
         const float* q = &v[6 * i];

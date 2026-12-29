@@ -97,6 +97,7 @@ constexpr float kKeysFor = 10.f;  // the keys are listed for so long after the m
 // overlay that shows what the keyboard reports: some cannot see every chord)
 int gControls = 0;
 bool gTouch = false;  // driven with the thumbs (Touch.h)
+int gLine = 0, gSteerHelp = 0, gAutoGears = 0;  // help (Guide.h): the line on the road, a hand on the steering; with keys or a gamepad, gears that change by themselves
 int gGears = 0;       // with them: 0 the gears change by themselves, 1 the player's
 FineKeyState gFineSeen;
 
@@ -264,6 +265,7 @@ void hud(Hud& h, const Game& g, const es::Meters& m, bool showMixer, bool showDe
 struct CarEntry {
   std::string path, stem, title, desc;
   float best = 0;
+  int help = 0;  // what it was driven with (LapDay)
   TimesToBeat toBeat;
 };
 
@@ -323,6 +325,7 @@ struct Choices {
   int weather = 0;            // 0 dry, 1 rain starting, 2 raining, 3 drying (Game::setWeather)
   int oil = 0;                // oil on the track (Game::setOil): 0 clean .. 3 oil dusted
   int gears = 0;              // touch: 0 they change by themselves, 1 the player's
+  int line = 0, steerHelp = 0, autoGears = 0;  // help: 1 on (a newcomer starts with the line and the gears)
   int controls = 0;           // 0 arrows (W/S), 1 fine keys (FineKeys.h)
   int race = 0;               // 0 time trial alone; else a race against kFieldSizes[race] cars
   int voice = 0;              // the co-driver on a stage: 0 heard and shown, 1 shown only
@@ -363,6 +366,7 @@ Choices loadChoices(const std::string& dir) {
     else if (key == "oil") f >> c.oil;
     else if (key == "controls") f >> c.controls;
     else if (key == "gears") f >> c.gears;
+    else if (key == "help") f >> c.line >> c.steerHelp >> c.autoGears;
     else if (key == "race") f >> c.race;
     else if (key == "voice") f >> c.voice;
     else if (key == "trailrace") f >> c.trailRace;
@@ -391,7 +395,7 @@ Choices loadChoices(const std::string& dir) {
 void saveChoices(const std::string& dir, const Choices& c) {
   if (dir.empty()) return;
   std::ofstream f(dir + "/choices.txt");
-  f << "track " << c.track << "\ncar " << c.car << "\nhour " << c.hour << "\nweather " << c.weather << "\noil " << c.oil << "\ncontrols " << c.controls << "\ngears " << c.gears << "\nrace " << c.race << "\nvoice " << c.voice << "\ntrailrace " << c.trailRace << "\ndrivers " << c.level << "\nsetup " << c.setup << "\npressures " << c.pressF << " " << c.pressR << "\ndamage " << c.damage << "\nquality " << c.quality << "\n";
+  f << "track " << c.track << "\ncar " << c.car << "\nhour " << c.hour << "\nweather " << c.weather << "\noil " << c.oil << "\ncontrols " << c.controls << "\nhelp " << c.line << " " << c.steerHelp << " " << c.autoGears << "\ngears " << c.gears << "\nrace " << c.race << "\nvoice " << c.voice << "\ntrailrace " << c.trailRace << "\ndrivers " << c.level << "\nsetup " << c.setup << "\npressures " << c.pressF << " " << c.pressR << "\ndamage " << c.damage << "\nquality " << c.quality << "\n";
   f << "livery " << c.livery << "\nnumber " << c.number << "\nadverts " << c.adverts << "\nmotionblur " << c.blur << "\nhead " << c.head << "\nregen " << c.regen << "\nview " << c.view << "\nalone " << c.alone << "\n";
   for (const auto& [stem, i] : c.paint) f << "paint " << stem << " " << i << "\n";
 }
@@ -612,7 +616,9 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                {"A", "Adverts", gAdverts == 0 ? "A few" : gAdverts == 1 ? "Some" : "Covered in them"},
                {"U", "Setup", gSetup == 1 ? "Track: stiff, low, semi-slicks, limited-slip" : gSetup == 3 ? (setupFits(raceSpecFor(cars[size_t(sel)].stem), Setup::Drift) ? "Drift: 55 degrees of lock, rear drive, locked diff, hard rears" : "Stock (this car cannot be set up to drift)") : gSetup == 2 ? !Track::layoutRaced(track) ? "Off road: lifted and soft; four-wheel drive for the pickup; low range (V) and locks (L)" : "Rally: long travel, gravel tyres, limited-slip, lamp pod at night" : "Stock, as from the factory"},
                {"12", "Front tyres", front}, {"34", "Rear tyres", rear}}},
-      {"RACE", {{"P", "Race", race}, {"I", "Drivers", drivers}, {"D", "Damage", gDamage == 1 ? "Off" : "On"}}},
+      {"RACE", {{"P", "Race", race}, {"I", "Drivers", drivers}, {"D", "Damage", gDamage == 1 ? "Off" : "On"},
+                {"G", "Line", gLine ? "On the road: green go, amber lift, red brake" : "None"}, {"T", "Steering", gSteerHelp ? "Helped along the road" : "Yours alone"},
+                {"J", "Gears", (gTouch ? gGears == 0 : gAutoGears == 1) ? "Change by themselves" : "Yours to change"}}},
       {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : "Arrows (W / S too)"},
                     {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", gBlur ? "On" : "Off"},
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
@@ -625,6 +631,12 @@ void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<
   for (const CarEntry& c : cars) list.push_back({c.title, c.desc, c.best, c.toBeat.earned(c.best)});
   if (const TimesToBeat& t = cars[size_t(sel)].toBeat; note.empty() && gRace == 0 && t.gold > 0.f)
     note = "To beat here in this car: bronze " + fmtTime(t.of(Medal::Bronze)) + ", silver " + fmtTime(t.of(Medal::Silver)) + ", gold " + fmtTime(t.gold);
+  if (const CarEntry& c = cars[size_t(sel)]; c.help && c.best > 0.f && gRace == 0) {
+    std::string with;
+    for (const auto& [bit, what] : {std::pair{LapDay::kLine, "the line"}, std::pair{LapDay::kSteering, "steering help"}, std::pair{LapDay::kGears, "automatic gears"}})
+      if (c.help & bit) with += (with.empty() ? "" : ", ") + std::string(what);
+    note += (note.empty() ? "" : ".   ") + ("Your best was with " + with);
+  }
   if (!audioOk) note = "No audio device";
   if (gTouch) h.touchMenu(list, sel, groups, walk, note, gGears == 0);
   else h.menu(gRace == 0 ? "Time trial" : gRace == 3 ? "Handicap race" : "Race", list, sel, groups, walk, note);
@@ -680,6 +692,8 @@ int main(int argc, char** argv) {
   Choices choices = recordsDir.empty() ? Choices{} : loadChoices(recordsDir);
   std::optional<Choices> ownChoices;  // the player's, while quick play's are in use: those are never saved
   auto keep = [&]() { if (!ownChoices) saveChoices(recordsDir, choices); };
+  // (someone here for the first time: the line, and gears that change by themselves)
+  if (recordsDir.empty() || !fs::exists(recordsDir + "/choices.txt")) choices.line = choices.autoGears = 1;
   // (a telephone starts at the lightest quality; what is chosen there afterwards stays)
   if (std::getenv("ES_PHONE") && (recordsDir.empty() || !fs::exists(recordsDir + "/choices.txt"))) choices.quality = 0;
   if (const char* v = std::getenv("ES_HOUR")) choices.hour = float(std::atof(v));
@@ -714,6 +728,10 @@ int main(int argc, char** argv) {
   gDamage = choices.damage = std::clamp(choices.damage, 0, 1);
   gControls = std::clamp(choices.controls, 0, 1);
   gGears = choices.gears = std::clamp(choices.gears, 0, 1);
+  if (const char* v = std::getenv("ES_HELP")) std::sscanf(v, "%d,%d,%d", &choices.line, &choices.steerHelp, &choices.autoGears);  // (checks)
+  gLine = choices.line = std::clamp(choices.line, 0, 1);
+  gSteerHelp = choices.steerHelp = std::clamp(choices.steerHelp, 0, 1);
+  gAutoGears = choices.autoGears = std::clamp(choices.autoGears, 0, 1);
   gTouch = std::getenv("ES_TOUCH") != nullptr;
   Touch touch;
   if (const char* v = std::getenv("ES_TRACK")) choices.track = std::clamp(std::atoi(v), 0, Track::layouts() - 1);
@@ -894,6 +912,7 @@ int main(int argc, char** argv) {
     for (auto& c : cars) {
       LapTimer lt(gamePtr->track().length(), 3, gamePtr->track().finish());
       c.best = !recordsDir.empty() && lt.loadBest(recordPath(recordsDir, c.stem, choices.track), gamePtr->trackId()) ? lt.bestLap() : 0.f;
+      c.help = c.best > 0.f ? lt.ghost().day.help : 0;
       c.toBeat = toBeatHere(choices.track, c.stem);
     }
   };
@@ -965,7 +984,7 @@ int main(int argc, char** argv) {
   auto inForce = [&]() {
     gPressF = choices.pressF; gPressR = choices.pressR;
     gLivery = choices.livery; gAdverts = choices.adverts; gHead = choices.head; gNumber = choices.number; gVoice = choices.voice;
-    gDamage = choices.damage; gLevel = choices.level; gGears = choices.gears; gControls = choices.controls; gQuality = choices.quality; gAlone = choices.alone;
+    gDamage = choices.damage; gLevel = choices.level; gGears = choices.gears; gLine = choices.line; gSteerHelp = choices.steerHelp; gAutoGears = choices.autoGears; gControls = choices.controls; gQuality = choices.quality; gAlone = choices.alone;
   };
   auto change = [&](const std::string& key, int d) {
     auto step = [&](int& v, int n) { v = (v + d + n) % n; };
@@ -1003,6 +1022,9 @@ int main(int argc, char** argv) {
         gSetup = choices.setup;
         gamePtr = newGame(sel); paintZones();  // (the car in the picture is the one set up)
         break;
+      case 'G': step(choices.line, 2); break;
+      case 'T': step(choices.steerHelp, 2); break;
+      case 'J': step(gTouch ? choices.gears : choices.autoGears, 2); break;
       case 'I': step(choices.level, kFieldLevels); break;
       case 'L': step(gTouch ? choices.gears : choices.controls, 2); break;
       case 'V': step(choices.quality, int(qualities().size())); renderer.setQuality(choices.quality); break;
@@ -1301,7 +1323,7 @@ int main(int argc, char** argv) {
       if (what == "best") { watchBest(); return; }
       if (what == "sitting") { watchSitting(); return; }
       const LapTimer& lt = gamePtr->lap();
-      if (what != "resume" && lt.bestLap() > 0.f) cars[size_t(sel)].best = lt.bestLap();  // (already saved)
+      if (what != "resume" && lt.bestLap() > 0.f) { cars[size_t(sel)].best = lt.bestLap(); cars[size_t(sel)].help = lt.ghost().day.help; }  // (already saved)
       pause(false);
       if (what == "restart") { gamePtr = newGame(sel); paintZones(); beginRace(); }
       if (what == "menu") {
@@ -1337,6 +1359,7 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&ev)) {
       ImGui_ImplSDL3_ProcessEvent(&ev);
       Game& game = *gamePtr;
+      const auto shift = [&](int way) { if (way > 0) game.shiftUp(); else game.shiftDown(); if (gAutoGears) game.holdGear(4.f); };  // (chosen by hand: kept for 4 s)
       if (ev.type == SDL_EVENT_QUIT) quit = true;
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
       if (watching && heldChoices) {
@@ -1444,8 +1467,8 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
         switch (ev.key.key) {
           case SDLK_ESCAPE: case SDLK_P: pause(true); break;
-          case SDLK_A: case SDLK_E: if (gControls == 0) game.shiftUp(); break;
-          case SDLK_Z: case SDLK_Q: if (gControls == 0) game.shiftDown(); break;
+          case SDLK_A: case SDLK_E: if (gControls == 0) shift(1); break;
+          case SDLK_Z: case SDLK_Q: if (gControls == 0) shift(-1); break;
           case SDLK_BACKSPACE: if (gControls == 1) game.resetToTrack(); break;
           case SDLK_F1: showDetails = !showDetails; break;
           case SDLK_F2: if (gControls == 1) showMixer = !showMixer; break;
@@ -1463,10 +1486,10 @@ int main(int argc, char** argv) {
             keep();
             break;
           case SDLK_R: if (gControls == 0) game.resetToTrack(); break;
-          case SDLK_G: if (gControls == 1) { game.shiftDown(); break; } [[fallthrough]];  // (fine keys: beside the brake's)
+          case SDLK_G: if (gControls == 1) { shift(-1); break; } [[fallthrough]];  // (fine keys: beside the brake's)
           case SDLK_RETURN: game.standingStart(uint32_t(SDL_GetTicksNS() >> 10)); break;
           case SDLK_M: if (gControls == 0) showMixer = !showMixer; break;
-          case SDLK_T: if (gControls == 1) { game.shiftUp(); break; } [[fallthrough]];  // (beside the throttle's)
+          case SDLK_T: if (gControls == 1) { shift(1); break; } [[fallthrough]];  // (beside the throttle's)
           case SDLK_U: game.toggleTraction(); break;
           case SDLK_Y: game.toggleStability(); break;
           case SDLK_J: dipped = !dipped; break;
@@ -1485,8 +1508,8 @@ int main(int argc, char** argv) {
       }
       if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         switch (ev.gbutton.button) {
-          case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: game.shiftUp(); break;
-          case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: game.shiftDown(); break;
+          case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: shift(1); break;
+          case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: shift(-1); break;
           case SDL_GAMEPAD_BUTTON_NORTH: nextView(); break;
           case SDL_GAMEPAD_BUTTON_DPAD_LEFT: game.toggleLowRange(); break;
           case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: game.toggleDiffLock(); break;
@@ -1655,7 +1678,10 @@ int main(int argc, char** argv) {
     game.setHour(choices.hour);
     game.setOil(choices.oil);
     game.setDamage(choices.damage == 0 && !game.replaying());
-    game.setDay({choices.setup, choices.weather, choices.hour});
+    const bool gearsByThemselves = gTouch ? gGears == 0 : gAutoGears == 1;
+    game.setHelp(gLine == 1 && !inMenu && !watching, gSteerHelp == 1 && !inMenu && !watching);
+    if (!gTouch && gearsByThemselves && !inMenu && !paused && !watching && !carShow && !hired && !autodrive) game.shiftItself(dt);
+    game.setDay({choices.setup, choices.weather, choices.hour, (gLine ? LapDay::kLine : 0) + (gSteerHelp ? LapDay::kSteering : 0) + (gearsByThemselves ? LapDay::kGears : 0)});
     game.setHeadMotion(kHeadScale[gHead]);
     audio.held.store(paused);
     if (!paused) game.update(k, dt, ahead);
@@ -1970,6 +1996,7 @@ int main(int argc, char** argv) {
     renderer.setDazed(game.cameraMode() == CameraMode::Cockpit && !inMenu ? game.dazedSight() : 0.f);
     if (static const char* held = std::getenv("ES_DAZED"); held) renderer.setDazed(float(std::atof(held)));  // (to look at it, and time it)
     renderer.beginFrame(w, h);
+    renderer.setGuide(game.guide() ? game.guide()->paint(car) : std::vector<float>{});
     renderer.draw(cam, car, game.skids(), w, h, ex);
     renderer.endFrame();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

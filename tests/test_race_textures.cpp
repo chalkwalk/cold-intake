@@ -165,7 +165,7 @@ TEST_CASE("the_ground_scans_normals_lean_the_way_their_heights_do") {
 
 TEST_CASE("the_browsers_textures_come_out_as_the_games_do") {
   // tools/web-textures: a pair of JPEGs for each PNG
-  const std::string out = std::filesystem::temp_directory_path() / ("es-web-textures-test-" + std::to_string(std::random_device{}())), src = std::string(ES_SOURCE_DIR) + "/race/assets/textures";
+  const std::string out = (std::filesystem::temp_directory_path() / ("es-web-textures-test-" + std::to_string(std::random_device{}()))).string(), src = std::string(ES_SOURCE_DIR) + "/race/assets/textures";
   std::filesystem::remove_all(out + "-in");
   std::filesystem::create_directories(out + "-in");
   for (const char* n : {"wa_grass", "wn_grass"}) std::filesystem::copy_file(src + "/" + n + ".png", out + "-in/" + n + ".png");
@@ -203,7 +203,7 @@ TEST_CASE("the_browsers_textures_come_out_as_the_games_do") {
 }
 
 TEST_CASE("the_browsers_models_unzip_to_the_games_own") {
-  const std::string out = std::filesystem::temp_directory_path() / ("es-web-models-test-" + std::to_string(std::random_device{}())), src = std::string(ES_SOURCE_DIR) + "/race/assets";
+  const std::string out = (std::filesystem::temp_directory_path() / ("es-web-models-test-" + std::to_string(std::random_device{}()))).string(), src = std::string(ES_SOURCE_DIR) + "/race/assets";
   std::filesystem::create_directories(out + "-in");
   std::filesystem::copy_file(src + "/car_formula.glb", out + "-in/car_formula.glb");
   REQUIRE(std::system(("python3 " ES_SOURCE_DIR "/tools/web-models " + out + "-in " + out + " > /dev/null").c_str()) == 0);
@@ -226,7 +226,7 @@ TEST_CASE("the_browsers_models_unzip_to_the_games_own") {
 
 TEST_CASE("the_browser_packs_no_sound_that_only_a_race_or_a_stage_wants") {
   namespace fs = std::filesystem;
-  const std::string out = fs::temp_directory_path() / ("es-web-late-test-" + std::to_string(std::random_device{}())), src = ES_SOURCE_DIR, sound = ES_SOUND_DIR;
+  const std::string out = (fs::temp_directory_path() / ("es-web-late-test-" + std::to_string(std::random_device{}()))).string(), src = ES_SOURCE_DIR, sound = ES_SOUND_DIR;
   // a pack as the build has it, with an older build's voice still in it
   fs::create_directories(out + "/pack/assets");
   fs::create_directories(out + "/pack/presets/direct");

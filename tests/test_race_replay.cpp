@@ -104,7 +104,7 @@ TEST_CASE("a_lap_from_before_inputs_were_kept_replays_too") {
 TEST_CASE("the_driving_is_kept_with_the_best_lap") {
   const std::string path = "replay_best.lap";
   LapTimer lt(300.f);
-  lt.setDay({2, 1, 21.f});
+  lt.setDay({2, 1, 21.f, LapDay::kLine + LapDay::kGears});
   float s = 290.f;
   const auto lap = [&](float v) {
     for (float go = 0.f; go < 300.f; go += 0.01f * v) {
@@ -123,6 +123,7 @@ TEST_CASE("the_driving_is_kept_with_the_best_lap") {
   CHECK(back.ghost().day.setup == 2);
   CHECK(back.ghost().day.weather == 1);
   CHECK(back.ghost().day.hour == 21.f);
+  CHECK(back.ghost().day.help == LapDay::kLine + LapDay::kGears);
   CHECK(back.ghost().at(3.f).throttle == 0.75f);
   CHECK(back.ghost().at(3.f).wheel == -0.25f);
   CHECK(back.ghost().at(3.f).gear == 3);
@@ -134,7 +135,7 @@ TEST_CASE("the_driving_is_kept_with_the_best_lap") {
   std::string all;
   { std::stringstream b; b << std::ifstream(path, std::ios::binary).rdbuf(); all = b.str(); }
   const size_t poses = back.ghost().poses().size();
-  std::ofstream(path, std::ios::binary) << all.substr(0, all.size() - 8 - 12 - 24 * poses);
+  std::ofstream(path, std::ios::binary) << all.substr(0, all.size() - 8 - 16 - 24 * poses);
   LapTimer old(300.f);
   REQUIRE(old.loadBest(path, 7u));
   CHECK(old.bestLap() == back.bestLap());

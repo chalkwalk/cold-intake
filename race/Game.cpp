@@ -399,7 +399,12 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     in_.throttle = approach(in_.throttle, k.up ? 1.f : 0.f, (k.up ? 1.25f : 8.f) * dt);
     in_.brake = approach(in_.brake, k.down ? 1.f : 0.f, (k.down ? 4.f : 8.f) * dt);
   }
-  in_.steer = car_->steerFor(driverSteer_);
+  if (guide_) {
+    float wet = 0;
+    for (int i = 0; i < 4; ++i) wet += 0.25f * car_->wheelWetness(i);
+    guide_->setGrip(wetGrip(track_.roadSurface(), std::round(wet * 10.f) / 10.f, 30.f, car_->spec().slicks));
+  }
+  in_.steer = car_->steerFor(guide_ && steerHelp_ && !start_.holding() ? Guide::helped(driverSteer_, guide_->steer(*car_)) : driverSteer_);
   // the start: held on the brakes under the lights (the driver may rev), then
   // timed from the moment they go out
   if (start_.holding()) in_.brake = 1.f;
@@ -786,6 +791,14 @@ void Game::chauffeur(float wreckAt, float turn, float tug, float late, const Dri
   wreckLate_ = late;
   wrecking_ = 0;
   hiredGrip_ = 1.f;
+}
+
+void Game::setHelp(bool line, bool steering) {
+  const bool can = !track_.trail();
+  showLine_ = can && line;
+  steerHelp_ = can && steering;
+  if (!showLine_ && !steerHelp_) guide_.reset();
+  else if (!guide_) guide_ = std::make_unique<Guide>(track_, *car_);
 }
 
 void Game::replay(const GhostLap& lap) {

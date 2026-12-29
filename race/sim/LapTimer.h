@@ -26,6 +26,8 @@ struct CarPose {
 struct LapDay {
   int setup = -1, weather = 0;
   float hour = 13.f;
+  int help = 0;  // kLine and the rest, added up: what the driver had help from
+  static constexpr int kLine = 1, kSteering = 2, kGears = 4;
 };
 
 // a share f of the way from a to b

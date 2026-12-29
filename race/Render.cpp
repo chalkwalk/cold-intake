@@ -16,6 +16,7 @@
 #include "SceneryLight.h"
 #include "DialFace.h"
 #include "Glare.h"
+#include "Guide.h"
 #include "Standing.h"
 #include "Textures.h"
 #include "WheelShade.h"
@@ -4511,6 +4512,16 @@ void main() {
   c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
   frag = vec4(pow(c, vec3(1.0 / 2.2)), 0.0);
 })";
+// the line ahead (Guide.h): a help, not a thing in the world, so as bright on the screen by night as by day
+const char* kGuideVs = R"(#version 330 core
+layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCol;
+uniform mat4 uVp; out vec4 vC;
+void main() { vC = aCol; gl_Position = uVp * vec4(aPos, 1.0); }
+)";
+const char* kGuideFs = R"(#version 330 core
+in vec4 vC; out vec4 frag;
+void main() { frag = vC; }  // (the picture is kept as exposed already)
+)";
 const char* kSparkVs = R"(#version 330 core
 layout(location=0) in vec3 aAt; layout(location=1) in vec3 aVel; layout(location=2) in float aHeat;
 uniform mat4 uVp; uniform vec2 uSize;
@@ -6288,6 +6299,7 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
     glVertexAttribDivisor(GLuint(a), 1);
   }
   sparkProg_ = compile(kSparkVs, kSparkFs);
+  guideProg_ = compile(kGuideVs, kGuideFs);
   glGenVertexArrays(1, &sparkVao_);
   glGenBuffers(1, &sparkVbo_);
   glBindVertexArray(sparkVao_);
@@ -7564,6 +7576,23 @@ bool Renderer::ViewSides::sees(V3 c, float r) const {
   for (int k = 0; k < 5; ++k)
     if (dot(n[k], c) + d[k] < -r) return false;
   return true;
+}
+
+void Renderer::setGuide(const std::vector<float>& paint) {
+  guideCount_ = int(paint.size() / Guide::kFloats);
+  if (guideCount_ == 0) return;
+  if (!guideVao_) {
+    glGenVertexArrays(1, &guideVao_); glGenBuffers(1, &guideVbo_);
+    glBindVertexArray(guideVao_);
+    glBindBuffer(GL_ARRAY_BUFFER, guideVbo_);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, Guide::kFloats * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, Guide::kFloats * sizeof(float), (void*)(3 * sizeof(float)));
+    glBindVertexArray(0);
+  }
+  glBindBuffer(GL_ARRAY_BUFFER, guideVbo_);
+  glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(paint.size() * sizeof(float)), paint.data(), GL_DYNAMIC_DRAW);
 }
 
 void Renderer::setZones(const std::vector<float>& paint) {
@@ -10011,6 +10040,22 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     }
   }
 
+  if (guideCount_ > 0) {
+    glUseProgram(guideProg_);
+    glUniformMatrix4fv(glGetUniformLocation(guideProg_, "uVp"), 1, GL_FALSE, vp.m);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-2.f, -4.f);
+    glBindVertexArray(guideVao_);
+    glDrawArrays(GL_TRIANGLES, 0, guideCount_);
+    glUseProgram(prog_);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+  }
+
   if (q_.shade > 0) drawShade(proj);
   drawContactShadows(car, vp);
   // is any of a car in the picture: its middle within 5 m of the inside of the view's four sides
@@ -11950,6 +11995,7 @@ void Renderer::shutdown() {
     glDeleteBuffers(1, &m->vbo);
     glDeleteVertexArrays(1, &m->vao);
   }
+  if (guideVao_) { glDeleteBuffers(1, &guideVbo_); glDeleteVertexArrays(1, &guideVao_); }
   if (zoneVao_) { glDeleteBuffers(1, &zoneVbo_); glDeleteVertexArrays(1, &zoneVao_); }
   glDeleteBuffers(1, &skidVbo_);
   glDeleteVertexArrays(1, &skidVao_);

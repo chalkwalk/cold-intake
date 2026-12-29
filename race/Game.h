@@ -13,6 +13,7 @@
 #include "TrackRubber.h"
 #include "Field.h"
 #include "FineKeys.h"
+#include "Guide.h"
 #include "Medals.h"
 #include "Replay.h"
 #include "RacingLine.h"
@@ -224,6 +225,9 @@ class Game {
   void setToBeat(const TimesToBeat& t) { toBeat_ = t; }
   bool timing() const { return lap_.timing(); }
   int laps() const { return lap_.laps(); }
+  // help for the player (Guide.h): the line on the road, a hand on the steering. None on a 4x4 course
+  void setHelp(bool line, bool steering);
+  const Guide* guide() const { return showLine_ ? guide_.get() : nullptr; }
   void setDay(const LapDay& d) { lap_.setDay(d); }  // (kept with the best lap)
   const LapTimer& lap() const { return lap_; }
   float along() const { return lastS_; }  // metres along the track
@@ -316,6 +320,8 @@ class Game {
   float hookedAt_ = 0.f, hookedFor_ = 0.f;
   TimesToBeat toBeat_;
   std::unique_ptr<Replay> replay_;
+  std::unique_ptr<Guide> guide_;
+  bool showLine_ = false, steerHelp_ = false;
   std::unique_ptr<RacingLine> hiredLine_;  // (chauffeur)
   std::unique_ptr<Driver> hired_;
   float wreckAt_ = -1.f, wreckTurn_ = 0.f, wreckTug_ = -1.f, wreckLate_ = 0, wreckT_ = 0.f, hiredWait_ = 0.f, wreckYaw_ = 0.f, hiredGrip_ = 1.f;

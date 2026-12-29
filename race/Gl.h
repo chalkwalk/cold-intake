@@ -83,6 +83,9 @@ inline void glAlphaToOne(bool) {}  // (not there; what is drawn so is not blende
 #if defined(_WIN32)
 // Windows' own library stops at OpenGL 1.1: what came later is asked of the driver, once there is a context (GlLoad.cpp)
 #include <SDL3/SDL_opengl.h>
+// (names windows.h takes for itself)
+#undef near
+#undef far
 #define ES_GL_LATER(X) \
   X(ActiveTexture, ACTIVETEXTURE) X(AttachShader, ATTACHSHADER) X(BindBuffer, BINDBUFFER) X(BindFramebuffer, BINDFRAMEBUFFER) \
   X(BindRenderbuffer, BINDRENDERBUFFER) X(BindVertexArray, BINDVERTEXARRAY) X(BlendFuncSeparate, BLENDFUNCSEPARATE) \

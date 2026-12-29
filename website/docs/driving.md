@@ -19,6 +19,16 @@ title: Driving
 | Dip the headlamps | J | |
 | Traction control, stability control | T, Y | |
 
+## Help, if you want it
+
+In the menu, under **Race**:
+
+- **Line**: dashes on the road ahead. Green: keep going. Amber: lift off. Red: brake.
+- **Steering**: a gentle hand that keeps you along the road. Yours always wins.
+- **Gears**: they can change by themselves.
+
+The first time you play, the line and the gears are on. The menu says which of them your best lap was driven with. The computer drivers get no help.
+
 **Reverse** is one gear below neutral, once you have nearly stopped.
 
 **Fine keys** (in the menu, under Controls) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight.

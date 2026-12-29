@@ -101,6 +101,7 @@ class Renderer {
  public:
   void setQuality(int index);
   void setShare(float s) { share_ = s; }  // of the quality's size each way that is drawn (FrameFit.h)
+  void setGuide(const std::vector<float>& paint);  // Guide::paint, each frame; empty: none
   void setZones(const std::vector<float>& paint);  // DriftZones::paint; empty: none
   bool init(const Track&, const CarStyle&, const LaidOut* laid);
   // around a frame (scene and HUD): see Render.cpp
@@ -286,6 +287,8 @@ class Renderer {
   unsigned skidVao_ = 0, skidVbo_ = 0;
   unsigned zoneVao_ = 0, zoneVbo_ = 0;  // a drifter's zones, painted on the road
   int zoneCount_ = 0;
+  unsigned guideProg_ = 0, guideVao_ = 0, guideVbo_ = 0;
+  int guideCount_ = 0;
   unsigned rutTex_ = 0;
   std::vector<signed char> rutBytes_;
   float rutOn_ = 0.f;
