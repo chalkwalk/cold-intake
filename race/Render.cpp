@@ -5653,19 +5653,46 @@ float shadeHere(float a) {
   }
   return sum / n;
 }
+// in a photo: that shade with the shutter open, along the way of the car it belongs to (the nearest). The ground keeps still or goes its own way under it
+uniform float uShadeGoes;
+float shadeGone(float a, float off) {
+  vec3 p = place(vUv);
+  int k = -1;
+  float near_ = 400.0;  // (20 m: a low sun's)
+  for (int i = 0; i < uCars; ++i) { vec3 to = p - uBall[i].xyz; float d = dot(to, to); if (d < near_) { near_ = d; k = i; } }
+  if (k < 0) return a;
+  vec4 was = uWas[k] * vec4((uToCar[k] * vec4(p, 1.0)).xyz, 1.0);
+  if (was.w < 0.01) return a;
+  vec2 v = (vUv - (was.xy / was.w * 0.5 + 0.5)) * uShare;
+  float l = length(v);
+  if (length(v * uSize) < 0.75) return a;
+  if (l > 0.06) v *= 0.06 / l;
+  float sum = 0.0, n = 0.0;
+  for (int i = 0; i < 16; ++i) {
+    vec2 uv = vUv + v * ((float(i) + off) / 16.0 - 0.5);
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || texture(uMove, uv).z > 0.5) continue;  // (what lies under a car is not known)
+    sum += min(texture(uPicture, uv).a, 1.0); n += 1.0;
+  }
+  return n > 0.0 ? sum / n : a;
+}
+bool byCar() {
+  vec2 one = 1.0 / uSize;
+  return texture(uMove, vUv + vec2(one.x, 0.0)).z + texture(uMove, vUv - vec2(one.x, 0.0)).z + texture(uMove, vUv + vec2(0.0, one.y)).z + texture(uMove, vUv - vec2(0.0, one.y)).z > 0.5;
+}
 // what is at this pixel, along its own movement
 vec3 behind(vec4 m, float off) {
   vec4 px = texture(uPicture, vUv);
   vec3 own = px.rgb;
   int wheel = int(m.z + 0.5) - 9;
   bool turning = wheel >= 0 && abs(uSpin[wheel]) > 0.02;
-  if (!turning && length(m.xy * uSize) < 0.75) return own;
+  if (!turning && length(m.xy * uSize) < 0.75) {
+    if (uShadeGoes < 0.5 || m.z > 0.5) return own;
+    float gone = shadeGone(px.a, off);
+    return abs(gone - px.a) < 0.004 || (px.a < 0.97 && byCar()) ? own : own * gone / max(px.a, 0.05);
+  }
   // on a car's outline this pixel is part car and part the dark ground under it, its shade a mean of the two: the ground's light put back by
   // that drew a white line under the tyres. Left as it is
-  if (m.z < 0.5 && px.a < 0.97) {
-    vec2 one = 1.0 / uSize;
-    if (texture(uMove, vUv + vec2(one.x, 0.0)).z + texture(uMove, vUv - vec2(one.x, 0.0)).z + texture(uMove, vUv + vec2(0.0, one.y)).z + texture(uMove, vUv - vec2(0.0, one.y)).z > 0.5) return own;
-  }
+  if (m.z < 0.5 && px.a < 0.97 && byCar()) return own;
   vec3 q = vec3(0.0), hub = vec3(0.0), ax = vec3(0.0);
   if (turning) {
     hub = uHub[wheel].xyz; ax = uAxle[wheel].xyz;
@@ -5694,7 +5721,7 @@ vec3 behind(vec4 m, float off) {
     if (max(c.r, max(c.g, c.b)) > most && m.z > 0.5) continue;
     sum += c * c; n += 1.0;  // (light adds up linearly; 2 is near enough the display's 2.2)
   }
-  return n > 0.0 ? sqrt(sum / n) * (m.z < 0.5 ? shadeHere(px.a) : 1.0) : own;
+  return n > 0.0 ? sqrt(sum / n) * (m.z > 0.5 ? 1.0 : uShadeGoes > 0.5 ? shadeGone(shadeHere(px.a), off) : shadeHere(px.a)) : own;
 }
 void main() {
   vec4 m = texture(uMove, vUv);
@@ -5995,6 +6022,7 @@ void Renderer::drawBlur() {
     glUniformMatrix4fv(U("uInv"), 1, GL_FALSE, m.inv.m);
     glUniformMatrix4fv(U("uStill"), 1, GL_FALSE, m.still.m);
     glUniform1f(U("uShare"), m.share);
+    glUniform1f(U("uShadeGoes"), photo_ ? 1.f : 0.f);
     glUniform1i(U("uCars"), m.n); glUniform1i(U("uWheels"), m.wheels);
     if (m.n) {
       glUniform4fv(U("uBall"), m.n, m.ball); glUniform4fv(U("uLo"), m.n, m.lo); glUniform4fv(U("uHi"), m.n, m.hi);
