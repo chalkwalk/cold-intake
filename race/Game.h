@@ -13,6 +13,7 @@
 #include "TrackRubber.h"
 #include "Field.h"
 #include "FineKeys.h"
+#include "AutoGears.h"
 #include "Guide.h"
 #include "Medals.h"
 #include "Replay.h"
@@ -70,9 +71,9 @@ class Game {
   // an electric car has no gears to shift: on the move these are its regeneration's paddles, down for more, up for less
   void shiftUp();
   void shiftDown();
-  // gears that change by themselves (touch controls): by the computer drivers' own rules (Driver.cpp); ahead or backwards is still the player's
+  // gears that change by themselves (touch controls): by AutoGears; ahead or backwards is still the player's
   void shiftItself(float dt);
-  void holdGear(float s) { shiftWait_ = s; }  // the player has chosen one: shiftItself leaves it alone so long (a prior)
+  void holdGear(float s) { autoGears_.hold(s); }  // the player has chosen one: shiftItself leaves it alone so long (a prior)
   void reverse();  // backwards, or ahead again
   void resetToTrack();
   void throwOff(float turn, float speed);  // turned from the road by `turn` rad and moving (headless checks)
@@ -297,7 +298,7 @@ class Game {
   People people_;
   std::vector<CarSeen> seen_;  // the cars as the people see them
   int gearWanted_ = 1;
-  float shiftWait_ = 0.f;
+  AutoGears autoGears_;
   int regen_ = 2;
   float accum_ = 0, driverSteer_ = 0;
   CameraMode cam_ = CameraMode::Chase;

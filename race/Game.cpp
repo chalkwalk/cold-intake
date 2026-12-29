@@ -210,12 +210,8 @@ void Game::shiftUp() {
 }
 void Game::reverse() { gearWanted_ = gearWanted_ < 0 ? 1 : -1; }
 void Game::shiftItself(float dt) {
-  shiftWait_ = std::max(shiftWait_ - dt, 0.f);
   if (gearWanted_ == 0 && in_.throttle > 0.05f && !start_.holding()) gearWanted_ = 1;
-  if (gearWanted_ < 1 || shiftWait_ > 0.f || gearWanted_ != car_->gear()) return;
-  const float red = car_->redlineRpm(), rpm = std::max(car_->speedMs(), 0.f) / car_->spec().tyre.radius * car_->gearRatio(gearWanted_) * 9.5493f;
-  if (rpm > 0.96f * red && car_->gearRatio(gearWanted_ + 1) > 0.f) { ++gearWanted_; shiftWait_ = 0.4f; }
-  else if (gearWanted_ > 1 && rpm * car_->gearRatio(gearWanted_ - 1) / car_->gearRatio(gearWanted_) < 0.78f * red) { --gearWanted_; shiftWait_ = 0.4f; }
+  if (gearWanted_ >= 1) gearWanted_ = autoGears_.step(*car_, gearWanted_, dt);
 }
 // (below neutral is reverse; the gearbox refuses it while rolling forwards)
 void Game::shiftDown() {

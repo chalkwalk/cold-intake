@@ -41,13 +41,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: cold-intake-linux, path: cold-intake }
 
-  # Unproven: may fail without failing the run, until each has passed. Never to make a real breakage look green.
   # In a private repository only when started by hand: there a minute of macOS counts as ten, one of Windows as two.
-  unproven:
-    name: ${{ matrix.os }} (unproven)
+  others:
+    name: ${{ matrix.os }}
     if: github.event_name == 'workflow_dispatch' && inputs.only != 'Linux' && inputs.only != 'Browser' || !github.event.repository.private
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:

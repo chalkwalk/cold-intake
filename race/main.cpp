@@ -1055,6 +1055,7 @@ int main(int argc, char** argv) {
     choices.track = q.track; choices.car = q.car; choices.setup = int(q.setup); choices.paint[q.car] = q.paint;
     choices.livery = q.livery ? 1 : 2; choices.number = q.number; choices.adverts = q.adverts;
     choices.hour = q.hour; choices.weather = 0; choices.oil = 0; choices.pressF = choices.pressR = 0;
+    choices.autoGears = 1; choices.gears = 0;  // (they change by themselves: the simplest way in)
     choices.race = 1; choices.level = 0; choices.trailRace = 0;  // (three novices; the 4x4 alone)
     settle();
   };

@@ -387,7 +387,7 @@ class Renderer {
     Mat4 inv, still;
     float share = 0.f;               // of the last frame's movement, the shutter's
     int n = 0, wheels = 0;
-    float reach[32], go[32], ball[32], toCar[128], was[128], is[128], lo[32], hi[32], hub[128], axle[128], spin[32];
+    float reach[32], go[32], ball[32], toCar[128], was[128], is[128], lo[32], hi[32], hub[128], axle[128], spin[32], foot[32];
   } move_;
   void drawShade(const Mat4& proj);
   void noteMovement(const Camera&, const Mat4& proj, const RaceCar&, const DrawExtras&, double now);

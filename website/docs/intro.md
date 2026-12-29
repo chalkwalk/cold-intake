@@ -22,5 +22,5 @@ Brake in a straight line, before the corner. That is most of it.
 It runs faster there. For now you build it yourself: see the [instructions](https://github.com/chalkwalk/cold-intake#play).
 
 :::note
-Played on Linux and in Chrome. Windows, macOS and other browsers are not proven yet: [say how it went](https://github.com/chalkwalk/cold-intake/issues).
+Played on Linux and in Chrome. It builds on Windows and macOS, but nobody has played it there, or in other browsers, yet: [say how it went](https://github.com/chalkwalk/cold-intake/issues).
 :::

@@ -25,7 +25,7 @@ In the menu, under **Race**:
 
 - **Line**: dashes on the road ahead. Green: keep going. Amber: lift off. Red: brake.
 - **Steering**: a gentle hand that keeps you along the road. Yours always wins.
-- **Gears**: they can change by themselves.
+- **Gears**: they can change by themselves: up in the middle of the yellow on the rev counter, down when the gear below has room. In quick play they always do.
 
 The first time you play, the line and the gears are on. The menu says which of them your best lap was driven with. The computer drivers get no help.
 

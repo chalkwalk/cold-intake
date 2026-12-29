@@ -1418,3 +1418,10 @@ What the owner asked for before the game goes public (their answers to nine idea
   to lift, red to brake: the driver's own plan at 0.80 of the grip in corners and 0.65 on the brakes, priors, against the speed now), a hand on the
   steering, and gears that change by themselves. With the steering helped and nobody's hands on it, following the colours, five cars on four tracks kept to the road for
   two minutes each; unhelped the hatch was off for 20 s of 30. Somebody new to the game starts with the line and the gears on. None on a 4x4 course.
+- Gears that change by themselves, by the owner's rule (`race/sim/AutoGears.h`): up in the middle of the tachometer's yellow; down when the gear below would land a tenth
+  of the redline under that, a second or more after the last change up. Quick play always uses them. Measured on twelve cars, 20 s flat out, changing at five places in the yellow:
+  the middle was the furthest or within 0.7 % of it on eleven; at nine tenths they stuck on the limiter, because slipping tyres leave the road's speed short of the
+  engine's. The single-seater did so in the middle too (549 m against 888), so nobody changes up later than 0.96 of the redline. Nor down while a rear wheel drags.
+- White edges low round the car in the motion blur, worst in the wet (found by the owner). The ground is smeared with the cars' shade taken out, by dividing, then each pixel's own put
+  back. Four things came out white: a pixel half car and half dark ground; the car's own pixels, taken for ground; a tyre's foot, below the box that tells car from
+  road; and rain and snow drawn over a shadow, which left the shade under them. And a crumb of snow in front of a tyre was smeared round it. The splash picture was taken again.

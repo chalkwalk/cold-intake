@@ -5557,7 +5557,7 @@ void main() { vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position =
 const char* kMoveCommon = R"(#version 330 core
 in vec2 vUv;
 uniform sampler2D uDepth; uniform mat4 uInv;
-uniform int uCars, uWheels; uniform vec4 uBall[8], uLo[8], uHi[8], uHub[32], uAxle[32]; uniform float uSpin[32], uShare;
+uniform int uCars, uWheels; uniform vec4 uBall[8], uLo[8], uHi[8], uHub[32], uAxle[32]; uniform float uSpin[32], uFoot[32], uShare;
 uniform mat4 uToCar[8], uWas[8], uIs[8], uStill;
 vec3 place(vec2 uv) { vec4 p = uInv * vec4(vec3(uv, texture(uDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 )";
@@ -5572,14 +5572,16 @@ void main() {
     vec3 to = p - uBall[k].xyz;
     if (dot(to, to) > uBall[k].w) continue;
     vec3 b = (uToCar[k] * vec4(p, 1.0)).xyz;
-    if (any(lessThan(b, uLo[k].xyz)) || any(greaterThan(b, uHi[k].xyz))) continue;
-    id = 1.0 + float(k);
-    was = uWas[k] * vec4(b, 1.0);
+    bool body = !any(lessThan(b, uLo[k].xyz)) && !any(greaterThan(b, uHi[k].xyz));
+    id = body ? 1.0 + float(k) : 0.0;
+    // (a tyre reaches down past the body's box, all but to the road: its foot was taken for road, and smeared with it into a white rim)
     for (int w = 4 * k; w < min(4 * k + 4, uWheels); ++w) {
       vec3 q = b - uHub[w].xyz;
       float along = dot(q, uAxle[w].xyz);
-      if (abs(along) < uAxle[w].w && dot(q, q) - along * along < uHub[w].w * uHub[w].w) { id = 9.0 + float(w); break; }
+      if (q.z > uFoot[w] && abs(along) < uAxle[w].w && dot(q, q) - along * along < uHub[w].w * uHub[w].w) { id = 9.0 + float(w); break; }
     }
+    if (id < 0.5) continue;
+    was = uWas[k] * vec4(b, 1.0);
     break;
   }
   vec2 v = was.w > 0.01 ? (vUv - (was.xy / was.w * 0.5 + 0.5)) * uShare : vec2(0.0);
@@ -5598,11 +5600,20 @@ vec3 behind(vec4 m, float off) {
   int wheel = int(m.z + 0.5) - 9;
   bool turning = wheel >= 0 && abs(uSpin[wheel]) > 0.02;
   if (!turning && length(m.xy * uSize) < 0.75) return own;
+  // on a car's outline this pixel is part car and part the dark ground under it, its shade a mean of the two: the ground's light put back by
+  // that drew a white line under the tyres. Left as it is
+  if (m.z < 0.5 && px.a < 0.97) {
+    vec2 one = 1.0 / uSize;
+    if (texture(uMove, vUv + vec2(one.x, 0.0)).z + texture(uMove, vUv - vec2(one.x, 0.0)).z + texture(uMove, vUv + vec2(0.0, one.y)).z + texture(uMove, vUv - vec2(0.0, one.y)).z > 0.5) return own;
+  }
   vec3 q = vec3(0.0), hub = vec3(0.0), ax = vec3(0.0);
   if (turning) {
     hub = uHub[wheel].xyz; ax = uAxle[wheel].xyz;
     q = (uToCar[wheel / 4] * vec4(place(vUv), 1.0)).xyz - hub;
   }
+  // (rubber is dark all round: something bright on it is a crumb of snow or a drop in front, which doesn't turn with it)
+  bool rubber = turning && length(q - ax * dot(ax, q)) > 0.8 * uHub[wheel].w;
+  float most = rubber ? max(own.r, max(own.g, own.b)) + 0.15 : 9.0;
   vec3 sum = vec3(0.0);
   float n = 0.0;
   for (int i = 0; i < kTaps; ++i) {
@@ -5615,10 +5626,12 @@ vec3 behind(vec4 m, float off) {
     }
     vec4 o = texture(uMove, uv);
     // (what stands in front, moving otherwise, is not smeared over this; a wheel only turning takes from itself alone)
-    if (o.z != m.z && ((turning && length(m.xy * uSize) < 3.0) || o.w < 0.98 * m.w)) continue;
+    // (nor is a car over the ground, whichever is nearer: the ground just under a bumper is. Where a car does pass in front, main adds it)
+    if (o.z != m.z && (m.z < 0.5 || (turning && length(m.xy * uSize) < 3.0) || o.w < 0.98 * m.w)) continue;
     // the ground is smeared as if no car shaded it, then this pixel's own shade put back: the shadow goes with the car
     vec4 cs = texture(uPicture, uv);
     vec3 c = m.z < 0.5 ? cs.rgb / max(cs.a, 0.05) : cs.rgb;
+    if (max(c.r, max(c.g, c.b)) > most && m.z > 0.5) continue;
     sum += c * c; n += 1.0;  // (light adds up linearly; 2 is near enough the display's 2.2)
   }
   return n > 0.0 ? sqrt(sum / n) * (m.z < 0.5 ? px.a : 1.0) : own;
@@ -5731,6 +5744,7 @@ void Renderer::noteMovement(const Camera& cam, const Mat4& proj, const RaceCar& 
       std::copy(a, a + 4, m.hub + 4 * m.wheels);
       std::copy(b, b + 4, m.axle + 4 * m.wheels);
       // (past the gap between five spokes it is all one blur)
+      m.foot[m.wheels] = 0.012f - (w.grounded ? len(w.centre - w.contact) : r);  // (from the hub, the car's own way up)
       m.spin[m.wheels++] = std::clamp(w.omega * kShutter, -1.2566f, 1.2566f);
     }
   }
@@ -5921,7 +5935,7 @@ void Renderer::drawBlur() {
       glUniformMatrix4fv(U("uIs"), m.n, GL_FALSE, m.is);
     }
     if (m.wheels) {
-      glUniform4fv(U("uHub"), m.wheels, m.hub); glUniform4fv(U("uAxle"), m.wheels, m.axle); glUniform1fv(U("uSpin"), m.wheels, m.spin);
+      glUniform4fv(U("uHub"), m.wheels, m.hub); glUniform4fv(U("uAxle"), m.wheels, m.axle); glUniform1fv(U("uSpin"), m.wheels, m.spin); glUniform1fv(U("uFoot"), m.wheels, m.foot);
     }
   };
   glBindTexture(GL_TEXTURE_2D, resTex_[0]);
@@ -10202,7 +10216,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     glUniform3f(U("uAhead"), ahead.x, ahead.y, ahead.z);
     glUniform1f(U("uPixel"), 2.f / (proj.m[5] * float(h)));
     glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, move_.on ? GL_ONE : GL_ZERO, move_.on ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);  // (alpha: uKeepShade)
     glDepthMask(GL_FALSE);
     glDisable(GL_CULL_FACE);
     glBindVertexArray(skyVao_);
@@ -10220,7 +10234,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     const V3 cv = car.vel();
     glUniform3f(glGetUniformLocation(rainProg_, "uCamVel"), cv.x, cv.y, cv.z);
     glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, move_.on ? GL_ONE : GL_ZERO, move_.on ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
     glDepthMask(GL_FALSE);
     glBindVertexArray(skyVao_);
     glDrawArrays(GL_LINES, 0, 2 * 9000);
@@ -10536,7 +10550,7 @@ void Renderer::drawCrumbs(const GlassCrumbs& g, const Mat4& vp, V3 eye, int w, i
   glUniform2f(glGetUniformLocation(crumbProg_, "uSize"), float(w), float(h));
   glUniform3f(glGetUniformLocation(crumbProg_, "uEye"), eye.x, eye.y, eye.z);
   glEnable(GL_BLEND);
-  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, move_.on ? GL_ONE : GL_ZERO, move_.on ? GL_ONE_MINUS_SRC_ALPHA : GL_ONE);
   glDepthMask(GL_FALSE);
   glBindVertexArray(crumbVao_);
   glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(buf.size() / 4));
