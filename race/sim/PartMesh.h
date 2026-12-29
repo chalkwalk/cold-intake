@@ -12,7 +12,8 @@ namespace race {
 
 // the height of the bodywork over a point (-1: none there)
 struct Skin {
-  std::vector<const float*> tris;
+  std::vector<const float*> tris;  // (into the car's own parts, which must outlive this)
+  Skin(std::map<std::string, CarPart>&&, float) = delete;
   explicit Skin(const std::map<std::string, CarPart>& car, float fromX) {
     static const std::set<std::string> no = {"glass", "lamp_glass", "tyre", "rim", "tyre_rear", "rim_rear", "disc", "caliper", "upright",
                                              "arm_lower", "arm_upper", "spring", "damper", "wheel_steer", "axle_front", "axle_rear", "leaf", "needle"};

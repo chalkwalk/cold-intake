@@ -23,7 +23,8 @@ TEST_CASE("a_race_cars_cage_stays_inside_its_cabin_and_out_of_the_drivers_view")
     const CarPart cage = makeRollCage(parts, st.body);
     REQUIRE(cage.verts.size() > 36u * 200u);
     REQUIRE(cage.verts.size() % 36 == 0);
-    const Skin skin(parts, -9.f), panes({{"panes", parts.at("glass")}}, -9.f);
+    const std::map<std::string, CarPart> glass = {{"panes", parts.at("glass")}};
+    const Skin skin(parts, -9.f), panes(glass, -9.f);
     int through = 0, inSight = 0, turned = 0, uneven = 0;
     const auto& v = cage.verts;
     for (size_t i = 0; i + 35 < v.size(); i += 36) {
