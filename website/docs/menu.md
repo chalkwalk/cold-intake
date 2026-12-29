@@ -25,7 +25,7 @@ novice do. The next one to beat is above the lap time, and the menu's list of ca
 ### Watch it again
 
 Press Esc after a good lap and choose **Watch your best**, or press **W** in the menu. You see it from the trackside cameras; **C** changes to the views
-from the car. It is driven again as you drove it, so it sounds as it did; from the trackside
+from the car, and **F** stops it for a [photo](photos.md). It is driven again as you drove it, so it sounds as it did; from the trackside
 you hear it from where the camera stands, coming, passing and going.
 
 ## A race

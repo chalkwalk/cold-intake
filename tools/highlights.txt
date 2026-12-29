@@ -1,12 +1,12 @@
 # scene from to caption | second line (tools/cut-highlights; camera changes found with ffmpeg's scene filter)
 f1      6.60 11.35  Open-wheel V10 | Grand Prix
 f1     11.43 14.60
-f1     18.40 21.90
+f1     18.60 22.10
 snow    7.00  9.70  Flat-four turbo | Winter stage
 snow   24.00 26.65
 snow   35.10 40.20
-muscle 13.00 20.75  Cross-plane V8 | Lakeshore speedway
-muscle 23.10 29.00
+muscle 13.75 21.50  Cross-plane V8 | Lakeshore speedway
+muscle 23.50 29.40
 ev      6.60 10.05  Two electric motors | Forest stage
 ev     10.15 14.60
 ev     36.10 39.80

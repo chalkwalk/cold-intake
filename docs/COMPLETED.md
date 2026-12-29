@@ -2,6 +2,13 @@
 
 Done roadmap items and what they found, newest first.
 
+## Smaller things (2026-12-28, evening)
+
+- **A film is driven whole but drawn only where it is used** (`ES_VIDEO_KEEP`; `tools/film-highlights` takes the pieces from `tools/highlights.txt`): nine scenes are 383 s, the film 108. A second is drawn either side of each piece. Against the same scenes drawn whole: the sound is the same to the bit; the picture differs by what is remade on a clock or at the first drawing (reflections on the car, grain in the grass), 43.8 dB at the worst, not to be seen.
+- **A film's race is the same each time it is made** (seed 1; `ES_SEED`: another): refilmed, the speedway had had other cars, and a cut fell on a change of camera
+- **A telephone's REV button**, held; what the menu says of the engine runs over as many lines as it needs there.
+- **F while a lap is watched again** stops it for a photo, and Esc lets it go on.
+
 ## Focus in photo mode (2026-12-28)
 
 Z (a gamepad's top button, a button on the screen) opens the lens by steps from everything sharp to f/1.8. `PhotoCamera::spread` is a thin lens on 36 x 24 film, focused on the point looked at; `kFocusFs` gathers each

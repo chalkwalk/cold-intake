@@ -67,7 +67,7 @@ The stills judged as photographs: `tools/still-set OUTDIR [NAME ...]` (DESIGN §
 
 Films with sound: `ES_VIDEO=out.mp4 ES_VIDEO_FRAMES=9420 ES_AUTODRIVE=lap ES_STANDING=1` (with `SDL_VIDEO_DRIVER=offscreen`, a temporary
 `XDG_DATA_HOME` holding `choices.txt`, `ES_CAMERA`, `ES_SIZE`): a computer driver laps; `ES_WRECK=metres,degrees,seconds[,late]` has them
-lose it on the second lap (try the figures in the physics alone first: `Game::chauffeur`). About 4 s of work a second of film. The frames are streamed to ffmpeg; don't unpack a film into PNGs to look at it (they filled `/tmp`, which is memory): one frame is `ffmpeg -ss T -i FILM -frames:v 1 OUT.png`, several a `tile` sheet.
+lose it on the second lap (try the figures in the physics alone first: `Game::chauffeur`). About 4 s of work a second of film. The frames are streamed to ffmpeg; don't unpack a film into PNGs to look at it (they filled `/tmp`, which is memory): one frame is `ffmpeg -ss T -i FILM -frames:v 1 OUT.png`, several a `tile` sheet. `ES_VIDEO_KEEP="6.6-11.3 18.4-21.9"`: only these seconds (and one either side) are drawn, the rest driven and heard; `ES_SEED`: another race than the usual one.
 
 `ES_THEN_TRACK=n` with `ES_TRACK=m`: changes track in one sitting, as the menu does (the picture must equal a fresh start's). `ES_LOAD_TIMES=1`: how long each step of the start took; `ES_FPS=seconds ES_FPS_LONG=ms`: frame times, and where each longer one came. A circuit's track, ground and scenery: ask `laidOut(layout)`, which keeps them.
 

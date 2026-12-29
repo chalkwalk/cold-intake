@@ -2,7 +2,7 @@
 // model driven by the car's physics. Native only.
 //   cold-intake [preset.json]       (default: the car menu)
 // Headless checks: ES_SCREENSHOT=out.ppm (ES_SCREENSHOT_AFTER, default 4 s)
-// saves a frame and quits; ES_VIDEO=out.mp4 (ES_VIDEO_FRAMES, ES_VIDEO_FPS) films with sound; ES_AUTODRIVE=1 follows the centre line,
+// saves a frame and quits; ES_VIDEO=out.mp4 (ES_VIDEO_FRAMES, ES_VIDEO_FPS, ES_VIDEO_KEEP) films with sound; ES_AUTODRIVE=1 follows the centre line,
 // =lap a computer driver laps, and ES_WRECK=metres,degrees,seconds[,late] has them lose it there after a lap (on a stage, the first time there), `late` seconds straight on first (Game::chauffeur); ES_PRESSURE=front,rear tenths of a bar;
 // ES_START_S=metres starts that far round the lap; ES_OFF_ROAD=degrees,m/s leaves the road there; ES_LAMPS=brake,reverse
 // lights them; ES_GHOST_DEMO=1 draws a ghost beside the car; ES_MENU=1 shows the
@@ -1134,7 +1134,8 @@ int main(int argc, char** argv) {
 
   // a race against the field chosen in the menu (none for a time trial)
   auto beginRace = [&]() {
-    const uint32_t seed = SDL_getenv("ES_SCREENSHOT") ? 1u : uint32_t(SDL_GetTicksNS() >> 10);
+    // (a film's race is the same each time it is made, so that its cuts stay right; ES_SEED: another)
+    const uint32_t seed = SDL_getenv("ES_SEED") ? uint32_t(SDL_atoi(SDL_getenv("ES_SEED"))) : SDL_getenv("ES_SCREENSHOT") || SDL_getenv("ES_VIDEO") ? 1u : uint32_t(SDL_GetTicksNS() >> 10);
     gamePtr->setNumber(gNumber);
     if (gRace == 0) {
       // a stage is timed from a standing start at its line, never a flying lap
@@ -1183,6 +1184,15 @@ int main(int argc, char** argv) {
   const float carShowAngleDeg = SDL_getenv("ES_CAR_SHOW_ANGLE") ? float(SDL_atof(SDL_getenv("ES_CAR_SHOW_ANGLE"))) : 0.f;
   FILE* vidPipe = nullptr;
   int vidFrame = 0, vidW = 0, vidH = 0;
+  // ES_VIDEO_KEEP="6.6-11.3 18.4-21.9" (s): the parts that will be used. The rest is driven and heard but not drawn (black), which is most of a film's time.
+  // A second either side is drawn too: what a picture owes to the ones before it (movement, what lies on the glass) is there by the cut
+  std::vector<std::pair<double, double>> vidKeep;
+  if (const char* keep = SDL_getenv("ES_VIDEO_KEEP")) {
+    std::istringstream parts(keep);
+    double a = 0.0, b = 0.0;
+    for (std::string one; parts >> one;)
+      if (std::sscanf(one.c_str(), "%lf-%lf", &a, &b) == 2) vidKeep.push_back({a - 1.0, b + 1.0});
+  }
   std::vector<unsigned char> vidBuf;
   FILE* vidSound = nullptr;  // (raw, until the pictures are done)
   const std::string vidSoundPath = vidPath ? std::string(vidPath) + ".f32" : std::string();
@@ -1191,6 +1201,7 @@ int main(int argc, char** argv) {
   const bool noHud = SDL_getenv("ES_NO_HUD") != nullptr;  // (check aid: the scene alone)
   SDL_Gamepad* pad = nullptr;
   bool quit = false, showMixer = false;
+  int64_t revFinger = -1;  // the one held on the menu's REV
   float revved = 0.f;  // s more that the menu tells what makes the engine's sound
   bool mouseGo = false, mouseStop = false, mouseHand = false, mouseHeld = false, pauseNow = false;  // the buttons down; the pointer given up to the steering
   es::Meters meters;
@@ -1389,6 +1400,7 @@ int main(int argc, char** argv) {
     auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
     auto photograph = [&](bool on) {
       photo = on;
+      if (!on && watching) pause(false);  // (out of a replay: it goes on)
       photoTurns = photoAims = false;
       photoFingers.clear();
       photoSaid.clear();
@@ -1459,7 +1471,8 @@ int main(int argc, char** argv) {
       const auto shift = [&](int way) { if (way > 0) game.shiftUp(); else game.shiftDown(); if (gAutoGears) game.holdGear(4.f); };  // (chosen by hand: kept for 4 s)
       if (ev.type == SDL_EVENT_QUIT) quit = true;
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
-      if (watching && heldChoices) {
+      if (watching && heldChoices && !photo) {
+        if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_F) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) { photograph(true); continue; }
         if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_C) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
           if (game.cameraMode() == CameraMode::Bonnet) game.setCamera(CameraMode::Trackside);
           else if (game.cameraMode() == CameraMode::Trackside) game.setCamera(CameraMode::Chase);
@@ -1467,7 +1480,7 @@ int main(int argc, char** argv) {
           continue;
         }
         if ((ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) { endReplay(); continue; }
-      } else if (watching && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { endShow(); continue; }
+      } else if (watching && !photo && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { endShow(); continue; }
       if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
       const bool finger = ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED;
       if (finger && SDL_GetTouchDeviceType(ev.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
@@ -1499,7 +1512,10 @@ int main(int argc, char** argv) {
           if (ev.type == SDL_EVENT_FINGER_DOWN) touch.down(id, fx, fy);
           else if (ev.type == SDL_EVENT_FINGER_MOTION) touch.move(id, fx, fy);
           else touch.up(id);
-        } else if (const MenuTap* tap = ev.type == SDL_EVENT_FINGER_DOWN ? display.tapped(fx, fy) : nullptr) menuTap(*tap);
+        } else if (const MenuTap* tap = ev.type == SDL_EVENT_FINGER_DOWN ? display.tapped(fx, fy) : nullptr) {
+          if (tap->key == "Rev") revFinger = id;
+          else menuTap(*tap);
+        } else if (id == revFinger && ev.type != SDL_EVENT_FINGER_MOTION) revFinger = -1;
         continue;
       }
       if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) touch.letGo();
@@ -1735,13 +1751,14 @@ int main(int argc, char** argv) {
 
     // input
     DriverKeys k;
+    if (!inMenu) revFinger = -1;
     if (carShow) { k.padActive = true; k.padBrake = 1.f; k.handbrake = true; }
     else if (inMenu) {  // the car idles in the showroom, and revs while R or a gamepad's trigger is held
       k.padActive = true;
       k.padBrake = 1.f;
       static const bool always = SDL_getenv("ES_REV") != nullptr;  // (checks)
       const float pull = pad ? SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.f : 0.f;
-      k.padThrottle = always || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_R] ? 1.f : pull > 0.04f ? pull : 0.f;
+      k.padThrottle = always || revFinger != -1 || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_R] ? 1.f : pull > 0.04f ? pull : 0.f;
       revved = k.padThrottle > 0.f ? 5.f : revved - dt;
     }
     else {
@@ -1975,7 +1992,7 @@ int main(int argc, char** argv) {
     else if (paused) display.pauseMenu(pauseRows(), pauseRow);
     else if (watching && heldChoices) {
       const Replay& r = *game.replaying();
-      display.showNote((replayTitle + "     now " + fmtTime(r.time())).c_str(), std::max(1.f - r.time() / 0.5f, 1.f - (r.duration() - r.time()) / 0.5f), gTouch ? "Tap to go back" : "C: another camera     any other key: back");
+      display.showNote((replayTitle + "     now " + fmtTime(r.time())).c_str(), std::max(1.f - r.time() / 0.5f, 1.f - (r.duration() - r.time()) / 0.5f), gTouch ? "Tap to go back" : "C: another camera   F: a photo     any other key: back");
     }
     else if (watching) {
       const float end = std::max(shown - (kShow - 0.7f), stopped - 7.3f);
@@ -2237,10 +2254,14 @@ int main(int argc, char** argv) {
     if (shot || vidPath) renderer.setClock(double(now - start) * 1e-9);
     renderer.setDazed(game.cameraMode() == CameraMode::Cockpit && !inMenu && !photo ? game.dazedSight() : 0.f);
     if (static const char* held = std::getenv("ES_DAZED"); held) renderer.setDazed(float(std::atof(held)));  // (to look at it, and time it)
-    renderer.beginFrame(w, h);
-    renderer.setGuide(game.guide() && !photo ? game.guide()->paint(car) : std::vector<float>{});
-    renderer.draw(cam, car, game.skids(), w, h, ex);
-    renderer.endFrame();
+    const double vidAt = double(vidFrame) / vidFps;
+    const bool drawn = !vidPath || vidKeep.empty() || std::any_of(vidKeep.begin(), vidKeep.end(), [&](const auto& k) { return vidAt >= k.first && vidAt <= k.second; });
+    if (drawn) {
+      renderer.beginFrame(w, h);
+      renderer.setGuide(game.guide() && !photo ? game.guide()->paint(car) : std::vector<float>{});
+      renderer.draw(cam, car, game.skids(), w, h, ex);
+      renderer.endFrame();
+    }
     if (photoTake && photo) { photoSaid = savePhoto(w, h); photoSaidFor = 6.f; }
     photoTake = false;
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -2253,8 +2274,8 @@ int main(int argc, char** argv) {
         char cmd[2048];
         std::snprintf(cmd, sizeof cmd,
                       "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip "
-                      "-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p \"%s\"",
-                      w, h, vidFps, vidPath);
+                      "-c:v libx264 -preset fast -crf %d -pix_fmt yuv420p \"%s\"",
+                      w, h, vidFps, SDL_getenv("ES_VIDEO_CRF") ? SDL_atoi(SDL_getenv("ES_VIDEO_CRF")) : 18, vidPath);  // (0: nothing lost, to compare two)
         vidPipe = popen(cmd, kPipe);
         if (!vidPipe) {
           std::fprintf(stderr, "video: popen failed for %s\n", vidPath);
@@ -2264,7 +2285,8 @@ int main(int argc, char** argv) {
       if (vidPipe) {
         if (w == vidW && h == vidH) {
           glPixelStorei(GL_PACK_ALIGNMENT, 1);
-          glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, vidBuf.data());
+          if (drawn) glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, vidBuf.data());
+          else std::fill(vidBuf.begin(), vidBuf.end(), uint8_t(0));
           std::fwrite(vidBuf.data(), 1, vidBuf.size(), vidPipe);
         }
         // the sound of this frame's time

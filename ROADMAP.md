@@ -42,8 +42,8 @@ For later (the owner: "consider for future"):
 Not wanted (the owner, 2026-12-28): a cup of several races.
 
 Also wanted, after those:
-- [ ] Hear the engine: R revs it in the menu, which then says what makes its sound (2026-12-28). Left: a button for it on a telephone, and a door to the sound lab.
-- [ ] Photo mode is in (2026-12-28). Focus too (Z). Left: a picture larger than the window, and photographs out of a replay.
+- [ ] Hear the engine: R revs it in the menu, which then says what makes its sound (2026-12-28). A telephone has a button for it. Left: a door to the sound lab.
+- [ ] Photo mode is in (2026-12-28). Focus too (Z). Out of a replay too (F). Left: a picture larger than the window.
 
 ## The game
 - [ ] Drift scoring: the computer's drifter to aim for the zones (DESIGN §16.26). Tried 2026-12-25 and taken out: bending the point they steer for toward each zone and clip

@@ -980,7 +980,18 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
     tile({W - x - dw, ny, W - x, ny + qh}, plate(0.85f), best);
     text(mid_, 15.f * u, {W - x - 0.5f * dw, ny + 0.5f * qh}, kInk, "WATCH BEST LAP", 0.5f);
   }
-  if (!note.empty()) text(mid_, 13.f * u, {W - x, ny - 16.f * u}, kAmber, note.c_str(), 1.f, true);
+  ny -= 8.f * u + qh;
+  MenuTap rev;
+  rev.key = "Rev";
+  tile({W - x - dw, ny, W - x, ny + qh}, plate(0.85f), rev);
+  text(mid_, 15.f * u, {W - x - 0.5f * dw, ny + 0.5f * qh}, kInk, "HOLD TO REV", 0.5f);
+  if (!note.empty()) {  // (what is said of an engine is long: over as many lines as it needs, beside the choices)
+    const float size = 13.f * u, wide = W < 0.8f * H ? W - 2.f * x : W - w - 4.f * x;
+    const ImVec2 box = mid_->CalcTextSizeA(size, 1e9f, wide, note.c_str());
+    const float nx = W - x - box.x, top = ny - 12.f * u - box.y;
+    dl()->AddRectFilled({nx - 8.f * u, top - 5.f * u}, {W - x + 4.f * u, top + box.y + 5.f * u}, plate(0.6f), round);
+    dl()->AddText(mid_, size, {nx, top}, kAmber, note.c_str(), nullptr, wide);
+  }
 }
 
 void Hud::draw(const Game& g, const es::Meters& m) {

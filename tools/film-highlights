@@ -1,10 +1,13 @@
 #!/bin/bash
 # film-highlights OUTDIR [NAME ...]: the nine scenes of the highlights film, 1080p60 with sound, two at a time (docs: DESIGN §16.57's
-# stills are tools/still-set). ES_BIN as film-scene. About 40 min on the PN50: tools/pn50-run -- 'tools/film-highlights highlights'.
+# stills are tools/still-set). ES_BIN as film-scene. About 30 min on the PN50 with ALL=1, a third of that without: tools/pn50-run -- 'tools/film-highlights highlights'.
 cd "$(dirname "$0")/.."; export OUT=$(realpath -m "$1"); shift; mkdir -p "$OUT"
 export ES_SIZE=${ES_SIZE:-1920x1080} ES_VIDEO_FPS=${ES_VIDEO_FPS:-60} W=" $* "
 # (in the settings a comma parts two of them, and + stands for a comma inside one; CAM: the camera, tv unless said)
-one(){ [[ "$W" == "  " || "$W" == *" $1 "* ]] || exit 0; e=${5//,/ }; [[ "$e" =~ CAM=([a-z]+) ]] && c=${BASH_REMATCH[1]} || c=tv; env ${e//+/,} tools/film-scene "$OUT/$1.mp4" $2 $3 $4 $c; echo "$1 $?"; }
+one(){ [[ "$W" == "  " || "$W" == *" $1 "* ]] || exit 0; e=${5//,/ }; [[ "$e" =~ CAM=([a-z]+) ]] && c=${BASH_REMATCH[1]} || c=tv; 
+  # (only what tools/highlights.txt uses is drawn; ALL=1: everything, to look for new pieces)
+  [ -n "$ALL" ] || export ES_VIDEO_KEEP=$(awk -v n="$1" '$1 == n { printf "%s-%s ", $2, $3 }' tools/highlights.txt)
+  env ${e//+/,} tools/film-scene "$OUT/$1.mp4" $2 $3 $4 $c; echo "$1 $?"; }
 export -f one
 xargs -P2 -L1 bash -c 'one "$@"' _ <<'L'
 muscle v8_crossplane 5 42 ES_RACE=7
