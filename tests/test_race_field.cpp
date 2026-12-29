@@ -1,4 +1,5 @@
 #include <string>
+#include <vector>
 #include <map>
 #include <set>
 #include <filesystem>
@@ -441,29 +442,34 @@ TEST_CASE("seven_on_a_reversed_grid_get_through_and_all_come_home") {
   }
 }
 
-// Two laps of the Downs by seven single-seaters, amateurs and pros. (A third of them used to be broken against each other: too close for cars that
-// brake at 4 g, and no room between bare wheels)
-TEST_CASE("single_seaters_race_each_other_home") {
+// A lap of the Club circuit by seven single-seaters, twelve times over. They used to break each other: too close for cars that brake at 4 g, and
+// no room between bare wheels. One race is no judge, since it turns on how a compiler rounds. Of these 84 the drivers before 2026-12-29
+// hurt 17, today's none; over 48 such races on four circuits (docs/COMPLETED.md) it was 14 % and 2 %
+TEST_CASE("single_seaters_race_without_breaking_each_other") {
   const std::string stem = "formula_v10";
   const es::CarConfig cfg = cfgOf(stem);
-  auto race = [&](FieldLevel level) {
-    const Track t = Track::layout(1);
+  auto race = [&](int layout, FieldLevel level, uint32_t seed) {
+    const Track t = Track::layout(layout);
     Field f(t);
-    f.setup(7, level, cfg, stem, 5u, 7, 0);
+    f.setup(7, level, cfg, stem, seed, 7, 0);
     RaceCar me(raceSpecFor(stem), cfg.engine, cfg.car, t, cfg.turbo);
     me.reset(t.centre(400.f) + V3{20000.f, 20000.f, 0}, 0.f);  // (nobody there: a contact is judged from above, whatever the height)
-    for (float clock = 0; clock < 200.f; clock += 1e-3f) {
+    for (float clock = 0; clock < 150.f; clock += 1e-3f) {
       f.step(1e-3f, clock < 3.f, me, 101325.f);
-      f.track(clock, 2);
+      f.track(clock, 1);
       if (std::all_of(f.racers().begin(), f.racers().end(), [](const Racer& r) { return r.finishTime > 0.f || r.retired; })) break;
     }
-    int whole = 0;  // (home is not enough: they limped home with a wing or a wheel gone)
-    for (const Racer& r : f.racers()) whole += r.finishTime > 0.f && !r.retired && r.car->damage().severity() < 0.3f;
-    return whole;
+    int hurt = 0;  // (home is not enough: they limped home with a wing or a wheel gone)
+    for (const Racer& r : f.racers()) hurt += r.finishTime <= 0.f || r.retired || r.car->damage().severity() > 0.3f;
+    return hurt;
   };
-  auto pros = std::async(std::launch::async, race, FieldLevel::Pro);
-  CHECK(race(FieldLevel::Amateur) >= 6);
-  CHECK(pros.get() >= 6);
+  std::vector<std::future<int>> runs;
+  for (FieldLevel level : {FieldLevel::Amateur, FieldLevel::Pro})
+    for (uint32_t seed = 21; seed <= 26; ++seed) runs.push_back(std::async(std::launch::async, race, 2, level, seed));
+  int hurt = 0;
+  for (auto& r : runs) hurt += r.get();
+  MESSAGE(hurt << " of " << 7 * runs.size() << " hurt");
+  CHECK(hurt <= 7);
 }
 
 // Side by side (Air.h): the two sources it is drawn from
