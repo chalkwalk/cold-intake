@@ -4,6 +4,7 @@ Done roadmap items and what they found, newest first.
 
 ## What the owner found in an evening's play (2026-12-29)
 
+- **Television cameras that filmed their own towers** (2026-12-29): the picture went plain grey for up to a second as a camera took over (25 s and 39 s into the trailer's footage). The lens is 0.3 m past the tower's front side panel, and where the track bends round behind it looked back through that panel: 377 of the 1859 places the Grand Prix circuit's towers were thought to see, 227 of 1343 on the Downs. `tvClear` now counts towers' panels, a camera's own too. Cameras also keep 10 m from any mast (18 on four tracks stood nearer, most at 2.8 m, where a long lens sees 0.3 to 0.7 m across); this was the first guess, and did not cure the grey.
 - **Television cameras** (`race/sim/Television.h`, was `televisionEye`): the view was chosen anew each frame. A lap of Harbour had 51 cuts, 17 of them under half a second. Posts are now placed where they see the most track
   past trees, buildings, boards and the ground; a shot is held 3 s at least, and left only for a post that sees the car. No shot is shorter on any of the 11 tracks. The car is hidden for none of the time on most, 1.4 % on Harbour, 3.8 % at the
   most on the Pass. Circuits' cameras stand on the towers that were there to be seen; stages' have none.

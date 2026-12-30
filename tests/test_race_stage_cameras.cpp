@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 #include "Scenery.h"
 #include "Television.h"
+#include <algorithm>
 #include <cmath>
 using namespace race;
 
@@ -12,18 +13,49 @@ TEST_CASE("the_trackside_cameras_stand_off_the_road_and_clear_of_trees_and_build
     const Track& t = laid.track;
     const bool stage = t.kind() == TrackKind::Rally;
     CHECK(laid.tv.size() >= size_t(0.9f * t.length() / kPostGap));
-    int crowded = 0, onRoad = 0, inside = 0, towers = 0;
+    int crowded = 0, onRoad = 0, inside = 0, towers = 0, masts = 0;
     for (const TvPost& p : laid.tv) {
       const TrackHit q = t.query(p.eye.x, p.eye.y);
       onRoad += std::fabs(q.lateral) < (stage ? t.tarmacHalf() : t.barrier(q.lateral)) || p.eye.z < q.height + 2.f;
       inside += buildingBetween(laid.things, p.eye, p.eye);
       for (const V3& c : treesFor(layout)) if (std::hypot(c.x - p.eye.x, c.y - p.eye.y) < c.z) { ++crowded; break; }
+      // (a long lens sees half a metre across at 3 m: no mast there)
+      masts += std::any_of(laid.things.begin(), laid.things.end(), [&](const SceneryInstance& o) { return (o.part == "light_pole" || o.part == "flagpole" || o.part == "signal") && std::hypot(o.pos.x - p.eye.x, o.pos.y - p.eye.y) < 9.f; });
       if (p.tower) { ++towers; CHECK(std::fabs(t.query(p.on.pos.x, p.on.pos.y).lateral) > t.barrier(q.lateral)); }
     }
     MESSAGE(std::string(Track::layoutName(layout)) << ": " << laid.tv.size() << " cameras, " << towers << " on towers");
     CHECK(crowded == 0);
     CHECK(onRoad == 0);
     CHECK(inside == 0);
+    CHECK(masts == 0);
+  }
+}
+
+TEST_CASE("a_camera_tower_does_not_film_its_own_side_panels") {
+  // scenery.sculta camera_tower: panels 2.2 m wide, from 6.15 to 7.15 m up, 1.1 m to the front and back of its middle; the lens is just past
+  // the front one. Where the track bends round behind, a fifth of what the Grand Prix circuit's cameras were thought to see was that panel, plain grey
+  for (int layout = 0; layout < Track::layouts(); ++layout) {
+    CAPTURE(layout);
+    const LaidOut& laid = laidOut(layout);
+    int panel = 0, seen = 0;
+    for (const TvPost& p : laid.tv) {
+      if (!p.tower) continue;
+      const float c = std::cos(p.on.yaw), s = std::sin(p.on.yaw);
+      auto own = [&](V3 q) { const V3 d = q - p.on.pos; return V3{d.x * c + d.y * s, -d.x * s + d.y * c, d.z}; };
+      const V3 a = own(p.eye);
+      for (size_t i = 0; i < p.seen.size(); ++i) {
+        if (!p.seen[i]) continue;
+        ++seen;
+        const V3 b = own(laid.track.centre(float(i) * kTvStep) + V3{0, 0, 0.6f});
+        for (float y : {1.1f, -1.1f}) {
+          if ((a.y - y) * (b.y - y) >= 0.f) continue;
+          const V3 at = a + (b - a) * ((y - a.y) / (b.y - a.y));
+          if (std::fabs(at.x) < 1.1f && at.z > 6.15f && at.z < 7.15f) { ++panel; break; }
+        }
+      }
+    }
+    MESSAGE(std::string(Track::layoutName(layout)) << ": " << panel << " of " << seen << " through a panel");
+    CHECK(panel == 0);
   }
 }
 

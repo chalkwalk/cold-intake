@@ -7,6 +7,8 @@
 namespace race {
 namespace {
 
+constexpr float kMastClear = 10.f;  // m, from a lens to the nearest mast: 1 to 2 m of picture across there, four masts' widths and more (a prior)
+
 // how high something stands that hides a car; 0: nothing to speak of
 float hides(const std::string& p) {
   if (const float h = EchoWalls::high(p); h > 0.f) return p == "stand" ? 11.f : p == "pits" ? 9.f : h;
@@ -34,6 +36,20 @@ bool through(const SceneryInstance& in, float high, V3 a, V3 b) {
   return t0 <= t1;
 }
 
+// a camera tower's two side panels (scenery.sculta camera_tower), on the line from a to b: its own camera's lens is 0.3 m past the front one, and
+// looks back through it where the track bends round behind. A margin, for the car is wider than its middle
+bool panelled(const SceneryInstance& in, V3 a, V3 b) {
+  const float c = std::cos(in.yaw), sn = std::sin(in.yaw);
+  auto own = [&](V3 p) { const float x = p.x - in.pos.x, y = p.y - in.pos.y; return V3{x * c + y * sn, -x * sn + y * c, p.z - in.pos.z}; };
+  const V3 p = own(a), q = own(b);
+  for (float y : {1.1f, -1.1f}) {
+    if ((p.y - y) * (q.y - y) >= 0.f) continue;
+    const V3 at = p + (q - p) * ((y - p.y) / (q.y - p.y));
+    if (std::fabs(at.x) < 1.35f && at.z > 5.9f && at.z < 7.4f) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 bool tvClear(const Track& t, const Terrain& g, const std::vector<SceneryInstance>& things, const std::vector<V3>& trees, V3 e, V3 car) {
@@ -45,8 +61,10 @@ bool tvClear(const Track& t, const Terrain& g, const std::vector<SceneryInstance
     if (qx * qx + qy * qy < q.z * q.z) return false;
   }
   for (const SceneryInstance& in : things)
-    if (std::hypot(in.pos.x - e.x, in.pos.y - e.y) < l + 70.f)
+    if (std::hypot(in.pos.x - e.x, in.pos.y - e.y) < l + 70.f) {
+      if (in.part == "camera" && panelled(in, e, car)) return false;
       if (const float h = hides(in.part); h > 0.f && through(in, h, e, car)) return false;
+    }
   if (billboardBetween(things, e, car)) return false;
   // the ground: over most of the car, from the camera to a couple of metres short of it
   const V3 top = car + V3{0, 0, 0.4f};
@@ -85,6 +103,10 @@ std::vector<TvPost> placeTvPosts(const Track& t, const Terrain& g, const std::ve
       std::vector<SceneryInstance> near;
       for (const SceneryInstance& in : things) if (std::hypot(in.pos.x - p.eye.x, in.pos.y - p.eye.y) < kTvReach + 70.f) near.push_back(in);
       for (const SceneryInstance& in : near) if (const float h = hides(in.part); h > 0.f && through(in, h, p.eye, p.eye + V3{0.01f, 0, 0})) return;
+      // (nor a mast close by: a long lens sees only 0.3 to 0.7 m across at 3 m)
+      for (const SceneryInstance& in : near)
+        if ((in.part == "light_pole" || in.part == "flagpole" || in.part == "signal") && std::hypot(in.pos.x - p.eye.x, in.pos.y - p.eye.y) < kMastClear) return;
+      if (p.tower) near.push_back(p.on);  // (its own panels hide the road too)
       p.seen.assign(size_t(marks), 0);
       float sum = 0.f;
       for (int i = 0; i < marks; ++i) {

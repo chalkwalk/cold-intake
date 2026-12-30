@@ -80,8 +80,8 @@ ES_SCREENSHOT=/path/out.ppm build-$USER/libs/enginesound/app/es-app`. Browser ch
 ## The site
 
 `website/`: Docusaurus, the manual and the front page; `tools/game-into-site build-wasm-$USER` puts the game at `/play/`, then `npm run build` there.
-`web/isolate.js` lets it run on a host that sends no special headers. The wiki is made from `website/docs/`. While the repositories are private CI cannot
-fetch the submodules, and the site waits for the repository variable `PUBLISH_SITE`.
+`web/isolate.js` lets it run on a host that sends no special headers. The wiki is made from `website/docs/`. A push to `main` is public and deploys the site
+again (while the repository variable `PUBLISH_SITE` is true).
 
 ## Real-time rules
 

@@ -1,22 +1,27 @@
 # scene from to caption | second line (tools/cut-highlights; camera changes found with ffmpeg's scene filter)
-f1      6.60 11.35  Open-wheel V10 | Grand Prix
-f1     11.43 14.60
-f1     18.60 22.10
-snow    7.00  9.70  Flat-four turbo | Winter stage
-snow   24.00 26.65
-snow   35.10 40.20
-muscle 13.75 21.50  Cross-plane V8 | Lakeshore speedway
-muscle 23.50 29.40
-ev      6.60 10.05  Two electric motors | Forest stage
-ev     10.15 14.60
-ev     36.10 39.80
-gt     24.25 29.50  V12 grand tourer | The Downs
-gt     41.15 46.85
-jeep   26.00 32.60  Pushrod straight-six | The Ridge
-jeep   55.00 61.60
-harbour 16.30 18.95  Flat-plane V8 | Harbour
-harbour 26.20 31.55
-harbour 38.00 41.55
-pass    8.00 13.60  Vintage roadster | The Pass
-pass   29.35 33.40
+# The times fit the film of 2026-12-29, made at d7fceab. The circuits' cameras have moved since: look again at f1 and gt before cutting a new one.
+f1      8.60 11.95  Open-wheel V10 | Grand Prix
+f1     12.05 15.55
+f1     18.70 21.60
+snow    6.55 10.85  Flat-four turbo | Winter stage
+snow   13.98 17.90
+snow   28.55 32.95
+muscle 15.20 18.12  Cross-plane V8 | Lakeshore speedway
+muscle 21.25 25.68
+muscle 25.75 29.85
+ev      3.05  6.00  Two electric motors | Forest stage
+ev      9.08 15.05
+ev     33.55 37.20
+gt     22.85 27.15  V12 grand tourer | The Downs
+gt     27.22 30.15
+gt     40.40 44.45
+gt     44.52 46.90
+jeep   28.50 34.80  Pushrod straight-six | The Ridge
+jeep   54.80 61.80
+harbour 17.50 21.90  Flat-plane V8 | Harbour
+harbour 26.10 30.40
+harbour 38.98 42.90
+pass    6.10 11.92  Vintage roadster | The Pass
+pass   16.95 21.90
+pass   36.92 42.20
 night  10.50 22.00  Flat-four turbo, by its own lamps | Forest stage
