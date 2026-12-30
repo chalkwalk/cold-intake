@@ -2,6 +2,17 @@
 
 Done roadmap items and what they found, newest first.
 
+## A race watched again (2026-12-30)
+
+- **The whole race** (`race/RaceTape.h`, `Game::play`, `watch`, `follow`; the owner's yes): from the pause menu, by the trackside cameras or from behind any car, with photos, four times as fast while Space is held.
+  Nothing about where the cars were is kept. A tape holds how the race was started (the seed) and, for each frame, the keys, the frame's length and the boost the sound gave; a new Game driven by it does the race
+  over again. The same to the last bit in `tests/test_race_tape.cpp`: with crashes, in the rain, on a 4x4 course, whichever car is watched and at another frame rate. About 4 kB a second at 60 frames a second.
+- So everything a driver can do that changes the race has to be on the tape. **A new control on `Game` that moves the car must be noted there** (a `Moment`'s field, or an `Act`), or the replay goes its own way.
+- What is only seen (dust, spray, sparks, crumbs of glass, the finest shadow, the reflections) is worked out round the car watched, not the player's.
+- Not kept between sittings: another build may step otherwise, and there would be no telling.
+- **Drivers** in the menu is grey where the kind of race settles it, and I does nothing there (it had changed the level unseen).
+- Touch screens have buttons while watching; any tap had ended it, so no photo could be taken.
+
 ## What the owner found in an evening's play (2026-12-29)
 
 - **A logo** (2026-12-29; the owner's design): `race/assets/logo.svg`, drawn by hand from their picture. `logo.png` is it drawn 1024 wide for the game's splash (after changing the SVG draw it again, clear pixels keeping their neighbours' colour); the page and the site use the SVG itself (`website/static/img/logo.svg`, a copy). `icon.svg` is a simpler one for small sizes, repeated in `web/race.html`.

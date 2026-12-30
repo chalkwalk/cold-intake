@@ -4,6 +4,7 @@
 #include "Scenery.h"
 #include "Handwheel.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 
@@ -127,10 +128,10 @@ void Game::raiseDust(float dt) {
   };
   raise(*car_, 0);
   for (size_t i = 0; i < field_.racers().size(); ++i)
-    if (len(field_.racers()[i].car->pos() - car_->pos()) < 300.f) raise(*field_.racers()[i].car, 1 + int(i));
+    if (len(field_.racers()[i].car->pos() - followed().pos()) < 300.f) raise(*field_.racers()[i].car, 1 + int(i));
   // and what the others' tyres throw, those near enough for it to be seen
   for (const Racer& r : field_.racers()) {
-    if (len(r.car->pos() - car_->pos()) > 90.f) continue;
+    if (len(r.car->pos() - followed().pos()) > 90.f) continue;
     for (int i = 0; i < 4; ++i) {
       const WheelState& w = r.car->wheel(i);
       V3 fwd = r.car->rot().toMat3().col(0);
@@ -147,7 +148,7 @@ void Game::raiseDust(float dt) {
   };
   smoke(*car_, 0);
   for (size_t i = 0; i < field_.racers().size(); ++i)
-    if (len(field_.racers()[i].car->pos() - car_->pos()) < 300.f) smoke(*field_.racers()[i].car, 1 + int(i));
+    if (len(field_.racers()[i].car->pos() - followed().pos()) < 300.f) smoke(*field_.racers()[i].car, 1 + int(i));
   // and the steam out of a burst radiator, and the oil smoke of a broken engine: from under the bonnet's front, or a mid-engined car's engine cover (an electric
   // car's coolant never boils)
   auto steam = [&](const RaceCar& c, int id) {
@@ -155,7 +156,7 @@ void Game::raiseDust(float dt) {
     broken = c.damage().power() > 0.f || c.electric() ? -1.f : std::max(broken, 0.f) + dt;
     const float t = c.blow().steam;
     if (t < 0.f && broken < 0.f) return;
-    if (len(c.pos() - car_->pos()) > 300.f) return;
+    if (len(c.pos() - followed().pos()) > 300.f) return;
     const RaceCarSpec& s = c.spec();
     const bool mid = s.openWheels || s.frontWeight < 0.47f;
     const float road = 0.25f * (c.wheel(0).contact.z + c.wheel(1).contact.z + c.wheel(2).contact.z + c.wheel(3).contact.z);
@@ -206,7 +207,7 @@ void Game::breakGlass(RaceCar& c) {
   const float mid = 0.5f * (c.hardpoint(0).x + c.hardpoint(2).x), wb = s.wheelbase, z = 0.82f * s.boxSize.z + s.modelZ();
   Pane p;
   while (c.takeGlass(p)) {
-    if (len(c.pos() - car_->pos()) > 200.f) continue;
+    if (len(c.pos() - followed().pos()) > 200.f) continue;
     const bool rear = p == Pane::Rear, front = p == Pane::FrontLeft || p == Pane::FrontRight;
     const float left = p == Pane::FrontLeft || p == Pane::BackLeft ? 1.f : -1.f;
     const V3 at = rear ? V3{mid - 0.48f * wb, 0.f, z} : V3{mid + (front ? 0.06f : -0.27f) * wb, left * 0.42f * s.boxSize.y, z};
@@ -233,6 +234,7 @@ void Game::shiftDown() {
 }
 
 void Game::winch() {
+  note(RaceTape::Act::Winch);
   if (!car_ || car_->spec().winchN <= 0.f) return;
   if (car_->hooked()) { car_->unhook(); return; }
   V3 at;
@@ -251,11 +253,13 @@ void Game::standBoards() {
 }
 
 void Game::resetToTrack() {
+  note(RaceTape::Act::Reset);
   const V3 p = car_->pos();
   placeAt(track_.query(p.x, p.y).s);
 }
 
 void Game::standingStart(uint32_t seed) {
+  tape_.reset();
   field_.clear();
   standBoards();
   car_->repair();  // (a fresh start from the grid; R, back onto the track, keeps the damage)
@@ -273,6 +277,7 @@ void Game::raceTimer() {
 }
 
 void Game::startRace(int n, int level, int laps, uint32_t seed, int playerPaint) {
+  newTape([=](Game& g) { g.startRace(n, level, laps, seed, playerPaint); });
   // the back of the grid (ES_GRID: another place on it, a check aid)
   const bool mixed = level >= kFieldLevels;
   const MixedGrid grid = MixedGrid(std::clamp(level - kFieldLevels, 0, 2));
@@ -315,12 +320,14 @@ void Game::startRace(int n, int level, int laps, uint32_t seed, int playerPaint)
 
 void Game::startHandicap(const std::vector<Entrant>& others, const Entrant& player, int level, int laps, uint32_t seed,
                          int playerPaint) {
+  newTape([=](Game& g) { g.startHandicap(others, player, level, laps, seed, playerPaint); });
   V3 p; float h;
   const float release = field_.setupHandicap(others, player, FieldLevel(std::clamp(level, 0, kFieldLevels - 1)), seed, playerPaint, p, h);
   waitToGo(p, h, release, laps, seed);
 }
 
 void Game::startTrailRace(const std::vector<Field::TrailEntrant>& others, uint32_t seed, int playerPaint) {
+  newTape([=](Game& g) { g.startTrailRace(others, seed, playerPaint); });
   V3 p; float h;
   const float release = field_.setupTrail(others, seed, playerPaint, p, h);
   waitToGo(p, h, release, 1, seed);
@@ -384,7 +391,68 @@ void Game::throwOff(float turn, float speed) {
   car_->setVelocity(V3{std::cos(h), std::sin(h), 0.f} * speed);
 }
 
+void Game::newTape(std::function<void(Game&)> start) {
+  if (playing_) return;
+  tape_ = std::make_shared<RaceTape>();
+  tape_->number = number_;
+  if (hiredBy_) tape_->begin.push_back(hiredBy_);
+  tape_->begin.push_back(std::move(start));
+}
+
+bool Game::taping() const {
+  return tape_ && !playing_ && tape_->seconds < RaceTape::kLongest && (playerFinish_ < 0.f || raceClock_ < playerFinish_ + RaceTape::kAfter);
+}
+
+void Game::play(std::shared_ptr<const RaceTape> tape) {
+  playing_ = true;
+  tape_ = std::const_pointer_cast<RaceTape>(tape);  // (never written to while playing)
+  at_ = didAt_ = 0;
+  watched_ = owed_ = 0.f;
+  number_ = tape_->number;
+  for (const auto& f : tape_->begin) f(*this);
+}
+
+void Game::watch(float dt, float most) {
+  const auto began = std::chrono::steady_clock::now();
+  owed_ += dt;
+  // (a frame is due once half of it is: at the rate it was driven at, one for each picture, whatever the clock's jitter)
+  while (!watchedAll() && owed_ >= 0.5f * tape_->moments[at_].dt) {
+    const RaceTape::Moment& m = tape_->moments[at_];
+    for (; didAt_ < tape_->did.size() && tape_->did[didAt_].before <= at_; ++didAt_) {
+      const RaceTape::Did& d = tape_->did[didAt_];
+      if (d.act == RaceTape::Act::Reset) resetToTrack();
+      else if (d.act == RaceTape::Act::Winch) winch();
+      else addAir(d.by);
+    }
+    setWeather(m.weather);
+    setOil(m.oil);
+    setDamage(m.damage);
+    setHelp(m.line, m.steerHelp);
+    airAndRoad_ = m.air;
+    gearWanted_ = m.gear; regen_ = m.regen;
+    tc_ = m.traction; esc_ = m.stability; diffLock_ = m.diffLock; low_ = m.low;
+    update(m.keys, m.dt, m.aheadPa);
+    ++at_;
+    owed_ -= m.dt;
+    watched_ += m.dt;
+    if (std::chrono::duration<float>(std::chrono::steady_clock::now() - began).count() > most) { owed_ = std::min(owed_, 0.f); break; }
+  }
+}
+
+void Game::follow(int racer) {
+  follow_ = racer >= 0 && racer < int(field_.racers().size()) ? racer : -1;
+  if (follow_ >= 0 && cam_ != CameraMode::Trackside) cam_ = CameraMode::Chase;
+  chaseInit_ = false;
+  back_.reset();
+  if (cam_ == CameraMode::Trackside) { tv_.reset(); tv_.step(trackIndex_, followed().pos(), followed().vel(), 0.f); }
+}
+
 void Game::update(const DriverKeys& k, float dt, float aheadPa) {
+  if (taping()) {
+    tape_->moments.push_back({k, dt, aheadPa, airAndRoad_, int8_t(gearWanted_), int8_t(regen_), int8_t(weather_), int8_t(oilMode_),
+                              tc_, esc_, diffLock_, low_, showLine_, steerHelp_, damageOn_});
+    tape_->seconds += dt;
+  }
   // steering: the driver's input sets the front tyres' slip angle from where
   // the front axle is travelling (RaceCar::steerFor): counter-steer in a slide
   // stays in reach, and with no input the wheels self-align into the slide.
@@ -633,7 +701,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     sparks_.rub(car_->takeRub(), dt);
     for (const Racer& r : field_.racers()) {
       const Rub b = r.car->takeRub();
-      if (len(r.car->pos() - car_->pos()) < 200.f) sparks_.rub(b, dt);
+      if (len(r.car->pos() - followed().pos()) < 200.f) sparks_.rub(b, dt);
     }
     wake_.step(track_, *car_, std::min(dt, 0.05f));
     crumbs_.step(std::min(dt, 0.05f), [this](float x, float y) { return track_.query(x, y).height; });
@@ -691,26 +759,28 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
     else if (playerFinish_ < 0.f && playerProg_ >= float(raceLaps_) * track_.length()) playerFinish_ = raceClock_;
   }
 
-  if (cam_ == CameraMode::Trackside) tv_.step(trackIndex_, car_->pos(), car_->vel(), dt);
+  if (cam_ == CameraMode::Trackside) tv_.step(trackIndex_, followed().pos(), followed().vel(), dt);
 
+  // (of whichever car the cameras are on)
+  const RaceCar& seen = followed();
   // chase camera: follows heading tightly with bounded speed/accel elasticity
-  const M3 R = car_->rot().toMat3();
+  const M3 R = seen.rot().toMat3();
   const V3 f = R.col(0);
   const V3 flat = norm(V3{f.x, f.y, 0});
-  const V3 vh{car_->vel().x, car_->vel().y, 0.f};
+  const V3 vh{seen.vel().x, seen.vel().y, 0.f};
   const float spd = len(vh);
-  back_.step(car_->gear(), dot(car_->vel(), f), dt);
+  back_.step(seen.gear(), dot(seen.vel(), f), dt);
   const V3 way = vh * ((back_.on() ? -1.f : 1.f) / std::max(spd, 0.1f));  // (backing: the way its nose trails)
   const V3 wantFwd = spd > 5.f ? norm(flat * 0.65f + way * 0.35f) : flat;
   if (!chaseInit_) {
     chaseFwd_ = flat;
-    chaseZ_ = car_->pos().z;
+    chaseZ_ = seen.pos().z;
     chasePull_ = 0.f;
     chasePrevSpeed_ = spd;
     chaseInit_ = true;
   }
   chaseFwd_ = norm(chaseFwd_ + (wantFwd - chaseFwd_) * (1.f - std::exp(-dt * 8.5f)));
-  chaseZ_ += (car_->pos().z - chaseZ_) * (1.f - std::exp(-dt * 12.f));
+  chaseZ_ += (seen.pos().z - chaseZ_) * (1.f - std::exp(-dt * 12.f));
   const float accel = dt > 1e-4f ? (spd - chasePrevSpeed_) / dt : 0.f;
   chasePrevSpeed_ = spd;
   const float wantPull = clampf(spd / 12.f, 0.f, 7.0f) + clampf(accel * 0.03f, -0.35f, 0.45f);
@@ -749,12 +819,13 @@ V3 Game::onCar(V3 model) const {
 V3 Game::seat() const { return onCar(style_.eye); }
 
 void Game::setCamera(CameraMode m) {
-  if (m == CameraMode::Trackside && cam_ != m) { tv_.reset(); tv_.step(trackIndex_, car_->pos(), car_->vel(), 0.f); }
+  if (m == CameraMode::Trackside && cam_ != m) { tv_.reset(); tv_.step(trackIndex_, followed().pos(), followed().vel(), 0.f); }
   cam_ = m;
 }
 
 Camera Game::camera() const {
   Camera c;
+  const RaceCar& seen = followed();
   const M3 R = car_->rot().toMat3();
   if (cam_ == CameraMode::Chase || cam_ == CameraMode::Follow) {
     const bool follow = cam_ == CameraMode::Follow;
@@ -766,15 +837,15 @@ Camera Game::camera() const {
     const float look = follow ? head_.yaw() * (1.f - behind) : 0.f, round = 0.6f * look, turn = look - round;
     const float a = 3.1415927f * behind + round, ca = std::cos(a), sa = std::sin(a);
     const V3 along{chaseFwd_.x * ca - chaseFwd_.y * sa, chaseFwd_.x * sa + chaseFwd_.y * ca, chaseFwd_.z};
-    c.eye = V3{car_->pos().x, car_->pos().y, chaseZ_} - along * dist + V3{0, 0, (follow ? 1.85f : 2.15f) + 0.08f * chasePull_};
+    c.eye = V3{seen.pos().x, seen.pos().y, chaseZ_} - along * dist + V3{0, 0, (follow ? 1.85f : 2.15f) + 0.08f * chasePull_};
     if (behind > 0.f) c.eye.z = std::max(c.eye.z, track_.query(c.eye.x, c.eye.y).height + 1.2f);  // (backing down a climb, the hill is there)
-    c.at = car_->pos() + V3{0, 0, 0.78f} + along * 0.6f;
+    c.at = seen.pos() + V3{0, 0, 0.78f} + along * 0.6f;
     if (follow) {
       const V3 d = c.at - c.eye;
       const float ct = std::cos(turn), st = std::sin(turn);
       c.at = c.eye + V3{d.x * ct - d.y * st, d.x * st + d.y * ct, d.z};
     }
-    c.fovYDeg = 59.f + clampf((len(car_->vel()) - 15.f) * 0.06f, 0.f, 3.f);
+    c.fovYDeg = 59.f + clampf((len(seen.vel()) - 15.f) * 0.06f, 0.f, 3.f);
     c.nearPlane = 0.35f;
   } else if (cam_ == CameraMode::Bonnet || (cam_ == CameraMode::Cockpit && lookBack_ && car_->spec().openWheels)) {
     // fixed to the car (a racing driver is belted in too tight to turn round: their look back is from here too)
@@ -787,7 +858,7 @@ Camera Game::camera() const {
   } else if (cam_ == CameraMode::Trackside) {
     // a television camera (Television.h). A long lens: the car (and ~2 m round it) fills a fixed share of the frame, so the
     // background is drawn in, as in race photographs
-    c.at = car_->pos() + V3{0, 0, 0.5f};
+    c.at = seen.pos() + V3{0, 0, 0.5f};
     c.eye = tv_.eye();
     const float d = std::max(len(c.at - c.eye), 1.f);
     c.fovYDeg = clampf(2.f * std::atan(4.f / d) * 57.29578f, 3.f, 55.f);
@@ -809,6 +880,7 @@ Camera Game::camera() const {
 }
 
 void Game::chauffeur(float wreckAt, float turn, float tug, float late, const DriverSkill& skill) {
+  hiredBy_ = [=](Game& g) { g.chauffeur(wreckAt, turn, tug, late, skill); };
   hiredLine_ = std::make_unique<RacingLine>(driverLine(track_, car_->spec(), skill));
   hired_ = std::make_unique<Driver>(track_, *hiredLine_, *car_, skill);
   hiredTrail_ = track_.trail() ? std::make_unique<TrailDriver>(track_) : nullptr;

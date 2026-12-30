@@ -3,7 +3,7 @@
 # long files are split case by case and start first, the rest go file by file. Prints how many jobs
 # ran, any that failed, and the slowest; exits 1 if any failed or a case was not run.
 cd "$(dirname "$0")/.."; B=${1:-build-$USER}; export G=$B/tests/es_tests L=$B/libs/enginesound/tests/es_sound_tests T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-LONG="trail_driver driver field trail lap people"
+LONG="tape trail_driver driver field trail lap people"
 { for f in $LONG; do n=$($G -ltc -sf="*test_race_$f.cpp" | sed -n 's/.*current filters: //p'); for i in $(seq 1 "$n"); do echo "$G test_race_$f.cpp $i"; done; done
   for f in tests/test_*.cpp libs/enginesound/tests/test_*.cpp; do b=$(basename "$f"); [[ " $LONG " == *" $(echo "$b" | sed 's/test_race_//;s/.cpp//') "* ]] && continue
     case $f in tests/*) echo "$G $b 0";; *) echo "$L $b 0";; esac; done; } |

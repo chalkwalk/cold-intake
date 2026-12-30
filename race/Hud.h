@@ -39,6 +39,8 @@ class Hud {
   void coming(const char* what);
   // over a race shown while nobody is there: what it is, how to end it; black: 0 .. 1, between two of them
   void showNote(const char* what, float black, const char* how = "Press any key");
+  // over a lap or a race watched again: the same, or with buttons to tap (key and name, from the right) in place of the keys
+  void watch(const char* what, float black, const std::vector<std::pair<const char*, const char*>>& buttons, const char* keys);
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
   void pauseMenu(const std::vector<MenuChoice>&, int sel);
   // photo mode: what the camera is set to, the keys, two buttons ("take", "back"), and what became of the last picture

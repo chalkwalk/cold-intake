@@ -4,7 +4,7 @@ sidebar_position: 2.5
 
 # Photos
 
-Press **F** (or **F3**: with the fine keys F is the brake) while driving or watching a lap again, or choose **Take a photo** in the pause menu. Everything stops, and the camera is yours.
+Press **F** (or **F3**: with the fine keys F is the brake) while driving or watching a lap or a race again (on a touch screen, **PHOTO**), or choose **Take a photo** in the pause menu. Everything stops, and the camera is yours.
 
 | | Keys and mouse | Gamepad | Touch |
 |---|---|---|---|

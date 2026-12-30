@@ -1356,6 +1356,41 @@ int main(int argc, char** argv) {
     watching = true;
     touch.letGo();
   };
+  // the whole race driven just now, or as much as there is of it (RaceTape.h)
+  bool faster = false;  // (a touch screen's: a key or a button is held)
+  auto watchRace = [&]() {
+    const auto tape = gamePtr->tape();
+    if (!tape || tape->moments.empty()) return;
+    heldChoices = choices;
+    waiting = std::move(gamePtr);
+    gamePtr = newGame(sel);
+    paintZones();
+    gamePtr->setHour(choices.hour);
+    gamePtr->setCamera(CameraMode::Trackside);
+    gamePtr->play(tape);
+    inMenu = paused = faster = false;
+    watching = true;
+    touch.letGo();
+  };
+  // who is watched and how they are doing
+  auto watchedRace = [&]() {
+    const Game& g = *gamePtr;
+    const Field& f = g.field();
+    const int who = g.following();
+    const std::string name = who < 0 ? "You" : f.racers()[size_t(who)].name;
+    if (f.timed()) return "The race again     " + name;
+    struct At { float finish, progress; };
+    auto at = [&](int i) { return i < 0 ? At{g.playerFinish(), g.playerProgress()} : At{f.racers()[size_t(i)].finishTime, f.racers()[size_t(i)].progress}; };
+    const At me = at(who);
+    int place = 1;
+    for (int i = -1; i < int(f.racers().size()); ++i) {
+      const At a = at(i);
+      if (i != who && (a.finish >= 0.f ? me.finish < 0.f || a.finish < me.finish : me.finish < 0.f && a.progress > me.progress)) ++place;
+    }
+    char b[96];
+    std::snprintf(b, sizeof b, "The race again     lap %d of %d     %s, place %d", std::clamp(int(std::floor(me.progress / g.track().length())) + 1, 1, std::max(g.raceLaps(), 1)), g.raceLaps(), name.c_str(), place);
+    return std::string(b);
+  };
   auto endReplay = [&]() {
     watching = false;
     choices = *heldChoices;
@@ -1377,6 +1412,7 @@ int main(int argc, char** argv) {
   auto watchSitting = [&]() { if (const auto it = sitting.find(here()); it != sitting.end()) watchLap(it->second.second, it->second.first, "This session's best lap"); };
   pauseRows = [&]() {
     std::vector<MenuChoice> rows{{"resume", "Resume", ""}, {"restart", "Restart", ""}};
+    if (const auto tape = gamePtr->tape(); tape && tape->seconds > 5.f) rows.push_back({"race", gamePtr->playerFinish() >= 0.f ? "Watch the race" : "Watch the race so far", ""});
     const float best = gamePtr->lap().bestLap();
     const auto it = sitting.find(here());
     if (it != sitting.end() && (best <= 0.f || it->second.first > best)) rows.push_back({"sitting", "Watch this session's best  " + fmtTime(it->second.first), ""});
@@ -1528,7 +1564,7 @@ int main(int argc, char** argv) {
         const CameraMode was = gamePtr->cameraMode();
         if (was != CameraMode::Trackside) gamePtr->setCamera(CameraMode::Chase);
         const Camera c = gamePtr->camera();
-        photoCam.begin(gamePtr->car().pos(), c.eye, c.fovYDeg);
+        photoCam.begin(gamePtr->followed().pos(), c.eye, c.fovYDeg);
         gamePtr->setCamera(was);
         // (checks: ES_PHOTO="round,up,nearer,mm": the camera moved by so much, radians and shares, and its lens)
         float r = 0.f, u = 0.f, n = 0.f, mm = 0.f;
@@ -1545,6 +1581,7 @@ int main(int argc, char** argv) {
     };
     auto pauseDo = [&](const std::string& what) {
       if (what == "photo") { photograph(true); return; }
+      if (what == "race") { watchRace(); return; }
       if (what == "best") { watchBest(); return; }
       if (what == "sitting") { watchSitting(); return; }
       const LapTimer& lt = gamePtr->lap();
@@ -1583,14 +1620,47 @@ int main(int argc, char** argv) {
       if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) alone = 0.f;
       if (later && !inMenu) continue;  // (about to go elsewhere)
       if (watching && heldChoices && !photo) {
-        if ((ev.type == SDL_EVENT_KEY_DOWN && (ev.key.key == SDLK_F || ev.key.key == SDLK_F3)) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)) { photograph(true); continue; }
-        if ((ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_C) || (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
-          if (game.cameraMode() == CameraMode::Bonnet) game.setCamera(CameraMode::Trackside);
+        // a race has more to press, and is longer to find the place in again: only what says so leaves it. A lap, any other key
+        const bool race = game.playing();
+        std::string what;
+        const auto on = [&](float x, float y) { const MenuTap* t = display.tapped(x, y); return t ? t->key : std::string(); };
+        if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) switch (ev.key.key) {
+          case SDLK_F: case SDLK_F3: what = "photo"; break;
+          case SDLK_C: what = "camera"; break;
+          case SDLK_LEFT: what = race ? "before" : "back"; break;
+          case SDLK_RIGHT: what = race ? "next" : "back"; break;
+          case SDLK_ESCAPE: case SDLK_BACKSPACE: case SDLK_P: what = "back"; break;
+          default: if (!race) what = "back";
+        }
+        if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (ev.gbutton.button) {
+          case SDL_GAMEPAD_BUTTON_WEST: what = "photo"; break;
+          case SDL_GAMEPAD_BUTTON_NORTH: what = "camera"; break;
+          case SDL_GAMEPAD_BUTTON_DPAD_LEFT: case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: what = race ? "before" : "back"; break;
+          case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: what = race ? "next" : "back"; break;
+          case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: what = "back"; break;
+          default: if (!race) what = "back";
+        }
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.which != SDL_TOUCH_MOUSEID) {
+          what = on(ev.button.x, ev.button.y);
+          if (what.empty() && !race && !gTouch) what = "back";
+        }
+        if (ev.type == SDL_EVENT_FINGER_DOWN && SDL_GetTouchDeviceType(ev.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
+          gTouch = true;  // (its buttons are there from now on)
+          int pw = 1, ph = 1;
+          SDL_GetWindowSize(win, &pw, &ph);
+          what = on(ev.tfinger.x * float(pw), ev.tfinger.y * float(ph));
+        }
+        const int n = int(game.field().racers().size()) + 1;
+        if (what == "photo") photograph(true);
+        else if (what == "faster") faster = !faster;
+        else if (what == "next" || what == "before") game.follow((game.following() + 1 + (what == "next" ? 1 : n - 1)) % n - 1);
+        else if (what == "camera") {
+          if (game.following() >= 0) game.toggleCamera();
+          else if (game.cameraMode() == CameraMode::Bonnet) game.setCamera(CameraMode::Trackside);
           else if (game.cameraMode() == CameraMode::Trackside) game.setCamera(CameraMode::Chase);
           else game.toggleCamera();
-          continue;
-        }
-        if ((ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) { endReplay(); continue; }
+        } else if (what == "back") endReplay();
+        if (!what.empty() || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_MOTION) continue;
       } else if (watching && !photo && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { soon(endShow); continue; }
       if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
       const bool finger = ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED;
@@ -1817,7 +1887,7 @@ int main(int argc, char** argv) {
     if (later) {}
     else if (wanted >= 0 && inMenu && SDL_GetTicksNS() - wantedAt > kSettleNs) soon(bringTrack);
     else if (inMenu && mayShow && choices.alone < 2 && alone > aloneAfter && (aloneSet || (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) soon(show);
-    else if (watching && heldChoices) { if (gamePtr->replaying()->over()) endReplay(); }
+    else if (watching && heldChoices) { if (gamePtr->playing() ? gamePtr->watchedAll() : gamePtr->replaying()->over()) endReplay(); }
     else if (watching && (shown > kShow || stopped > 8.f)) soon(show);  // the next
     Game& game = *gamePtr;
     // (a screenshot run keeps its own clock, 1/60 s a frame: the same picture
@@ -2017,18 +2087,25 @@ int main(int argc, char** argv) {
     // physics, then the sound follows it
     while (audio.synth.readMeters(meters)) {}
     const float ahead = meters.state.turbo.chargePa > 0.f ? meters.state.turbo.chargePa : 101325.f;
-    game.setWeather(choices.weather);
-    game.setHour(choices.hour);
-    game.setOil(choices.oil);
-    game.setDamage(choices.damage == 0 && !game.replaying());
+    if (!game.playing()) {  // (a race watched again has what was chosen then)
+      game.setWeather(choices.weather);
+      game.setHour(choices.hour);
+      game.setOil(choices.oil);
+      game.setDamage(choices.damage == 0 && !game.replaying());
+      game.setHelp(gLine == 1 && !inMenu && !watching, gSteerHelp == 1 && !inMenu && !watching);
+    }
     const bool gearsByThemselves = gTouch ? gGears == 0 : gAutoGears == 1;
-    game.setHelp(gLine == 1 && !inMenu && !watching, gSteerHelp == 1 && !inMenu && !watching);
     if (!gTouch && gearsByThemselves && !inMenu && !paused && !watching && !carShow && !hired && !autodrive) game.shiftItself(dt);
     game.setDay({choices.setup, choices.weather, choices.hour, (gLine ? LapDay::kLine : 0) + (gSteerHelp ? LapDay::kSteering : 0) + (gearsByThemselves ? LapDay::kGears : 0)});
     game.setHeadMotion(kHeadScale[gHead]);
     audio.held.store(paused);
-    if (!paused) game.update(k, dt, ahead);
-    if (game.regen() != choices.regen) { choices.regen = game.regen(); keep(); }
+    if (paused) {}
+    else if (game.playing()) {
+      constexpr float kFaster = 4.f, kMost = 0.05f;  // (and no more than so many seconds' work a picture: a slow machine goes as fast as it can)
+      const bool held = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE] || (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH));
+      game.watch(std::min(dt, 0.1f) * (faster || held ? kFaster : 1.f), kMost);
+    } else game.update(k, dt, ahead);
+    if (!watching && game.regen() != choices.regen) { choices.regen = game.regen(); keep(); }
     if (const LapTimer& lt = game.lap(); !watching && lt.sittingBest() > 0.f && lt.stage() == (game.track().finish() > 0.f))
       if (auto& kept = sitting[here()]; kept.first <= 0.f || lt.sittingBest() < kept.first) kept = {lt.sittingBest(), lt.sittingLap()};
     // a new best lap is saved at once
@@ -2058,10 +2135,10 @@ int main(int argc, char** argv) {
     if (game.cameraMode() == CameraMode::Cockpit && !inMenu) c.hearing = game.dazedHearing();
     c.rain = game.rainOnCar();
     c.echoes = game.echoes();
-    if (game.cameraMode() == CameraMode::Trackside && !inMenu) {
+    if ((game.cameraMode() == CameraMode::Trackside || game.following() >= 0) && !inMenu) {
       // as television does: heard from where the camera stands, theirs as the others' (below), coming, passing and going
       const Camera tv = game.camera();
-      const V3 f = norm(V3{tv.at.x - tv.eye.x, tv.at.y - tv.eye.y, 0.f}), d = car.pos() - tv.eye, v = car.vel();
+      const V3 f = norm(V3{tv.at.x - tv.eye.x, tv.at.y - tv.eye.y, 0.f}), d = car.pos() - tv.eye, v = game.cameraMode() == CameraMode::Trackside ? car.vel() : car.vel() - game.followed().vel();
       c.beside = {true, d.x * f.x + d.y * f.y, -d.x * f.y + d.y * f.x, d.z, v.x * f.x + v.y * f.y, -v.x * f.y + v.y * f.x, v.z};
       {
         const TrackHit h = game.track().query(tv.eye.x, tv.eye.y);
@@ -2112,8 +2189,15 @@ int main(int argc, char** argv) {
     }
     else if (paused) display.pauseMenu(pauseRows(), pauseRow);
     else if (watching && heldChoices) {
-      const Replay& r = *game.replaying();
-      display.showNote((replayTitle + "     now " + fmtTime(r.time())).c_str(), std::max(1.f - r.time() / 0.5f, 1.f - (r.duration() - r.time()) / 0.5f), gTouch ? "Tap to go back" : "C: another camera   F: a photo     any other key: back");
+      const bool race = game.playing();
+      const float at = race ? game.watched() : game.replaying()->time(), all = race ? game.tape()->seconds : game.replaying()->duration();
+      std::vector<std::pair<const char*, const char*>> buttons;  // (right to left)
+      if (gTouch) {
+        buttons = {{"back", "BACK"}, {"photo", "PHOTO"}, {"camera", "CAMERA"}};
+        if (race) { buttons.push_back({"next", "NEXT CAR"}); buttons.push_back({"faster", faster ? "SLOWER" : "FASTER"}); }
+      }
+      display.watch(((race ? watchedRace() : replayTitle) + "     now " + fmtTime(at)).c_str(), std::max(1.f - at / 0.5f, 1.f - (all - at) / 0.5f), buttons,
+                    race ? "Left, Right: another car   C: camera   Space: faster   F: a photo   Esc: back" : "C: another camera   F: a photo     any other key: back");
     }
     else if (watching) {
       const float end = std::max(shown - (kShow - 0.7f), stopped - 7.3f);
@@ -2252,6 +2336,7 @@ int main(int argc, char** argv) {
     // a window taller than wide sees as much across as a square one three quarters as wide as high would
     if (w > 0 && 4 * w < 3 * h) cam.fovYDeg = std::min(2.f * std::atan(std::tan(0.5f * cam.fovYDeg * 0.0174533f) * 0.75f * float(h) / float(w)) / 0.0174533f, 100.f);
     DrawExtras ex;
+    if (game.following() >= 0) ex.centre = &game.followed();
     ex.brake = car.brakeLight() ? 1.f : 0.f;
     ex.reverse = car.gear() < 0 ? 1.f : 0.f;
     if (carShow) { ex.brake = 0.f; ex.reverse = 0.f; }
@@ -2285,7 +2370,7 @@ int main(int argc, char** argv) {
           es::OtherCar& o = heard.car[i];
           o.x = d.x * f.x + d.y * f.y; o.y = -d.x * f.y + d.y * f.x; o.z = d.z;
           V3 v = r.car->vel();
-          if (game.cameraMode() != CameraMode::Trackside) v = v - car.vel();  // (every other view goes along with the car)
+          if (game.cameraMode() != CameraMode::Trackside) v = v - game.followed().vel();  // (every other view goes along with the car)
           o.vx = v.x * f.x + v.y * f.y; o.vy = -v.x * f.y + v.y * f.x; o.vz = v.z;
           o.rpm = r.car->engineRpm(); o.load = r.car->engine().load; 
           {
@@ -2334,7 +2419,7 @@ int main(int argc, char** argv) {
     renderer.setBareNumbers(gLivery == 3);
     renderer.setAdverts(choices.adverts);
     renderer.setNumber(gLivery == 1 || gLivery == 3 || (gLivery == 0 && game.competing()) || (gLivery == 4 && game.racing()) ? gNumber : 0);
-    ex.ghost = game.ghostVisible() && !photo;
+    ex.ghost = game.ghostVisible() && !photo && !watching;
     if (ex.ghost) ex.ghostPose = game.ghostPose();
     if (SDL_getenv("ES_GHOST_DEMO")) {  // checks: a ghost beside the car, to its right
       ex.ghost = true;

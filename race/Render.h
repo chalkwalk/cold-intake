@@ -78,6 +78,7 @@ struct DrawExtras {
   const Parts* parts = nullptr;    // pieces of the cars on it
   const Cones* cones = nullptr;  // a drifter's markers
   const People* people = nullptr;  // beside it
+  const RaceCar* centre = nullptr;  // the car watched, where it is not the player's: the finest shadows and the reflections are round it
 };
 
 // How much the picture may cost (the owner, 2026-12-21): normal keeps 40 fps on the

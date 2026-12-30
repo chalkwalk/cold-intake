@@ -9935,7 +9935,8 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   // the clouds drift; the cube map follows every few seconds
   static const auto t0 = std::chrono::steady_clock::now();
   const double now = clock_s_ >= 0.0 ? clock_s_ : std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-  carPos_ = car.pos();
+  const RaceCar& centre = ex.centre ? *ex.centre : car;
+  carPos_ = centre.pos();
   grassAt_ = cam.fovYDeg < 35.f ? cam.at : cam.eye;
   wetLamps(cam.eye, norm(cam.at - cam.eye), car, ex);
   // The car's key lights: the four floodlights giving it the most light
@@ -9950,7 +9951,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     for (float& w : keyW_) w = 0.f;
     keyS_[0] = keyS_[1] = 0.f;
     if (floodOn_) {
-      const KeyLights kl = keyLightsAt(floodAims_, floodK_, car.pos() + V3{0, 0, 0.3f});
+      const KeyLights kl = keyLightsAt(floodAims_, floodK_, centre.pos() + V3{0, 0, 0.3f});
       keyN_ = kl.n;
       for (int k = 0; k < keyN_; ++k) {
         key_[k] = floodAims_[size_t(kl.lamp[k])];
@@ -9985,7 +9986,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   // the eight oil patches nearest the car
   {
     std::vector<OilPatch> o = oil_;
-    const V3 cp = car.pos();
+    const V3 cp = centre.pos();
     auto d2 = [&](const OilPatch& q) { return (q.c.x - cp.x) * (q.c.x - cp.x) + (q.c.y - cp.y) * (q.c.y - cp.y); };
     std::sort(o.begin(), o.end(), [&](const OilPatch& a, const OilPatch& b) { return d2(a) < d2(b); });
     for (size_t k = 0; k < 8; ++k) {
@@ -10024,7 +10025,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   placeOthers(ex, cam.eye);
   V3 sun = lightDir_;
   if (sun.z < 0.052f) sun = norm(V3{sun.x, sun.y, 0.f}) * 0.9986f + V3{0, 0, 0.052f};
-  const V3 c = car.pos();
+  const V3 c = centre.pos();
   // (from the strongest floodlight instead when it outshines the sun; taken
   // as parallel light over the car, the mast being 20 m and more away)
   const V3 carLight = keyShadow_ ? norm(key_[0].pos - c) : sun;
@@ -10054,7 +10055,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     return std::fabs(dot(q, V3{lightView.m[0], lightView.m[4], lightView.m[8]})) < 10.2f && std::fabs(dot(q, V3{lightView.m[1], lightView.m[5], lightView.m[9]})) < 10.2f;
   };
   for (const auto& o : ex.others)
-    if (len(o.car->pos() - car.pos()) < 40.f && near7(o.car->pos())) {
+    if (len(o.car->pos() - c) < 40.f && near7(o.car->pos())) {
       const ModelSet keep{car_, style_, footMin_, footMax_, headlamps_,
                           {wheelDims_[0], wheelDims_[1], wheelDims_[2], wheelDims_[3]}, {dials_[0], dials_[1]}, {dialSize_[0], dialSize_[1]}, {}, {}, {}};
       if (o.style) useModel(model(*o.style));
@@ -10234,8 +10235,8 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   glUniform1i(uEnvLoc_, 2);
   glUniform1i(glGetUniformLocation(prog_, "uRefl"), 10);
   {
-    const V3 up = car.rot().toMat3().col(2), c = car.pos() + V3{0, 0, 1.f};
-    glUniform4f(glGetUniformLocation(prog_, "uReflAt"), c.x, c.y, c.z, up.z - car.spec().modelZ());
+    const V3 up = centre.rot().toMat3().col(2), c = centre.pos() + V3{0, 0, 1.f};
+    glUniform4f(glGetUniformLocation(prog_, "uReflAt"), c.x, c.y, c.z, up.z - centre.spec().modelZ());
     glUniform3f(glGetUniformLocation(prog_, "uReflUp"), up.x, up.y, up.z);
     glUniform1f(glGetUniformLocation(prog_, "uReflSize"), float(q_.reflections));
   }
@@ -10255,7 +10256,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   const Mat4 I;
   static const bool noRefl = std::getenv("ES_NO_REFL") != nullptr;  // (a check aid: the sky alone)
   gStages.mark("reflections");
-  if (!noRefl) renderReflections(car.pos(), float(now), cam.eye, norm(cam.at - cam.eye));
+  if (!noRefl) renderReflections(centre.pos(), float(now), cam.eye, norm(cam.at - cam.eye));
   else {
     glActiveTexture(GL_TEXTURE10);
     glBindTexture(GL_TEXTURE_CUBE_MAP, envTex_);

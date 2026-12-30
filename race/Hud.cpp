@@ -423,6 +423,10 @@ void Hud::order(const Game& g) {
     text(small_, 14.f * k, {x + w - 9.f * k, mid}, col, end.c_str(), 1.f);
   }
   left_ = y0 + float(show) * h + 8.f * k;
+  if (done && g.tape()) {
+    text(small_, 13.f * k, {x, left_ + 8.f * k}, kInk, touch_ ? "Pause to watch it again" : "Esc: watch it again", 0.f, true);
+    left_ += 24.f * k;
+  }
   tyres(g, x + w + 14.f * k, 66.f * k);
 }
 
@@ -881,6 +885,25 @@ void Hud::showNote(const char* what, float black, const char* how) {
   if (black > 0.f) dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(0, 0, 0, int(255.f * std::min(black, 1.f))));
   text(mid_, 20.f * k_, {32.f * k_, H - 40.f * k_}, kInk, what, 0.f, true);
   text(mid_, 20.f * k_, {W - 32.f * k_, H - 40.f * k_}, kInk, how, 1.f, true);
+}
+
+void Hud::watch(const char* what, float black, const std::vector<std::pair<const char*, const char*>>& buttons, const char* keys) {
+  taps_.clear();
+  if (buttons.empty()) { showNote(what, black, keys); return; }
+  const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
+  if (black > 0.f) dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(0, 0, 0, int(255.f * std::min(black, 1.f))));
+  const float edge = 20.f * u, gap = 8.f * u, w = std::min(130.f * u, (W - 2.f * edge + gap) / float(buttons.size()) - gap), h = 52.f * u;
+  float x = W - edge - w;
+  for (const auto& [key, name] : buttons) {
+    MenuTap t;
+    t.key = key;
+    t.at = {x, H - edge - h, x + w, H - edge};
+    dl()->AddRectFilled({t.at.x0, t.at.y0}, {t.at.x1, t.at.y1}, plate(0.7f), 6.f * u);
+    text(mid_, std::min(17.f * u, 0.17f * w), {x + 0.5f * w, H - edge - 0.5f * h}, kInk, name, 0.5f);
+    taps_.push_back(t);
+    x -= w + gap;
+  }
+  text(mid_, 17.f * u, {edge, edge + 12.f * u}, kInk, what, 0.f, true);
 }
 
 void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {

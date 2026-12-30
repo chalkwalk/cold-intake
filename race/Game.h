@@ -18,6 +18,7 @@
 #include "Guide.h"
 #include "Medals.h"
 #include "Replay.h"
+#include "RaceTape.h"
 #include "RacingLine.h"
 #include "TrackWater.h"
 #include "CarStyle.h"
@@ -45,18 +46,6 @@
 #include <string>
 
 namespace race {
-
-struct DriverKeys {
-  bool up = false, down = false, left = false, right = false, handbrake = false;
-  bool clutch = false;  // the pedal down: the engine runs free, and bites when it comes up
-  float padSteer = 0, padThrottle = 0, padBrake = 0;  // gamepad, used when non-zero
-  bool padActive = false;
-  bool mouse = false;    // the steering is where the mouse holds it (MouseSteer.h), unless a key steers
-  float mouseSteer = 0;  // -1 right .. 1 left, as padSteer
-  // the fine keyboard scheme (FineKeys.h): used instead of up/down/left/right
-  bool fine = false;
-  FineKeyState fineKeys;
-};
 
 // Follow: the chase camera nearer, looking where the driver looks (in this order: the player's choice is kept by number)
 enum class CameraMode { Chase, Cockpit, Bonnet, Trackside, Follow };
@@ -142,7 +131,7 @@ class Game {
   // dust off it), 2 raced on and oil down, 3 that oil dusted with cement
   void setOil(int mode);
   // damage on or off, for the player's car and the field
-  void setDamage(bool on) { car_->damageOn = on; field_.setDamage(on); }
+  void setDamage(bool on) { car_->damageOn = damageOn_ = on; field_.setDamage(on); }
   // the boards knocked down so far (Track::obstacles indices), for the renderer
   const std::vector<FallenBoard>& knocked() const { return knocked_; }
   // what slides over the ground now, pieces and boards, the loudest at `ear` first
@@ -162,10 +151,11 @@ class Game {
   bool noTree() const { return noTree_ > 0.f; }  // none was in reach, just now
   bool noReverse() const { return noReverse_ > 0.f; }  // reverse was asked for while rolling forwards
   // 1, 2: air out of all four tyres and back in, a tenth of a bar a time, standing still
-  void addAir(int tenths) { if (car_ && std::fabs(car_->speedMs()) < 0.5f) car_->addPressure(0.1f * float(tenths)); }
+  void addAir(int tenths) { note(RaceTape::Act::Air, tenths); if (car_ && std::fabs(car_->speedMs()) < 0.5f) car_->addPressure(0.1f * float(tenths)); }
   bool diffLock() const { return diffLock_ && car_ && car_->spec().diffLockable; }
   // C: the views to drive from: behind the car, nearer and looking into the bend, the driver's seat, over the bonnet. (The trackside camera is for films and for watching.)
   void toggleCamera() {
+    if (follow_ >= 0) { setCamera(cam_ == CameraMode::Trackside ? CameraMode::Chase : CameraMode::Trackside); return; }  // (the other views are the player's own)
     cam_ = cam_ == CameraMode::Chase ? CameraMode::Follow : cam_ == CameraMode::Follow ? CameraMode::Cockpit : cam_ == CameraMode::Cockpit ? CameraMode::Bonnet : CameraMode::Chase;
   }
   void setCamera(CameraMode m);
@@ -178,6 +168,18 @@ class Game {
   // a lap driven again instead (Replay.h), from its first moment; undamaged
   void replay(const GhostLap&);
   const Replay* replaying() const { return replay_.get(); }
+  // the race so far, to be watched again (RaceTape.h); none when there is no race. A new Game for the same car, setup, pressures and place plays it
+  std::shared_ptr<const RaceTape> tape() const { return tape_; }
+  void play(std::shared_ptr<const RaceTape>);
+  bool playing() const { return playing_; }
+  // instead of update: dt seconds more of it, or as much as `most` s of this machine's time allows
+  void watch(float dt, float most = 1e9f);
+  float watched() const { return watched_; }  // s of it gone by
+  bool watchedAll() const { return !tape_ || at_ >= tape_->moments.size(); }
+  // whom the cameras are on: one of the field, or (-1) the player
+  void follow(int racer);
+  int following() const { return follow_; }
+  const RaceCar& followed() const { return follow_ >= 0 ? *field_.racers()[size_t(follow_)].car : *car_; }
   // centre-line follower for headless checks
   void autodrive(DriverKeys& k) const;
 
@@ -234,7 +236,7 @@ class Game {
   const es::CarConfig& config() const { return cfg_; }
   // help for the player (Guide.h): the line on the road, a hand on the steering. None on a 4x4 course
   void setHelp(bool line, bool steering);
-  const Guide* guide() const { return showLine_ ? guide_.get() : nullptr; }
+  const Guide* guide() const { return showLine_ && !playing_ ? guide_.get() : nullptr; }
   void setDay(const LapDay& d) { lap_.setDay(d); }  // (kept with the best lap)
   const LapTimer& lap() const { return lap_; }
   float along() const { return lastS_; }  // metres along the track
@@ -254,6 +256,15 @@ class Game {
   CarPose ghostPose() const { return lap_.ghost().at(lap_.lapTime()); }
 
  private:
+  std::shared_ptr<RaceTape> tape_;
+  std::function<void(Game&)> hiredBy_;  // (chauffeur's, for the tape)
+  bool playing_ = false, damageOn_ = true;
+  size_t at_ = 0, didAt_ = 0;
+  float watched_ = 0.f, owed_ = 0.f;
+  int follow_ = -1;
+  void newTape(std::function<void(Game&)> start);
+  bool taping() const;
+  void note(RaceTape::Act a, int by = 0) { if (taping()) tape_->did.push_back({tape_->moments.size(), a, by}); }
   // the grip and water under a car's wheels, and what its tyres do to both in dt (0: nothing)
   void roadUnder(RaceCar&, float dt);
   Track track_;

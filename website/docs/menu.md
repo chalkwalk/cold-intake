@@ -33,3 +33,17 @@ you hear it from where the camera stands, coming, passing and going.
 
 A standing start, by five red lights. The others have the same physics as you, no extra grip, and see only what a driver could. Slower ones are slower
 because they drive worse.
+
+### Watch the race again
+
+Press Esc, when it is over or before, and choose **Watch the race**. All of it is there, everyone in it, every knock. You see it from the trackside cameras.
+
+| | Keys | Gamepad | Touch |
+|---|---|---|---|
+| Another car | Left, Right | pad left, right | NEXT CAR |
+| Another camera | C | top button | CAMERA |
+| Four times as fast | hold Space | hold the bottom button | FASTER |
+| A [photo](photos.md) | F | left button | PHOTO |
+| Back | Esc | right button | BACK |
+
+The views from the seat and the bonnet are for your own car only. A race is kept until you restart or go back to the menu.
