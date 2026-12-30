@@ -17,7 +17,12 @@ Windows and macOS. But **nobody has played it on those yet**.
 
 ## Play
 
-In a browser: <https://intake.chalkwalkmusic.com> (about 70 MB). On your own machine, build it:
+In a browser: <https://intake.chalkwalkmusic.com> (about 70 MB).
+
+On your own machine, where it runs faster: [download it](https://github.com/chalkwalk/cold-intake/releases) for Windows, a Mac with an Apple chip, or Linux (about 100 MB). Unpack it and
+start `cold-intake`. Windows and macOS warn about it, because it isn't signed; the download's page says how to get past that.
+
+Or build it:
 
     git clone --recurse-submodules https://github.com/chalkwalk/cold-intake
     cd cold-intake

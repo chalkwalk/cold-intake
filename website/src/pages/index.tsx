@@ -50,11 +50,14 @@ export default function Home(): ReactNode {
             <Link className="button button--primary button--lg" to="pathname:///play/index.html">
               Play in your browser
             </Link>
+            <Link className={`button button--lg ${styles.quiet}`} to="https://github.com/chalkwalk/cold-intake/releases">
+              Download
+            </Link>
             <Link className={`button button--lg ${styles.quiet}`} to="/docs/intro">
               How to drive
             </Link>
           </div>
-          <small>Free and open. About 70 MB. Best on a computer.</small>
+          <small>Free and open. About 70 MB in the browser. Downloads for Windows, Mac (Apple chip) and Linux.</small>
         </div>
       </header>
       <main>

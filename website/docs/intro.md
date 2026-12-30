@@ -19,7 +19,20 @@ Brake in a straight line, before the corner. That is most of it.
 
 ## On your own machine
 
-It runs faster there. For now you build it yourself: see the [instructions](https://github.com/chalkwalk/cold-intake#play).
+It runs faster there. [Download it](https://github.com/chalkwalk/cold-intake/releases) (about 100 MB), unpack it anywhere, and start `cold-intake`. Nothing is installed.
+
+| Your computer | File |
+|---|---|
+| Windows | `cold-intake-Windows.zip` |
+| Mac with an Apple chip (M1 or later) | `cold-intake-macOS.tar.gz` |
+| Linux (64-bit PC) | `cold-intake-linux.tar.gz` |
+
+Windows and macOS will warn you, because the programs are not signed:
+
+- Windows: **More info**, then **Run anyway**.
+- macOS: try to open it once, then allow it in **System Settings**, **Privacy & Security**, **Open Anyway**.
+
+On an older Mac, or anything else, [build it yourself](https://github.com/chalkwalk/cold-intake#play).
 
 :::note
 Played on Linux and in Chrome. It starts in Firefox, and it builds on Windows and macOS, but nobody has played it on those yet: [say how it went](https://github.com/chalkwalk/cold-intake/issues).
