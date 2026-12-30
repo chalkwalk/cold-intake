@@ -876,27 +876,31 @@ int main(int argc, char** argv) {
   Hud display;
   // while the rest loads (in the browser the page has its own: web/race.html). ES_SPLASH=file.ppm: checks, a picture of it
   const char* splashShot = std::getenv("ES_SPLASH");
-  GLuint splashPicture = 0;
-  int splashW = 1, splashH = 1;
+  GLuint splashPicture = 0, splashLogo = 0;
+  int splashW = 1, splashH = 1, logoW = 1, logoH = 1;
   auto splash = [&](float done) {
     if (ES_WEB || ((std::getenv("ES_SCREENSHOT") || std::getenv("ES_VIDEO") || std::getenv("ES_FPS")) && !splashShot)) return;
+    auto bring = [](const char* file, GLuint& tex, int& w, int& h) {
+      const std::vector<uint8_t> px = loadPicture(assetDir() + file, w, h);
+      if (px.empty()) return;
+      glGenTextures(1, &tex);
+      glBindTexture(GL_TEXTURE_2D, tex);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+      glGenerateMipmap(GL_TEXTURE_2D);
+      glBindTexture(GL_TEXTURE_2D, 0);
+    };
     if (!splashPicture) {
-      const std::vector<uint8_t> px = loadPicture(assetDir() + "/splash.jpg", splashW, splashH);
-      if (!px.empty()) {
-        glGenTextures(1, &splashPicture);
-        glBindTexture(GL_TEXTURE_2D, splashPicture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, splashW, splashH, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
-      }
+      bring("/splash.jpg", splashPicture, splashW, splashH);
+      bring("/logo.png", splashLogo, logoW, logoH);  // (logo.svg, drawn 1024 pixels wide)
     }
     SDL_PumpEvents();
     ImGui_ImplSDL3_NewFrame();  // (first: the window's size, which the letters are made for)
     display.fit();
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
-    display.splash(splashPicture, float(splashW), float(splashH), done);
+    display.splash(splashPicture, float(splashW), float(splashH), splashLogo, float(logoW) / float(logoH), done);
     ImGui::Render();
     int w, h;
     SDL_GetWindowSizeInPixels(win, &w, &h);
@@ -1056,6 +1060,7 @@ int main(int argc, char** argv) {
   splash(0.6f);
   if (!renderer.init(gamePtr->track(), gamePtr->style(), &laidOut(choices.track))) return giveUp("The graphics driver would not take the game's shaders. Please tell us which graphics chip and driver you have.");
   if (splashPicture) glDeleteTextures(1, &splashPicture);
+  if (splashLogo) glDeleteTextures(1, &splashLogo);
   if (const char* v = std::getenv("ES_PAINT")) choices.paint[cars[size_t(sel)].stem] = std::atoi(v);
   renderer.setPaint(paintOf(sel));
   auto paintZones = [&]() { renderer.setZones(gamePtr->zones() ? gamePtr->zones()->paint() : std::vector<float>{}); };

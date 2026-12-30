@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cold Intake</title>
 <script src="isolate.js"></script>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='13' fill='%2314181d'/><circle cx='32' cy='32' r='23' fill='%23dfe9f1'/><circle cx='32' cy='32' r='18.5' fill='%238fb4cf'/><circle cx='32' cy='32' r='14' fill='%233f6f94'/><circle cx='32' cy='32' r='10' fill='%230a0d10'/><path d='M22 32h20' stroke='%23f0a35e' stroke-width='3.4' stroke-linecap='round' transform='rotate(-38 32 32)'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='10' y1='48' x2='48' y2='16'><stop offset='.1' stop-color='%2338b5f2'/><stop offset='1' stop-color='%23fff'/></linearGradient></defs><rect width='64' height='64' rx='13' fill='%230a1015'/><g fill='none' stroke='url(%23g)' stroke-width='7.5'><path d='M43 16.500H31C22 16.5 18 23 15 27.500C13.5 29.5 11 30.5 3 30.5'/><path d='M11.5 38C14 45 20 49.5 28 49.500H29C37 49.5 41 45.5 44 39L49.5 27'/></g><path d='M51.3 12.750H60L56 21.500H47.300Z' fill='%2338b5f2'/></svg>">
 <style>
   html, body { margin: 0; height: 100%; background: #0c0d10; color: #ddd; font: 15px system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
   #msg { position: fixed; inset: 0; background: linear-gradient(#08090b00 40%, #08090bee), url(splash.jpg) center / cover #0c0d10; white-space: pre-line; cursor: default; }
   #msg div.foot { position: absolute; left: clamp(20px, 4vw, 64px); right: 20px; bottom: clamp(16px, 5vh, 52px); text-shadow: 0 1px 3px #000; }
+  #logo { display: block; height: clamp(64px, 17vmin, 190px); margin: 0 0 clamp(8px, 2vmin, 20px); filter: drop-shadow(0 1px 5px #000a); }
   #msg h1 { margin: 0 0 10px; font-size: clamp(38px, 8vmin, 92px); line-height: 1; font-weight: 800; color: #fff; }
   #bar { width: min(420px, 80vw); height: 4px; margin: 12px 0; background: #ffffff3c; }
   #why { margin: 8px 0 0; color: #c4c8d0; font-size: 13px; }
@@ -31,7 +32,7 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
-<div id="msg"><div class="foot"><h1>COLD INTAKE</h1><span id="what">Loading</span><div id="bar"><div id="done"></div></div><div id="why"></div></div></div>
+<div id="msg"><div class="foot"><img id="logo" src="logo.svg" alt=""><h1>COLD INTAKE</h1><span id="what">Loading</span><div id="bar"><div id="done"></div></div><div id="why"></div></div></div>
 <div id="busy"><span>Loading</span><div><i></i></div></div>
 <div id="fps"></div>
 <script>

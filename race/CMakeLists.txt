@@ -19,6 +19,7 @@ if(EMSCRIPTEN)
   set(W ${CMAKE_CURRENT_BINARY_DIR}/web-assets)
   configure_file(${PROJECT_SOURCE_DIR}/web/isolate.js ${CMAKE_CURRENT_BINARY_DIR}/isolate.js COPYONLY)
   configure_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.jpg ${CMAKE_CURRENT_BINARY_DIR}/splash.jpg COPYONLY)  # (the page's own)
+  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/logo.svg ${CMAKE_CURRENT_BINARY_DIR}/logo.svg COPYONLY)
   add_custom_target(es_race_web_assets
     COMMAND ${CMAKE_COMMAND} -E make_directory ${W}/assets/textures ${W}/assets/fonts
     COMMAND sh -c "python3 ${PROJECT_SOURCE_DIR}/tools/web-models ${CMAKE_CURRENT_SOURCE_DIR}/assets ${W}/assets ${CMAKE_CURRENT_BINARY_DIR}/late && python3 ${PROJECT_SOURCE_DIR}/tools/web-models ${ES_CARS} ${W}/assets ${CMAKE_CURRENT_BINARY_DIR}/late && cp -u ${CMAKE_CURRENT_SOURCE_DIR}/assets/stars.txt ${CMAKE_CURRENT_SOURCE_DIR}/assets/reference_laps.txt ${CMAKE_CURRENT_SOURCE_DIR}/assets/trail_times.txt ${CMAKE_CURRENT_SOURCE_DIR}/assets/times_to_beat.txt ${CMAKE_CURRENT_SOURCE_DIR}/assets/buildings.light ${W}/assets/ && python3 ${PROJECT_SOURCE_DIR}/tools/web-textures ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures ${W}/assets/textures ${CMAKE_CURRENT_BINARY_DIR}/textures && cp -u ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/* ${W}/assets/fonts/ && cp -ru ${ENGINESOUND_PRESET_DIR} ${W}/ && python3 ${PROJECT_SOURCE_DIR}/tools/web-late ${ENGINESOUND_PRESET_DIR} ${W} ${CMAKE_CURRENT_BINARY_DIR}/late"

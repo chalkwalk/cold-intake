@@ -32,7 +32,7 @@ class Hud {
   // the same for fingers: one car at a time and a page of choices, all large enough to tap
   void touchMenu(const std::vector<MenuCar>&, int sel, const std::vector<MenuGroup>&, const MenuWalk&, const std::string& note, bool shiftsItself);
   // while the game loads: its name over a picture (a GL texture, w x h; 0: none), and how far it has got, 0 .. 1
-  void splash(unsigned picture, float w, float h, float done);
+  void splash(unsigned picture, float w, float h, unsigned logo, float logoShape, float done);
   // while another circuit is made ready: its name, over the last picture (a GL texture of the window), t s since it began
   void loading(unsigned behind, const char* what, float t);
   // over the menu, where the loading's own words will be: the circuit chosen, before it is brought

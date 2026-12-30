@@ -17,6 +17,7 @@ export default function Home(): ReactNode {
     <Layout title="A racing game" description="A free racing game whose engines are worked out from their geometry. Play it in your browser.">
       <header className={styles.hero}>
         <div className={styles.words}>
+          <img className={styles.logo} src="/img/logo.svg" alt="" width="2448" height="1200" />
           <h1>Cold Intake</h1>
           <p>A racing game in which no engine is a recording. Each is worked out from its pistons and pipes, as you drive it.</p>
           <div className={styles.buttons}>

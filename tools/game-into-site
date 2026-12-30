@@ -4,5 +4,5 @@ set -e
 cd "$(dirname "$0")/.."
 from=${1:-build-web}/race to=website/static/play
 rm -rf $to; mkdir -p $to
-cp "$from"/index.* "$from"/isolate.js "$from"/splash.jpg $to/
+cp "$from"/index.* "$from"/isolate.js "$from"/splash.jpg "$from"/logo.svg $to/
 cp -r "$from"/late "$from"/textures $to/

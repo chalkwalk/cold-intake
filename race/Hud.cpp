@@ -836,7 +836,7 @@ void Hud::thumbs(const Game& g) {
   }
 }
 
-void Hud::splash(unsigned picture, float w, float h, float done) {
+void Hud::splash(unsigned picture, float w, float h, unsigned logo, float logoShape, float done) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y;
   dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(12, 13, 16, 255));
   if (picture) {  // over the whole window, cut to its shape
@@ -845,6 +845,10 @@ void Hud::splash(unsigned picture, float w, float h, float done) {
   }
   dl()->AddRectFilledMultiColor({0, 0.45f * H}, {W, H}, IM_COL32(8, 9, 11, 0), IM_COL32(8, 9, 11, 0), IM_COL32(8, 9, 11, 235), IM_COL32(8, 9, 11, 235));
   const float x = 64.f * k_, y = H - 128.f * k_;
+  if (logo) {
+    const float high = 170.f * k_, top = y - 84.f * k_ - high;
+    dl()->AddImage(ImTextureID(logo), {x, top}, {x + logoShape * high, top + high});
+  }
   text(huge_, 92.f * k_, {x, y}, kInk, "COLD INTAKE", 0.f, true);
   dl()->AddRectFilled({x, H - 56.f * k_}, {x + 420.f * k_, H - 52.f * k_}, IM_COL32(255, 255, 255, 60));
   dl()->AddRectFilled({x, H - 56.f * k_}, {x + 420.f * k_ * std::clamp(done, 0.f, 1.f), H - 52.f * k_}, kAmber);

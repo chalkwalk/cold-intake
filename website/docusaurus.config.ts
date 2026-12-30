@@ -46,6 +46,7 @@ const config: Config = {
     colorMode: { respectPrefersColorScheme: true },
     navbar: {
       title: 'Cold Intake',
+      logo: { alt: '', src: 'img/icon.svg' },
       items: [
         { type: 'docSidebar', sidebarId: 'docsSidebar', position: 'left', label: 'Manual' },
         { href: 'pathname:///play/index.html', label: 'Play', position: 'left' },
