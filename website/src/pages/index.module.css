@@ -70,6 +70,11 @@
   border-radius: 8px;
 }
 
+.trailer p {
+  margin: 0.6rem 0 0;
+  text-align: right;
+}
+
 .trailer button {
   cursor: pointer;
 }

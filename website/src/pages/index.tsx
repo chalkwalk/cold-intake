@@ -31,6 +31,9 @@ function Trailer(): ReactNode {
           <span>Watch the trailer</span>
         </button>
       )}
+      <p>
+        <a href="https://youtu.be/4RURgQXLcxw">Watch on YouTube</a>
+      </p>
     </section>
   );
 }

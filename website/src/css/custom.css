@@ -24,3 +24,11 @@
   --docusaurus-highlighted-code-line-bg: rgba(240, 163, 92, 0.1);
 }
 
+
+/* the manual's pictures in tables (The cars) */
+.markdown td img {
+  display: block;
+  width: 26rem;
+  min-width: 10rem;
+  border-radius: 6px;
+}
