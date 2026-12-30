@@ -130,7 +130,7 @@ def main(wiki_dir):
     pages.sort(key=lambda p: (p["position"], p["slug"]))
     sidebar = os.path.join(wiki_dir, "_Sidebar.md")
     with open(sidebar, "w", encoding="utf-8") as f:
-        f.write("### chalkwalk-enginesound\n\n")
+        f.write("### Cold Intake\n\n")
         for page in pages:
             f.write("* [{}]({})\n".format(page["title"], page["wiki_name"]))
         f.write(

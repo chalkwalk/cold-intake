@@ -3,7 +3,7 @@
 A racing game in which every engine is worked out from its geometry. Nothing you hear is a recording: the firing order, the pipes, the silencers and
 the turbo make the sound, and the car's physics drives them.
 
-![A race in the game](docs/images/race.jpg)
+[![Watch the trailer on YouTube: muscle coupés racing on the speedway](docs/images/trailer.jpg)](https://youtu.be/4RURgQXLcxw)
 
 - **Thirteen cars**, from a hot hatch to a V10 single-seater, an electric fastback and a short 4x4, each with its own engine, gearbox and physics.
 - **Eleven places to drive**: four circuits and a speedway, three rally stages with a co-driver, three 4x4 courses.
