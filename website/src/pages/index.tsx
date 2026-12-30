@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import styles from './index.module.css';
@@ -11,6 +11,29 @@ const shots = [
   ['downs-v12', 'Downs circuit'],
   ['grand-prix', 'Grand Prix circuit'],
 ];
+
+// The trailer: a picture of ours until it is clicked, so that nothing is asked of YouTube before
+function Trailer(): ReactNode {
+  const [on, setOn] = useState(false);
+  return (
+    <section className={styles.trailer}>
+      {on ? (
+        <iframe
+          src="https://www.youtube-nocookie.com/embed/4RURgQXLcxw?autoplay=1&rel=0"
+          title="Cold Intake, the trailer"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      ) : (
+        <button type="button" onClick={() => setOn(true)} aria-label="Play the trailer, two minutes, from YouTube">
+          <img src="/img/trailer.jpg" alt="" loading="lazy" width="1280" height="720" />
+          <span>Watch the trailer</span>
+        </button>
+      )}
+    </section>
+  );
+}
 
 export default function Home(): ReactNode {
   return (
@@ -31,13 +54,16 @@ export default function Home(): ReactNode {
           <small>Free and open. About 70 MB. Best on a computer.</small>
         </div>
       </header>
-      <main className={styles.shots}>
-        {shots.map(([file, name]) => (
-          <figure key={file}>
-            <img src={`/img/${file}.jpg`} alt={`${name}, in the game`} loading="lazy" />
-            <figcaption>{name}</figcaption>
-          </figure>
-        ))}
+      <main>
+        <Trailer />
+        <div className={styles.shots}>
+          {shots.map(([file, name]) => (
+            <figure key={file}>
+              <img src={`/img/${file}.jpg`} alt={`${name}, in the game`} loading="lazy" />
+              <figcaption>{name}</figcaption>
+            </figure>
+          ))}
+        </div>
       </main>
     </Layout>
   );
