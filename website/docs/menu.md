@@ -9,7 +9,7 @@ Left and Right on the names at the top go from one section to the next. Down goe
 
 - **Track**: the place, the hour, the weather. **Tab** goes to the next place (with Shift, the one before) from anywhere in the menu; it is loaded when you stop on it.
 - **Car**: which one, its paint, number and adverts; its **setup** (stock, track, rally, drift, where they suit the car) and tyre pressures.
-- **Race**: alone against the clock, or a race and how good the others are; damage.
+- **Race**: alone against the clock, or a race and how good the others are; damage. **Drivers** is grey where the kind of race settles it: a time trial has none.
 - **Settings**: keys, picture quality, motion blur, how much your head moves, and what the menu does when left alone for 15 seconds.
 
 ## Against the clock

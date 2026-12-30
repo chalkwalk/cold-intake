@@ -661,6 +661,9 @@ std::string savePhoto(int w, int h) {
 #endif
 }
 
+// whether how good the others are is the player's to choose: not alone, nor where the kind of race says who they are
+bool levelChosen() { return gRace != 0 && gRace != kTrailRace && gRace < kMixedRace; }
+
 std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, int track, int paint, float hour, int weather, int oil, std::string& note) {
   char b[96];
   auto upper = [](std::string s) { if (!s.empty()) s[0] = char(std::toupper(s[0])); return s; };
@@ -671,7 +674,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
   const std::string rear = b;
   const std::string livery = gLivery == 0 ? "In races and on stages" : gLivery == 4 ? "In races only" : gLivery == 1 ? "Always" : gLivery == 3 ? "Number only" : "Off";
   std::string race = Track::layoutRaced(track) ? "Time trial, alone" : "Alone, against the clock", drivers = upper(fieldLevelName(gLevel));
-  if (gRace == 0) drivers = "None";
+  if (gRace == 0) drivers = "None: you drive alone (set by Race)";
   else if (gRace == kTrailRace) { race = "Three others, sent off 15 s apart: the best time wins"; drivers = "Novice, amateur and pro, in cars that can; you go last"; }
   else if (gRace == kMixedRace) { std::snprintf(b, sizeof b, "%d laps, four others", raceLaps(gRace)); race = b; drivers = "One of each: pro on pole, you last"; }
   else if (gRace == kReverseRace) { std::snprintf(b, sizeof b, "%d laps, four others, reversed grid", raceLaps(gRace)); race = b; drivers = "One of each: novice on pole, you last"; }
@@ -684,7 +687,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                {"A", "Adverts", gAdverts == 0 ? "A few" : gAdverts == 1 ? "Some" : "Covered in them"},
                {"U", "Setup", gSetup == 1 ? "Track: stiff, low, semi-slicks, limited-slip" : gSetup == 3 ? (setupFits(raceSpecFor(cars[size_t(sel)].stem), Setup::Drift) ? "Drift: 55 degrees of lock, rear drive, locked diff, hard rears" : "Stock (this car cannot be set up to drift)") : gSetup == 2 ? !Track::layoutRaced(track) ? "Off road: lifted and soft; four-wheel drive for the pickup; low range (V) and locks (L)" : "Rally: long travel, gravel tyres, limited-slip, lamp pod at night" : "Stock, as from the factory"},
                {"12", "Front tyres", front}, {"34", "Rear tyres", rear}}},
-      {"RACE", {{"P", "Race", race}, {"I", "Drivers", drivers}, {"D", "Damage", gDamage == 1 ? "Off" : "On"},
+      {"RACE", {{"P", "Race", race}, {"I", "Drivers", drivers, !levelChosen()}, {"D", "Damage", gDamage == 1 ? "Off" : "On"},
                 {"G", "Line", gLine ? "On the road: green go, amber lift, red brake" : "None"}, {"T", "Steering", gSteerHelp ? "Helped along the road" : "Yours alone"},
                 {"J", "Gears", (gTouch ? gGears == 0 : gAutoGears == 1) ? "Change by themselves" : "Yours to change"}}},
       {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : gControls == 2 ? "Mouse: buttons go and stop, wheel for gears" : gControls == 3 ? "Mouse, pedals on QWER and ASDF" : "Arrows (W / S too)"},
@@ -1179,7 +1182,10 @@ int main(int argc, char** argv) {
       case 'G': step(choices.line, 2); break;
       case 'T': step(choices.steerHelp, 2); break;
       case 'J': step(gTouch ? choices.gears : choices.autoGears, 2); break;
-      case 'I': step(choices.level, kFieldLevels); break;
+      case 'I':
+        if (!levelChosen()) return;
+        step(choices.level, kFieldLevels);
+        break;
       case 'L': if (gTouch) step(choices.gears, 2); else step(choices.controls, kControls); break;
       case 'V': step(choices.quality, int(qualities().size())); renderer.setQuality(choices.quality); break;
       case 'K': step(choices.weather, 4); break;

@@ -21,7 +21,7 @@ std::string damageText(const RaceCar&);          // what a driver would notice; 
 // the start menu's contents: the cars, and the choices in sections, each with what changes it: a letter, which is also its shortcut, or
 // a name of its own ("Car", "Paint"; "12", "34": less and more)
 struct MenuCar { std::string title, desc; float best = 0; Medal medal = Medal::None; };
-struct MenuChoice { std::string key, name, value; };
+struct MenuChoice { std::string key, name, value; bool fixed = false; };  // fixed: another choice settles it; shown greyed, and nothing changes it
 // a place to tap or click in the menu: a choice, changed by `step`; a car, by its place in the list or (step) the next; or a section
 struct MenuTap { TouchRect at; std::string key; int step = 1; int page = -1, row = -1, car = -1; };
 struct MenuGroup { std::string title; std::vector<MenuChoice> rows; };

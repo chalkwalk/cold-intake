@@ -16,7 +16,7 @@
 namespace race {
 
 namespace {
-constexpr ImU32 kInk = IM_COL32(243, 241, 234, 255), kDim = IM_COL32(169, 173, 176, 255), kRed = IM_COL32(229, 53, 43, 255),
+constexpr ImU32 kInk = IM_COL32(243, 241, 234, 255), kDim = IM_COL32(169, 173, 176, 255), kFixed = IM_COL32(138, 142, 146, 255), kRed = IM_COL32(229, 53, 43, 255),
                 kAmber = IM_COL32(255, 176, 46, 255), kGreen = IM_COL32(70, 209, 122, 255), kBlue = IM_COL32(110, 180, 255, 255),
                 kDark = IM_COL32(21, 23, 26, 255);
 ImU32 plate(float a) { return IM_COL32(13, 15, 18, int(255.f * a)); }
@@ -723,14 +723,15 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
     const bool on = int(i) == walk.row();
     const float mid = y + 0.5f * (rh - 2.f * k), vx = x + 172.f * k, vr = x + w - 30.f * k;
     carsToo = carsToo || c.key == "Car";
-    dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(on ? 0.94f : 0.86f));
-    if (on) dl()->AddRectFilled({x, y}, {x + 3.5f * k, y + rh - 2.f * k}, kAmber);
-    text(small_, 14.f * k, {x + 14.f * k, mid}, on ? kAmber : kDim, c.name.c_str());
-    if (c.key.size() == 1 || c.key == "Tab") keyCap(c.key.c_str(), x + 112.f * k, mid);
+    dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(c.fixed ? 0.78f : on ? 0.94f : 0.86f));
+    if (on) dl()->AddRectFilled({x, y}, {x + 3.5f * k, y + rh - 2.f * k}, c.fixed ? kFixed : kAmber);
+    text(small_, 14.f * k, {x + 14.f * k, mid}, c.fixed ? kFixed : on ? kAmber : kDim, c.name.c_str());
+    if (c.fixed) {}  // (no key, no arrows: there is nothing to press)
+    else if (c.key.size() == 1 || c.key == "Tab") keyCap(c.key.c_str(), x + 112.f * k, mid);
     dl()->PushClipRect({vx, y}, {vr, y + rh}, true);
-    text(small_, 14.f * k, {vx, mid}, kInk, c.value.c_str());
+    text(small_, 14.f * k, {vx, mid}, c.fixed ? kFixed : kInk, c.value.c_str());
     dl()->PopClipRect();
-    if (on) { arrow(vx - 13.f * k, mid, -1.f); arrow(x + w - 14.f * k, mid, 1.f); }
+    if (on && !c.fixed) { arrow(vx - 13.f * k, mid, -1.f); arrow(x + w - 14.f * k, mid, 1.f); }
     MenuTap less, more;
     less.key = more.key = c.key;
     less.row = more.row = int(i);
@@ -983,16 +984,17 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
       dl()->AddRectFilled({x, y}, {x + w, y + rh - 3.f * u}, plate(0.72f), round);
       tile({x, y, half, y + rh - 3.f * u}, 0, less);
       tile({half, y, x + w, y + rh - 3.f * u}, 0, tap);
-    } else tile({x, y, x + w, y + rh - 3.f * u}, plate(0.72f), tap);
+    } else if (row.fixed) dl()->AddRectFilled({x, y}, {x + w, y + rh - 3.f * u}, plate(0.66f), round);
+    else tile({x, y, x + w, y + rh - 3.f * u}, plate(0.72f), tap);
     const float mid = y + 0.5f * (rh - 3.f * u);
     if (const size_t p = row.value.find(" ("); p != std::string::npos) row.value.resize(p);  // (the keyboard's asides)
-    text(mid_, 12.5f * u, {x + 12.f * u, mid}, kDim, row.name.c_str());
+    text(mid_, 12.5f * u, {x + 12.f * u, mid}, row.fixed ? kFixed : kDim, row.name.c_str());
     const float in = both ? 130.f * u : 90.f * u;
     if (both) arrow(x + in - 16.f * u, mid, -0.7f);
     dl()->PushClipRect({x + in, y}, {x + w - 24.f * u, y + rh}, true);
-    text(mid_, 13.f * u, {x + in + 2.f * u, mid}, kInk, row.value.c_str());
+    text(mid_, 13.f * u, {x + in + 2.f * u, mid}, row.fixed ? kFixed : kInk, row.value.c_str());
     dl()->PopClipRect();
-    arrow(x + w - 14.f * u, mid, 0.7f);
+    if (!row.fixed) arrow(x + w - 14.f * u, mid, 0.7f);
     y += rh;
   }
   const float dw = 170.f * u, dh = 58.f * u;
