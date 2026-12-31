@@ -502,6 +502,45 @@ TEST_CASE("single_seaters_race_without_breaking_each_other") {
   CHECK(many("rain, on slicks", std::move(rain)) <= 16);
 }
 
+// the gap they keep is the one they mean to: their nature's, and less with the race running out
+TEST_CASE("a_bold_single_seater_follows_closer_than_a_timid_one") {
+  const std::string stem = "formula_v10";
+  const es::CarConfig cfg = cfgOf(stem);
+  const Track t = Track::layout(2);
+  auto gap = [&](float aggression, float raceDone) {  // (mean time behind a car as quick, s)
+    std::vector<std::unique_ptr<RaceCar>> cars;
+    std::vector<std::unique_ptr<Driver>> drivers;
+    const RacingLine line(t, driverLineMargin(raceSpecFor(stem)));
+    for (int i = 0; i < 2; ++i) {
+      const float s = 200.f - 25.f * float(i), h = t.heading(s);
+      cars.push_back(std::make_unique<RaceCar>(raceSpecFor(stem), cfg.engine, cfg.car, t, cfg.turbo));
+      cars[size_t(i)]->reset(t.centre(s), h);
+      cars[size_t(i)]->setVelocity(V3{std::cos(h), std::sin(h), 0} * 30.f);
+      DriverSkill k;
+      if (i == 1) k.aggression = aggression;
+      if (i == 0) k.confidence = 0.84f;  // (a little slower, so that the other comes up to it)
+      drivers.push_back(std::make_unique<Driver>(t, line, *cars[size_t(i)], k));
+    }
+    drivers[1]->setStanding(2, 2, raceDone);
+    float sum = 0; int n = 0;
+    for (int step = 0; step < 60000; ++step) {
+      const TrackHit a = t.query(cars[0]->pos().x, cars[0]->pos().y), b = t.query(cars[1]->pos().x, cars[1]->pos().y);
+      const float ds = std::remainder(a.s - b.s, t.length());
+      if (step % 5 == 0) drivers[1]->setTraffic({SeenCar{ds, a.lateral, cars[0]->speedMs(), 0.f, &cars[0]->spec(), cars[0]->peakPowerW()}});
+      if (step > 10000 && ds > 5.f && ds < 60.f && std::fabs(a.lateral - b.lateral) < 1.5f) { sum += (ds - 5.f) / std::max(cars[1]->speedMs(), 5.f); ++n; }
+      for (size_t i = 0; i < 2; ++i) cars[i]->step(drivers[i]->drive(*cars[i], 1e-3f), 1e-3f);
+    }
+    MESSAGE("aggression " << aggression << ", " << raceDone << " of the race done: " << sum / float(std::max(n, 1)) << " s behind, over " << n / 1000 << " s");
+    return n > 2000 ? sum / float(n) : -1.f;
+  };
+  auto timid = std::async(std::launch::async, gap, 0.f, 0.f), bold = std::async(std::launch::async, gap, 0.8f, 0.f), late = std::async(std::launch::async, gap, 0.f, 1.f);
+  const float a = timid.get(), b = bold.get(), c = late.get();
+  CHECK(b > 0.f);
+  CHECK(c > 0.f);
+  CHECK(a > 1.15f * b);
+  CHECK(a > 1.1f * c);
+}
+
 // Side by side (Air.h): the two sources it is drawn from
 TEST_CASE("a_car_alongside_drags_the_one_ahead_and_shelters_behind_it") {
   auto stock = [](float ahead, float gap) { return 1.f + sideAir(ahead, gap) / 0.374f; };  // (their car's Cd)

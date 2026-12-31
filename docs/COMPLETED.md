@@ -10,6 +10,8 @@ Done roadmap items and what they found, newest first.
 - They also look across at where they and the car ahead are going, not only where they are: many were hit while a pass was planned but not begun.
 - That alone left one behind a hatchback for good: it pulled half out and sat there. Against a car with bodywork, once going, they now need only its width and a hand's. On the tightest circuit it still took up to a minute behind some cars (17 to 19 s before).
 - Other cars drive as they did; the reference laps and medal times did not change.
+- At first every driver kept the same 0.2 s, whatever they meant to do or were like. Since 2026-12-31 the gap is their move's and their nature's: behind the same car a timid one keeps 0.35 s, a bold one 0.24, and the timid one 0.23 at the end of a race.
+  Hurt of 140, the same gap for all and their own, on other seeds: mixed 9 and 8, rain 16 and 19, equal 0 and 0; the median race takes as long. A steeper difference between natures hurt more in the rain (23 against 12), so it stays small.
 
 ## Quicker frames (2026-12-30)
 

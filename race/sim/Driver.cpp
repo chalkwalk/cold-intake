@@ -290,15 +290,16 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
   // Bare wheels follow by the Intelligent Driver Model (Treiber, Hennecke and Helbing, Physical Review E 62, 2000), which gives an
   // acceleration, not a speed to keep under. Under a speed cap each car in a queue went between full throttle and hard braking,
   // more than the one ahead of it had, until the last ran into somebody; and at several g there is no making it up.
-  // Its figures are priors, against the grip there is: how eagerly they go and how hard they plan to brake, the time gap, the room at a stand
-  constexpr float kEager = 0.5f, kEagerMost = 12.f, kPlanned = 0.35f, kHeadway = 0.2f, kStand = 2.f;
+  // Its figures are priors, against the grip there is: how eagerly they go and how hard they plan to brake, the room at a stand.
+  // The time gap is the one their move asks for (Racecraft.cpp): the plan and the following are one
+  constexpr float kEager = 0.5f, kEagerMost = 12.f, kPlanned = 0.35f, kStand = 2.f;
   const bool bareSelf = car.spec().openWheels;
   const float hard = car.gripAccel(v, grip_ * road_) / 9.81f;
   const float winged = bareSelf ? std::clamp(hard - 1.6f, 0.f, 1.f) : 0.f;
   const float eager = std::min(kEagerMost, kEager * hard * 9.81f), planned = kPlanned * hard * 9.81f;
   auto followAt = [&](float ds, float speed, bool leaving) {
     const float gap = std::max(ds - lengthOver(car.spec()), 0.2f);
-    const float want = kStand + std::max((leaving ? 0.5f : 1.f) * kHeadway * v + v * (v - speed) / (2.f * std::sqrt(eager * planned)), 0.f);
+    const float want = kStand + std::max((leaving ? 0.5f : 1.f) * gapT * v + v * (v - speed) / (2.f * std::sqrt(eager * planned)), 0.f);
     return eager * (1.f - want * want / (gap * gap));
   };
   auto followCap = [&](float ds, float speed, float accel, bool leaving) {

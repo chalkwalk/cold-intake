@@ -68,7 +68,12 @@ void Driver::think(const RaceCar& car, float s0, float lateral, float v0, float 
     for (; at > 0 && std::fabs(near[size_t(at - 1)].ds) > std::fabs(c.ds); --at) near[size_t(at)] = near[size_t(at - 1)];
     near[size_t(at)] = c;
   }
-  const float usualGap = 0.5f * care;
+  // the time gaps they follow at, s: as a rule, and tucked in for a tow or a pass. Bare wheels keep to these as they
+  // are (Driver.cpp), so there they show the driver's nature, and close up as the race runs out; with bodywork the
+  // stopping distance sets most of it. (priors: 0.19 s tucked in for a middling single-seater's driver, 0.26 for the most timid, 0.14 for a bold one)
+  const bool bareSelf = car.spec().openWheels;
+  const float usualGap = (bareSelf ? 0.21f : 0.5f) * care;
+  const float tuck = bareSelf ? 0.1f * care * (1.f - 0.5f * urgency_) : 0.08f;
   if (n == 0) { move_ = Move{0.f, usualGap, 0.f, skill_.passRoom, false}; return; }
 
   auto body = [&](const RaceCarSpec& sp, float power) {
@@ -176,7 +181,7 @@ void Driver::think(const RaceCar& car, float s0, float lateral, float v0, float 
   };
   const float room = skill_.passRoom + 0.5f * std::max(care - 1.f, 0.f);
   add(0.f, usualGap, 0.f, room, false);
-  add(0.f, 0.08f, 0.f, room, true);                  // close up in the tow
+  add(0.f, tuck, 0.f, room, true);                   // close up in the tow
   add(0.f, 1.6f * usualGap, 0.f, room, false);       // hang back, for a run at them
   add(start[0].off, usualGap, 0.f, room, false);     // stay in this lane
   int beside = 0;
@@ -188,8 +193,8 @@ void Driver::think(const RaceCar& car, float s0, float lateral, float v0, float 
     for (float dir : {1.f, -1.f})
       for (float r : {0.35f, room}) {
         if (std::fabs(at + dir * (half + r)) > edge) continue;  // no road there
-        add(o.off + dir * (half + r), 0.08f, 0.f, r, true);
-        if (o.s > 6.f && r == room) add(o.off + dir * (half + r), 0.08f, 1.6f, r, true);
+        add(o.off + dir * (half + r), tuck, 0.f, r, true);
+        if (o.s > 6.f && r == room) add(o.off + dir * (half + r), tuck, 1.6f, r, true);
       }
   }
   for (int i = 0; i < n; ++i) {

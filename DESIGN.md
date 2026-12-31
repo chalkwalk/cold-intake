@@ -281,7 +281,8 @@ they judge a move (8 m to 1) and how much of the air they reckon with (0.2 to 1)
 - **Known**: five pros in the turbo at the Grand Prix circuit run nose to tail, and in 7 of 30 one-lap races one ran wide in its longest corner.
 
 **Following on bare wheels** (`Driver::decide`, 2026-12-30). A single-seater follows by the Intelligent Driver Model (Treiber, Hennecke and Helbing, *Physical Review E* 62, 1805, 2000): a = A(1 - (s*/s)^2), s* = 2 m + vT + v dv / (2 sqrt(AB)), s the gap and dv the speed they close at.
-The model is for road traffic; its figures here are **priors**, set by counting damaged cars: A half the grip there is and 12 m/s2 at most, B 0.35 of it, T 0.2 s, halved while pulling out. Its free-road term is left out: the lap's own speed profile does that.
+The model is for road traffic; its figures here are **priors**, set by counting damaged cars: A half the grip there is and 12 m/s2 at most, B 0.35 of it. Its free-road term is left out: the lap's own speed profile does that.
+T is what the driver's move asks for (`Racecraft.cpp`), so what they mean to do and what they do are one: tucked in for a tow or a pass 0.1 s times how much they mind contact (0.26 s for the most timid, 0.14 for a bold one), down to half that as the race runs out on whoever is not leading; 0.21 times it otherwise, and 1.6 times that hanging back for a run; halved while pulling out (**priors**). The term in dv, the same for all, is what keeps them off each other.
 A car counts as ahead while it is within a lane and 0.5 m across, by where both are now or by the offset either means to take; pulling out past a car with bodywork, a lane less 0.25 m (**priors**).
 
 ### 16.10 What the player reads (`race/Hud`, 2026-12-22)
