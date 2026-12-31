@@ -1,0 +1,20 @@
+#!/bin/bash
+# draft-release NOTES.md DIR: the release of the version in CMakeLists.txt, as a DRAFT on GitHub (nobody else sees one; publishing it is by hand, there), from the
+# programs that the Build workflow made of the newest commit on main. DIR: an empty folder for them (about 700 MB).
+set -e
+cd "$(dirname "$0")/.."; notes=$(realpath "$1"); mkdir -p "$2"; dir=$(realpath "$2"); repo=chalkwalk/cold-intake
+[ -z "$(ls -A "$dir")" ] || { echo "$dir is not empty" >&2; exit 1; }
+v=$(sed -n 's/^project(cold_intake VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+git fetch -q origin main; at=$(git rev-parse origin/main)
+run=$(gh run list -R $repo -w Build -c "$at" -L 1 --json databaseId,conclusion -q '.[] | select(.conclusion == "success") | .databaseId')
+[ -n "$run" ] || { echo "no finished, successful build of $at" >&2; exit 1; }
+cd "$dir"
+for os in linux macOS Windows; do gh run download "$run" -R $repo -n cold-intake-$os -D cold-intake-$os & done; wait
+for os in linux macOS; do  # (the workflow's own archives lose the right to be run)
+  chmod +x cold-intake-$os/cold-intake
+  tar --owner=0 --group=0 --numeric-owner -czf cold-intake-$os.tar.gz cold-intake-$os &
+done
+zip -qr cold-intake-Windows.zip cold-intake-Windows; wait
+mkdir try && tar xzf cold-intake-linux.tar.gz -C try
+if [ -n "$TRY" ]; then (cd try/cold-intake-linux && bash -c "$TRY"); fi  # (TRY: a command run in the unpacked folder: it must succeed)
+gh release create "v$v" -R $repo --draft --prerelease --target "$at" --title "Cold Intake ${v%.0}" --notes-file "$notes" cold-intake-linux.tar.gz cold-intake-macOS.tar.gz cold-intake-Windows.zip
