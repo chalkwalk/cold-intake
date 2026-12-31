@@ -412,3 +412,8 @@ The build of 2026-12-28 gave the Forest and the Grand Prix the same times as `b6
 **A pass that draws only depth must leave out exactly what the later one does**: seats left out of far cars' colour, but not of their depth, were pale holes behind the glass. And the ground's shade looked at every depth it found, so
 cars already in it darkened the road beside them twice (`drawNear` leaves their boxes out). Both came out only by comparing pictures with the build before, pixel by pixel, on a clock that is the same for both (`ES_BIN=... tools/race-shot`): do that for
 any work on speed, from a television camera and in the snow as well as from behind.
+
+## Tried and left out (2026-12-31)
+
+- **The Harbour's solid walls without coverage from alpha**: no gain (PN50, 1600x900, three opponents, 14:00; scenery 6.5 ms at performance and 9.4 to 9.7 at normal, with and without). Without it for all scenery a frame was 1.1 ms quicker, but because the chain-link fences then hid what is behind them.
+- **A whole lap** of the Grand Prix at performance, three opponents: 8,695 frames, median 12.2 ms, 95 in 100 under 17.7; one frame over 25 ms, two seconds after the start.

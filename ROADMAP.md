@@ -18,7 +18,7 @@ Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/R
       starts, as it dries, and at night. Also wet paint's grip on the Harbour streets (a source is needed; the circuits' paint follows the FIA's figure already).
 - [ ] Rain by day, 1.3 ms for the lamps' streaks (docs/perf.md): cheaper by leaving out lamps whose streak a pixel cannot see.
 - [ ] Left from the twelve enhanced stills (compared 2026-12-27, DESIGN §16.70): the roadster's race number; the coupe's creases; boot pins, plate lamps and stickers in rear windows; clearer window glass; floodlight heads in pairs; creased banners; vans, cars and photographers beyond the fences; crowd-control barriers; scuffed and chipped paint.
-- [ ] How it looks in motion (the owner: "once we get the stills up to par"). Begun 2026-12-27 (DESIGN §16.70, its end): film offscreen (`ES_VIDEO`, `ES_CAMERA=tv`, `ES_BLUR=1`), then compare each frame with its neighbours: a place that flips back and forth flickers (compare with a film at twice the size, shrunk), one that jumps and stays has popped. Looked at: 20 s each of the Grand Prix, Downs, Harbour, Forest, Pass, Moor. Rain, dusk, night and the roadster's cockpit 15 s each. Not yet: people and flags close by, the other cockpits, the other cars' suspension. For the owner: motion blur is off by default (1.5 to 2.5 ms); trackside films look much more like television with it on.
+- [ ] How it looks in motion (the owner: "once we get the stills up to par"). Begun 2026-12-27 (DESIGN §16.70, its end): film offscreen (`ES_VIDEO`, `ES_CAMERA=tv`, `ES_BLUR=1`), then compare each frame with its neighbours: a place that flips back and forth flickers (compare with a film at twice the size, shrunk), one that jumps and stays has popped. Looked at: 20 s each of the Grand Prix, Downs, Harbour, Forest, Pass, Moor. Rain, dusk, night and the roadster's cockpit 15 s each. Not yet: people and flags close by, the other cockpits, the other cars' suspension. For the owner: motion blur is on at normal and high since 2026-12-31, off at performance (1.5 to 2.5 ms).
 - [ ] Rain and low sun, as closely as midday: a first look (2026-12-27) found little wrong; umbrellas are in. Ten new scenes with prompts, most of them rain and low sun, wait for the owner to have photographs made of them; the first twelve as they look now. Then a blind round.
 - [ ] Frame rate on this machine: by day with eight cars the Forest is at about 38 fps and the Harbour at 35, under the floor of 40; the Grand Prix and the Downs are right at it (docs/perf.md, 2026-12-30, with what is left to take and what each would change in the picture).
 - [ ] The ground's light on walls and trees (DESIGN §16.41) leaves out what headlamps and lit windows throw on it at night (floodlights are in).
@@ -35,6 +35,11 @@ Asked for by the owner:
     - [ ] Clutch: a key opens it (2026-12-28; the gearbox still works its own besides). Left: a pedal's axis, an H-pattern gate, stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 
 - [ ] Single-seaters racing: far fewer break each other (2026-12-30, docs/COMPLETED.md): none among equals in the dry, 11 % with quick ones coming through slow ones, 15 % in the rain. Left: in the rain, a complete lift in mid-corner spins them; behind a bodied car on the tightest circuit they can wait a minute to pass; `QuickPlay.h` still offers them in the dry only.
+
+- [ ] Names for the cars are in (`race/sim/CarName.h`, made up by the agent): the owner to say which stay.
+- [ ] A dare's link could carry the ghost of the lap to beat.
+- [ ] Somebody to play it on Windows and on a Mac, then a page on itch.io (the owner's to make).
+- [ ] Computer drivers' mistakes: how often and how late are priors but for the ends (HEART); a source on racing drivers would settle them.
 
 For later (the owner: "consider for future"):
 
@@ -64,8 +69,7 @@ Also wanted, after those:
 - [ ] The interface library's questions to WebGL are answered in `web/race.html`; if ImGui gains a way not to ask, drop that.
 
 ## Performance
-- [ ] Races keep 40 fps at normal quality: 42-47 on a wet night with 7 opponents since 2026-12-25 (docs/perf.md), 47-57 by day. Confirmed on a quiet
-      machine over 60 s (Harbour 49, Forest 43). The Forest's uneven frames were the timing's own (docs/perf.md). New work on the ground's shader: time it, one line can cost 3 ms.
+- [ ] What each preset aims for, and what it reaches, is in docs/COMPLETED.md ("Three presets that differ"). Normal has the full look at full size and dips below 60. Left, in this order (tried and left out: docs/perf.md): the near scenery's shadow drawn over several frames; leaner shaders for performance, the largest job. New work on the ground's shader: time it, one line can cost 3 ms.
 - [ ] Multi-core partitioning (per bank or per layer) only if a layered V12 no longer runs live; today a V12 is 12× real time on one core.
 - [ ] Per-layer timings in the browser read 0 (no high-resolution clock in the worklet).
 
