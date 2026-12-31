@@ -14,6 +14,8 @@ namespace race {
 struct CarStyle {
   std::string body = "coupe";       // coupe, hatch, muscle, supercar
   std::string model = "car_coupe.glb";
+  std::string make, badge;                // on its nose and tail (CarName.h): two cars may share a model
+  std::string dressed() const { return model + badge; }  // the model with its badges on
   float wheelbase = 2.6f, track = 1.55f;
   // model frame (origin on the ground at mid-wheelbase, x forward, y left)
   V3 steeringWheel{0.09f, 0.36f, 0.88f};  // hub

@@ -1,4 +1,5 @@
 #include "CarStyle.h"
+#include "CarName.h"
 #include <algorithm>
 #include <cmath>
 
@@ -83,6 +84,7 @@ CarStyle carStyleFor(const std::string& name) {
     c.steeringWheel = {-0.25f, 0.36f, 0.76f}; c.eye = {-0.72f, 0.36f, 1.00f};
   }
   c.model = "car_" + c.body + ".glb";
+  if (const CarName* n = carName(name)) { c.make = n->make; c.badge = n->badge; }
   return c;
 }
 

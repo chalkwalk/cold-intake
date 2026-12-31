@@ -2,6 +2,7 @@
 #include "Where.h"
 #include "Airbag.h"
 #include "Render.h"
+#include "sim/Badges.h"
 #include "Fetched.h"
 #include "CloudDome.h"
 #include "SkyTable.h"
@@ -7400,6 +7401,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
   std::map<std::string, CarPart> parts;
   std::string err;
   if (loadCarModel(carDir() + "/" + style.model, parts, &err)) {
+    if (!style.make.empty()) addBadges(parts, style.make, style.badge);
     if (parts.count("needle") && parts.count("gauges") && parts.count("gauge_marks")) {
       V3 at[2];
       float r[2];
@@ -7980,11 +7982,11 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
 // the car models are kept once loaded (several in a mixed race); the player's
 // is the active set
 const Renderer::ModelSet& Renderer::model(const CarStyle& style) {
-  auto it = models_.find(style.model);
+  auto it = models_.find(style.dressed());
   // (in the browser one may still be on its way: the player's stands in for it)
   if (it == models_.end() && !modelHere(style))
-    if (const auto own = models_.find(style_.model); own != models_.end()) return own->second;
-  if (it == models_.end()) it = models_.emplace(style.model, buildModel(style)).first;
+    if (const auto own = models_.find(style_.dressed()); own != models_.end()) return own->second;
+  if (it == models_.end()) it = models_.emplace(style.dressed(), buildModel(style)).first;
   return it->second;
 }
 
@@ -8000,12 +8002,12 @@ void Renderer::useModel(const ModelSet& m) {
 }
 
 bool Renderer::modelHere(const CarStyle& style) const {
-  return models_.count(style.model) || fetched(carDir() + "/" + style.model);
+  return models_.count(style.dressed()) || fetched(carDir() + "/" + style.model);
 }
 
 void Renderer::setCar(const CarStyle& style) {
   // (one still on its way: the last car's shape until it is here; draw() asks)
-  carComing_ = models_.count(style_.model) && !modelHere(style);
+  carComing_ = models_.count(style_.dressed()) && !modelHere(style);
   coming_ = style;
   if (carComing_) return;
   useModel(model(style));
@@ -8614,7 +8616,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
       const bool blank = plate && liveried_ && trackKind_ != int(TrackKind::Rally);
       if (blank && std::strcmp(name, "plate_text") == 0) return;
       if (std::strcmp(name, "plate_text") == 0) {
-        ModelSet& own = models_.at(style_.model);
+        ModelSet& own = models_.at(style_.dressed());
         const auto [reg, fresh] = own.plates.try_emplace(plateKey_);
         if (fresh) reg->second = upload(plateStrokes(own.plate, registration(plateKey_ + 131u * uint32_t(own.plate.at.empty() ? 0.f : 1000.f * own.plate.at[0].mid.z))));
         drawMesh(reg->second, vp, model, {1, 1, 1}, alpha);
@@ -10178,7 +10180,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     for (int k = 0; k < 2; ++k) headWorld_[k] = car.pos() + R.mul(origin + headlamps_[size_t(k)]);
     headF_ = R.col(0); headL_ = R.col(1); headU_ = R.col(2);
     podOn_ = false;
-    if (const auto it = models_.find(style_.model); it != models_.end() && !it->second.pod.empty() && podFitted(car) && mainBeam()) {
+    if (const auto it = models_.find(style_.dressed()); it != models_.end() && !it->second.pod.empty() && podFitted(car) && mainBeam()) {
       V3 mid{0, 0, 0};
       for (const V3& q : it->second.pod) mid = mid + q * (1.f / float(it->second.pod.size()));
       podWorld_ = car.pos() + R.mul(origin + mid);

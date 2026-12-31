@@ -3,9 +3,10 @@
 
 Twelve adverts of 1024x256 in two columns from the top; from y 1536 the lines over the road, 1024x102: SECTOR 2 and 3,
 SPLIT 1 and 2; from y 1740 two strips of 2048x109 for a footbridge; at y 1960 the start's, 1024x64.
-The names are the liveries' (make_livery.py), invented (GOALS N4). Set in Noto Sans (SIL Open Font License 1.1)."""
+Most names are the liveries' (make_livery.py); four are car makers, with the marks their cars carry (race/sim/BrandMark.h). All invented (GOALS N4). Set in Noto Sans (SIL Open Font License 1.1)."""
 import math
 import os
+import re
 from PIL import Image, ImageDraw, ImageFont
 
 D = "/usr/share/fonts/truetype/noto/"
@@ -25,6 +26,10 @@ def text(im, s, face, box, col, align="c"):
     im.paste(Image.new("RGB", t.size, col), (int(px), int(y + (h - t.height) // 2)), t)
 
 
+MARKS = {make: [[tuple(map(float, c.split(","))) for c in p.split()] for p in shapes.split(";")] for make, shapes in re.findall(
+    r'\{"(\w+)", "([^"]+)"\}', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../sim/BrandMark.h")).read())}
+
+
 def advert(i, W=1024, H=256):
     """name, small line, ground, ink, second colour, face, badge"""
     A = [("TARNWICK TYRES", "GRIP, WET OR DRY", (20, 20, 22), (245, 190, 20), (245, 190, 20), ITALIC, "ring"),
@@ -33,10 +38,10 @@ def advert(i, W=1024, H=256):
          ("OSTERLO TOOLS", "", (12, 60, 128), (244, 244, 240), (238, 120, 24), XCOND, "bars"),
          ("QUIRREL FUELS", "", (10, 98, 62), (246, 246, 240), (240, 212, 50), ITALIC, "slash"),
          ("PELLOW RADIO", "TRACKSIDE ON 97.4", (246, 208, 28), (22, 24, 34), (200, 34, 60), BLACK, "waves"),
-         ("BRASKET & SON", "HAULIERS SINCE 1931", (30, 46, 40), (226, 206, 160), (226, 206, 160), COND, "frame"),
-         ("ZANDRIL", "", (240, 98, 22), (250, 250, 246), (26, 28, 40), ITALIC, "slash"),
-         ("MORVEL", "", (236, 238, 240), (18, 58, 140), (60, 170, 220), BLACK, "bars"),
-         ("KETTRICK", "WATCHES", (16, 18, 30), (232, 232, 228), (190, 160, 96), XCOND, "ring"),
+         ("BRANNOCK", "BUILT TO CARRY ON", (28, 34, 40), (240, 238, 230), (236, 150, 34), BLACK, "Brannock"),
+         ("TAVORI", "", (242, 242, 238), (200, 26, 32), (200, 26, 32), ITALIC, "Tavori"),
+         ("HALDEN", "QUIETLY SURE", (18, 48, 92), (240, 242, 244), (176, 200, 222), COND, "Halden"),
+         ("MERROW", "GRAND TOURERS", (16, 58, 50), (232, 220, 188), (214, 176, 96), COND, "Merrow"),
          ("SPARROWGATE", "BUILDING SOCIETY", (44, 24, 84), (246, 244, 250), (250, 120, 90), COND, "wedge"),
          ("GRUNDLE BEARINGS", "", (206, 210, 212), (176, 24, 30), (40, 44, 50), COND, "disc")]
     name, small, bg, ink, two, face, badge = A[i]
@@ -71,6 +76,9 @@ def advert(i, W=1024, H=256):
             d.arc([60 * S - q, c[1] - q, 60 * S + q, c[1] + q], -55, 55, fill=two, width=14 * S)
         d.ellipse([46 * S, c[1] - 14 * S, 74 * S, c[1] + 14 * S], fill=two)
         left = 200
+    elif badge in MARKS:
+        for p in MARKS[badge]:
+            d.polygon([(c[0] + 88 * S * x, c[1] - 88 * S * y) for x, y in p], fill=two)
     elif badge == "wedge":
         d.polygon([(0, 0), (190 * S, 0), (110 * S, H * S), (0, H * S)], fill=two)
     elif badge == "frame":

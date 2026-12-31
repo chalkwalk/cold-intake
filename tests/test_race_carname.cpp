@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include "BrandMark.h"
 #include "CarName.h"
 #include <filesystem>
 #include <set>
@@ -12,7 +13,8 @@ TEST_CASE("every_car_has_a_name_of_its_own") {
     CAPTURE(e.path().stem().string());
     const CarName* n = carName(e.path().stem().string());
     REQUIRE(n);
-    names.insert(n->name);
+    names.insert(std::string(n->make) + " " + n->model);
+    CHECK(brandMark(n->make));
     ++cars;
   }
   CHECK(int(names.size()) == cars);

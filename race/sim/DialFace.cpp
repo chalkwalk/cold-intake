@@ -43,6 +43,9 @@ Letter letter(char c) {
     case 'W': return {{{{0.f, 1.f}, {0.20f, 0.f}, {0.40f, 0.80f}, {0.60f, 0.f}, {0.80f, 1.f}}}, 0.80f};
     case 'N': return {{{{0.f, 0.f}, {0.f, 1.f}, {0.56f, 0.f}, {0.56f, 1.f}}}, 0.56f};
     case 'R': return {{arc(0.26f, 0.74f, 0.27f, 0.26f, 90.f, -90.f, {{0.f, 0.f}, {0.f, 1.f}}), {{0.26f, 0.48f}, {0.f, 0.48f}}, {{0.26f, 0.48f}, {0.54f, 0.f}}}, 0.54f};
+    case 'E': return {{{{0.52f, 0.f}, {0.f, 0.f}, {0.f, 1.f}, {0.52f, 1.f}}, {{0.f, 0.52f}, {0.44f, 0.52f}}}, 0.52f};
+    case 'T': return {{{{0.f, 1.f}, {0.60f, 1.f}}, {{0.30f, 1.f}, {0.30f, 0.f}}}, 0.60f};
+    case 'S': return {{arc(0.28f, 0.265f, 0.28f, 0.265f, 90.f, -160.f, arc(0.28f, 0.755f, 0.26f, 0.245f, 20.f, 270.f))}, 0.56f};
     case '.': return {{{{0.03f, 0.05f}, {0.05f, 0.05f}}}, 0.08f};
     case '%': return {{arc(0.13f, 0.84f, 0.12f, 0.15f, 0.f, 360.f), arc(0.55f, 0.16f, 0.12f, 0.15f, 0.f, 360.f), {{0.10f, 0.f}, {0.58f, 1.f}}}, 0.68f};
     case 'x': return {{{{0.f, 0.f}, {0.44f, 0.62f}}, {{0.f, 0.62f}, {0.44f, 0.f}}}, 0.44f};
@@ -233,6 +236,21 @@ void clearDials(CarPart& m, const V3 at[2], const float radius[2]) {
     if (!on) kept.insert(kept.end(), m.verts.begin() + long(t), m.verts.begin() + long(t + 36));
   }
   m.verts.swap(kept);
+}
+
+std::vector<LetterStroke> letterStrokes(const std::string& s) {
+  std::vector<LetterStroke> out;
+  constexpr float gap = 0.24f;
+  float w = -gap;
+  for (char c : s) w += letter(c).width + gap;
+  float x = -0.5f * w;
+  for (char c : s) {
+    const Letter l = letter(c);
+    for (const Line& line : l.lines)
+      for (size_t i = 0; i + 1 < line.size(); ++i) out.push_back({x + line[i].x, line[i].y - 0.5f, x + line[i + 1].x, line[i + 1].y - 0.5f});
+    x += l.width + gap;
+  }
+  return out;
 }
 
 }  // namespace race

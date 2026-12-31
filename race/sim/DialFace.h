@@ -36,4 +36,8 @@ void clearScreen(CarPart&);  // of the made up map and lines the model carries t
 // takes the marks that every model's dials share off those two (what lies elsewhere in the part stays)
 void clearDials(CarPart& marks, const V3 at[2], const float radius[2]);
 
+// text as strokes from (ax, ay) to (bx, by), one unit high, its middle at 0
+struct LetterStroke { float ax, ay, bx, by; };
+std::vector<LetterStroke> letterStrokes(const std::string&);
+
 }  // namespace race

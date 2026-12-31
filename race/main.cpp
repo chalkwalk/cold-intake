@@ -949,7 +949,7 @@ int main(int argc, char** argv) {
       c.path = p;
       c.stem = fs::path(p).stem().string();
       const CarName* const called = carName(c.stem);
-      c.title = called ? std::string(called->name) + ", " + called->engine : cfg->name;
+      c.title = called ? std::string(called->make) + " " + called->model + ", " + called->engine : cfg->name;
       if (called) c.drives = called->drives;
       const RaceCarSpec spec = raceSpecFor(c.stem);
       c.desc = std::string(bodyName(carStyleFor(c.stem).body)) + ", " +

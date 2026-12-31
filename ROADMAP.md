@@ -36,7 +36,6 @@ Asked for by the owner:
 
 - [ ] Single-seaters racing: far fewer break each other (2026-12-30, docs/COMPLETED.md): none among equals in the dry, 11 % with quick ones coming through slow ones, 15 % in the rain. Left: in the rain, a complete lift in mid-corner spins them; behind a bodied car on the tightest circuit they can wait a minute to pass; `QuickPlay.h` still offers them in the dry only.
 
-- [ ] Names for the cars are in (`race/sim/CarName.h`, made up by the agent): the owner to say which stay.
 - [ ] A dare's link could carry the ghost of the lap to beat.
 - [ ] Somebody to play it on Windows and on a Mac, then a page on itch.io (the owner's to make).
 - [ ] Computer drivers' mistakes: how often and how late are priors but for the ends (HEART); a source on racing drivers would settle them.
