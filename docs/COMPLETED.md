@@ -2,6 +2,12 @@
 
 Done roadmap items and what they found, newest first.
 
+## Quicker frames (2026-12-30)
+
+- A race of eight by day takes 3.6 to 5 ms a frame less: Forest 32 to 38 fps, Grand Prix and Downs 35 to 40, Harbour 31 to 35 (docs/perf.md, its end, with what was tried and what is left). The cars' solid parts are drawn first as depth alone, so what they hide is not lit;
+  other cars have fewer corners from where the rest would be under a pixel; plants' pictures are cut to their leaves.
+- The picture is meant to be the same. 25 views compared with the build before (eight tracks, all the bodies, rain, night, a dented car): the cars and road differ in a few pixels; trees differ faintly (light is taken at a picture's corners, which have moved), most among snowy boughs.
+
 ## Keys and buttons to choose (2026-12-30)
 
 - `race/sim/Bindings.h`: 29 actions, two keys and two of a gamepad's each; the keys by their place (scancodes), named as printed on the keyboard they have. The fine keys have a set of their own. One input does one thing: given to another, it leaves what had it, and the page says so. Escape, and a gamepad's Start, always pause.

@@ -39,6 +39,7 @@
 #include "Cones.h"
 #include "Strewn.h"
 #include "Standing.h"
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -164,7 +165,7 @@ class Renderer {
   bool podFitted(const RaceCar& c) const { return dark_ && c.spec().lampPod; }  // a rally setup's, after dark
 
  private:
-  struct Mesh { unsigned vao = 0, vbo = 0; int count = 0; bool indexed = false; V3 mid{0, 0, 0}; float reach = 0.f, halfX = 0.f; unsigned cast = 0; int castCount = 0; };  // reach: the radius of a sphere at mid holding it (0: not known); cast: its coarse form, for the far cars' shadow map (castOf)
+  struct Mesh { unsigned vao = 0, vbo = 0; int count = 0; bool indexed = false; V3 mid{0, 0, 0}; float reach = 0.f, halfX = 0.f; V3 half{0, 0, 0}; unsigned cast = 0; int castCount = 0; struct Part { int first = 0, count = 0; }; std::array<Part, 2> coarse; };  // reach: the radius of a sphere at mid holding it (0: not known); cast: its coarse form, for the far cars' shadow map (castOf)
   // the view's four side planes and the one through the eye (vp's own space)
   struct ViewSides { V3 n[5]; float d[5]; explicit ViewSides(const Mat4& vp); bool sees(V3 c, float r) const; };
   struct Chunk { int first, count; V3 mid; float reach; float thick = 0.f; };  // (thick: its broadest triangle's narrow side)
@@ -408,7 +409,8 @@ class Renderer {
     int n = 0, wheels = 0;
     float reach[32], go[32], ball[32], toCar[128], was[128], is[128], lo[32], hi[32], road[32], hub[128], axle[128], spin[32], foot[32];
   } move_;
-  void drawNear(const Mat4& proj);
+  void drawNear(const Mat4& proj, bool noCars = false);
+  std::vector<Mat4> solidBox_;  // the cars whose depth went first: from the eye's space to each one's box
   void drawShade(const Mat4& proj);
   void noteMovement(const Camera&, const Mat4& proj, const RaceCar&, const DrawExtras&, double now);
   void drawBlur();
@@ -427,10 +429,11 @@ class Renderer {
   int msW_ = 0, msH_ = 0;
   void renderReflections(V3 at, float time, V3 eye, V3 look);
   Mesh track_, cube_, wheel_, posts_, scenery_, hiders_, verge_;
-  struct FoliageProto { unsigned vao = 0, vbo = 0; int vertCount = 0; };
+  struct FoliageProto { unsigned vao = 0, vbo = 0, ibo = 0; int vertCount = 0; };  // (vertCount: of the index)
   struct FoliageInstance { float px, py, pz, scale; float cy, sy, hScale, phase; float r, g, b, pad; };
   struct FoliageLayer { FoliageProto proto; unsigned instVbo = 0; int instCount = 0; bool castShadow = true; bool refl = false; float top = 0, wide = 0; };  // (top, wide: its height and half its breadth at scale 1)
   std::vector<FoliageLayer> foliage_;
+  std::vector<std::vector<std::array<float, 2>>> cardShapes_;  // each plant picture's outline
   // the plants by 24 m cells, each with one list a layer, and the grass near the eye by
   // 6 m cells grown as they come into reach
   struct PlantCell { V3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f}; std::vector<std::vector<FoliageInstance>> plants; };
@@ -450,6 +453,11 @@ class Renderer {
   void buildFoliageInstances(const Track&, const Terrain&, const std::vector<struct SceneryInstance>&, const LaidOut*);
   void drawFoliage(const Mat4& vp, V3 eye, float fog, float linearOut, float clock, bool reflOnly = false);
   void drawFoliageDepth(const Mat4& vp);
+  void solidFirst(const RaceCar&, const Mat4& vp);
+  int grain_ = 0;  // the form the car being drawn is in (carGrain)
+  int carGrain(float far, float fovYDeg) const;
+  void drawCorners(const Mesh&) const;
+  unsigned solidProg_ = 0;
   // what every shader lit like the plants needs: the eye, the sky's light, the shadow maps
   void setFoliageLight(unsigned prog, V3 eye, float fog, float linearOut);
   // the people beside the track (People.h), near ones in full, and their shadows on the ground
@@ -557,7 +565,7 @@ class Renderer {
   std::unordered_map<unsigned, Bend> bends_;
   int bendLeft_ = 0;  // triangles that may still be made finer this frame
   const Mesh& bent(const Mesh& coarse);
-  Mesh uploadCar(const std::vector<float>& v, const std::vector<float>& occ, Bend* keep = nullptr, const std::vector<float>* cabin = nullptr);  // + occ1
+  Mesh uploadCar(const std::vector<float>& v, const std::vector<float>& occ, Bend* keep = nullptr, const std::vector<float>* cabin = nullptr, bool layered = false);  // + occ1; layered: its faces lie a hair apart, and are never gathered (coarse)
   void drawMesh(const Mesh&, const Mat4& vp, const Mat4& model, V3 tint, float alpha = 1.f);
 };
 

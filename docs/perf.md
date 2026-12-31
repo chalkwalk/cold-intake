@@ -395,3 +395,20 @@ Later the same night: the ground's daylight map, missing until then (DESIGN §16
 At the end of that work (`5b42bd3`, same method): Grand Prix 21.4 to 22.7, Harbour 28.1 to 29.8 (scattered: 27.9 to 36.1), Forest 29.8 to 30.7. The Downs were not timed again.
 
 At 06:55 (`93130ca`, 4 runs each, load 2, the GPU to ourselves, medians): Grand Prix 21.4 to 22.9, Downs 27.7 to 29.1, Harbour 27.8 to 30.0, Forest 29.9 to 30.8. After it a constant in the light map and the single-seater's gloves changed: Grand Prix 21.3 to 22.9, Harbour 27.9 to 29.8 (07:15).
+
+## The cars' depth first, and plants cut to their leaves (2026-12-30)
+
+This machine, quiet (load 1 to 2, nothing else drawing), race of eight driven, 1600x900, normal, 14:00 dry, `b604a4e` and the change in turn, median frames:
+Forest (flat4_turbo_unequal, rally) 31.5 to 26.5 ms (32 to 38 fps); Grand Prix (i6) 28.9 to 25.3 (35 to 40); Downs (i4_na) 28.6 to 24.9 (35 to 40); Harbour (v8_crossplane) 32.3 to 28.4 (31 to 35).
+The build of 2026-12-28 gave the Forest and the Grand Prix the same times as `b604a4e`: nothing recent had slowed them.
+
+- Cars' solid parts, depth alone, before anything else (`Renderer::solidFirst`): 0.4 to 0.5 ms spent, about 2.4 back, half in the cars' own lighting, the rest in the trees and ground they hide.
+- Other cars' corners gathered to 1.2 or 3 cm where that is under a pixel (`CoarseMesh.h`): 0.9 ms. Number plates are left as they are: their layers lie a hair apart, and one got a white rim.
+- Plants' pictures on their leaves' outline and not a square (`CardOutline.h`), those on edge not drawn, each corner once: 1.2 ms in the Forest.
+- Fine wear on paint not worked out where its size is under a pixel and its share is nothing: 0.2 ms.
+- Not worth it: anisotropic filtering off (0.4 ms at most, and blurred), plants in another order, blades of grass drawn once, fewer reflections of plants, taking rain or cracks out of the cars' program (the driver then chose one wave for two, and it was slower).
+- What is left in the Forest, ms: trees 6.7, ground 4.6, other cars 3.3, reflections 2.8, own car 2.0, shade 2.1, blur 1.8, resolve 1.5. Paint without any wear at all would give 1.4, surfaces without fine texture 0.6, distant trees left out 0.4: each changes the picture.
+
+**A pass that draws only depth must leave out exactly what the later one does**: seats left out of far cars' colour, but not of their depth, were pale holes behind the glass. And the ground's shade looked at every depth it found, so
+cars already in it darkened the road beside them twice (`drawNear` leaves their boxes out). Both came out only by comparing pictures with the build before, pixel by pixel, on a clock that is the same for both (`ES_BIN=... tools/race-shot`): do that for
+any work on speed, from a television camera and in the snow as well as from behind.

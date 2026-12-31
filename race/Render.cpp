@@ -8,6 +8,8 @@
 #include "ArmPlan.h"
 #include "DriverPose.h"
 #include "LoadTimes.h"
+#include "CardOutline.h"
+#include "CoarseMesh.h"
 #include "ContactShadow.h"
 #include "Countryside.h"
 #include "LampPod.h"
@@ -1400,11 +1402,13 @@ void main() {
         if (meets > 0.02) {
           vec2 cq = (af.x > af.z ? o.yz : o.yx) / 0.014;
           float wide = max(fwidth(cq.x), fwidth(cq.y));
-          vec2 cell = floor(cq);
-          float h = hash(ivec2(cell) + 4096), h2 = hash(ivec2(cell) + 9001), size = 0.045 + 0.10 * h2 * h2 * h2;
-          float off = length(cq - cell - 0.25 - 0.5 * vec2(h2, fract(h * 57.0))) / size;
-          float chip = step(h, 0.13 * meets) * (1.0 - smoothstep(1.0 - min(wide / size, 0.9), 1.0 + wide / size, off));
-          chip = mix(chip, 0.13 * meets * 0.02, smoothstep(0.35, 0.9, wide));
+          float chip = 0.13 * meets * 0.02;
+          if (wide < 0.9) {  // (further off only their mean is left)
+            vec2 cell = floor(cq);
+            float h = hash(ivec2(cell) + 4096), h2 = hash(ivec2(cell) + 9001), size = 0.045 + 0.10 * h2 * h2 * h2;
+            float off = length(cq - cell - 0.25 - 0.5 * vec2(h2, fract(h * 57.0))) / size;
+            chip = mix(step(h, 0.13 * meets) * (1.0 - smoothstep(1.0 - min(wide / size, 0.9), 1.0 + wide / size, off)), chip, smoothstep(0.35, 0.9, wide));
+          }
           albedo = mix(albedo, vec3(0.30, 0.29, 0.27), chip);
           metal *= 1.0 - chip;
           coat *= 1.0 - 0.9 * chip;
@@ -1423,8 +1427,11 @@ void main() {
         float px = max(length(dx), length(dy)), flank = smoothstep(0.75, 0.95, af.y) * smoothstep(0.26, 0.34, o.z) * (1.0 - smoothstep(0.62, 0.80, o.z));
         if (flank > 0.01) {
           float where = smoothstep(0.59, 0.65, fbm(sq * vec2(1.3, 4.5)) + 0.05 * (fract(its * 5.1 + 0.37 * hand) - 0.6));
-          float fine = 1.0 - smoothstep(0.004, 0.014, px), lines = smoothstep(0.50, 0.58, mix(0.54, vnoise(sq * vec2(1.7, 130.0)) * 0.5 + vnoise(sq * vec2(5.0, 47.0)) * 0.5, fine));
-          lines *= mix(0.8, smoothstep(0.25, 0.45, vnoise(sq * vec2(70.0, 160.0))), fine);  // (it skips as it slides)
+          float fine = 1.0 - smoothstep(0.004, 0.014, px), lines = 0.4;
+          if (fine > 0.0 && where > 0.0) {
+            lines = smoothstep(0.50, 0.58, mix(0.54, vnoise(sq * vec2(1.7, 130.0)) * 0.5 + vnoise(sq * vec2(5.0, 47.0)) * 0.5, fine));
+            lines *= mix(0.8, smoothstep(0.25, 0.45, vnoise(sq * vec2(70.0, 160.0))), fine);  // (it skips as it slides)
+          }
           float rub = flank * where * (0.06 + 0.90 * lines);
           albedo = mix(albedo, vec3(0.035), 0.75 * rub);
           metal *= 1.0 - rub; coat *= 1.0 - 0.8 * rub;
@@ -1515,10 +1522,11 @@ void main() {
       // metallic flake in the base coat: tiny mirrors (~0.4 mm cells here,
       // 1 in 60 lit) glinting toward the sun; faded out where a pixel covers
       // many cells, so it does not shimmer at a distance
-      vec3 cellF = floor(o * 900.0);
-      float hf = fract(sin(dot(cellF, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
       float px = length(fwidth(o)) * 900.0;
-      flake = step(0.983, hf) * (1.0 - smoothstep(0.6, 2.5, px)) * (1.0 - grime);
+      if (px < 2.5) {
+        float hf = fract(sin(dot(floor(o * 900.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        flake = step(0.983, hf) * (1.0 - smoothstep(0.6, 2.5, px)) * (1.0 - grime);
+      }
     } else if (CAR && kind == 4) {
       // carbon under clear lacquer (its weave is the detail texture); raw
       // carbon (a floor's: rough) has none
@@ -3582,6 +3590,16 @@ layout(location=0) in vec3 aPos; uniform mat4 uMvp;
 void main() { gl_Position = uMvp * vec4(aPos, 1.0); })";
 const char* kDepthFs = R"(#version 330 core
 void main() {})";
+// a car's solid parts with their dents, as deep as kVs has them
+const char* kSolidVs = R"(#version 330 core
+layout(location=0) in vec3 aPos; uniform mat4 uMvp;
+)" ES_DENTS R"(void main() {
+  gl_Position = uMvp * vec4(aPos + dentAt(aPos), 1.0);
+  if (uDentN > 0) {
+    vec4 built = uMvp * vec4(aPos, 1.0);
+    if (built.w > 0.05 && gl_Position.w > 0.05) gl_Position.z = built.z / built.w * gl_Position.w;
+  }
+})";
 // the scenery into its shadow maps: chain-link fence casts its mean coverage
 // (29%) as an ordered dither, which the receiver's filter averages
 // Instanced alpha-card foliage shaders (trees, distant forest decals, ferns, grass tufts)
@@ -3690,6 +3708,7 @@ void main() {
     // another; with one of them from behind, the tree was its own mirror image about the trunk. Which way round: tree by tree)
     vec2 to = normalize(uEye.xy - iPosScale.xy + 1e-4);
     vFlat = smoothstep(0.42, 0.74, abs(dot(to, normalize(vec2(-wn.y, wn.x) + 1e-5))));
+    if (vFlat < 0.18) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }  // (so faint that all of it is discarded: 0.28 / 1.55 in the shaders below)
     if ((dot(wn.xy, vec2(-to.y, to.x)) < 0.0) != (fract(iRotHPhase.w * 7.31) < 0.5)) { vUv.x = 1.0 - vUv.x; vNrm = -vNrm; }
   } else if (abs(aLayer - 1.5) < 0.75 || abs(aLayer - 11.0) < 0.5) {
     vFlat = smoothstep(0.15, 0.42, abs(dot(normalize(uEye - wp), normalize(wn))));  // (a clump of leaves on edge is a smear too)
@@ -5466,7 +5485,26 @@ static void castOf(const std::vector<float>& corners, size_t stride, const std::
   count = int(tri.size());
 }
 
-Renderer::Mesh Renderer::uploadCar(const std::vector<float>& v, const std::vector<float>& occ, Bend* keep, const std::vector<float>* cabin) {
+// how far apart the corners of a car's parts are gathered, m, and how many pixels that may be (a prior: under one, what goes could not be seen)
+constexpr float kGrains[2] = {0.012f, 0.030f}, kGrainPixels = 1.f;
+
+// which of a car's forms does for one `far` metres off: 0 as built, or 1 + one of kGrains
+int Renderer::carGrain(float far, float fovYDeg) const {
+  const float pixel = 2.f * std::max(far - 2.5f, 0.f) * std::tan(0.5f * fovYDeg * 0.0174533f) / float(std::max(sceneH_, 1));
+  return pixel * kGrainPixels >= kGrains[1] ? 2 : pixel * kGrainPixels >= kGrains[0] ? 1 : 0;
+}
+
+// a mesh whole, or a car's part in the form in use
+void Renderer::drawCorners(const Mesh& m) const {
+  glBindVertexArray(m.vao);
+  if (grain_ > 0 && m.coarse[0].count > 0) {
+    const auto& c = m.coarse[size_t(grain_ - 1)];
+    glDrawElements(GL_TRIANGLES, c.count, GL_UNSIGNED_INT, (void*)(uintptr_t(c.first) * sizeof(unsigned)));
+  } else if (m.indexed) glDrawElements(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr);
+  else glDrawArrays(GL_TRIANGLES, 0, m.count);
+}
+
+Renderer::Mesh Renderer::uploadCar(const std::vector<float>& v, const std::vector<float>& occ, Bend* keep, const std::vector<float>* cabin, bool layered) {
   const size_t nv = v.size() / kStride;
   std::vector<float> buf(nv * (kStride + 1));
   for (size_t i = 0; i < nv; ++i) {
@@ -5494,16 +5532,27 @@ Renderer::Mesh Renderer::uploadCar(const std::vector<float>& v, const std::vecto
     lo = {std::min(lo.x, v[i]), std::min(lo.y, v[i + 1]), std::min(lo.z, v[i + 2])};
     hi = {std::max(hi.x, v[i]), std::max(hi.y, v[i + 1]), std::max(hi.z, v[i + 2])};
   }
-  if (!v.empty()) { m.mid = (lo + hi) * 0.5f; m.reach = 0.5f * len(hi - lo); m.halfX = 0.5f * (hi.x - lo.x); }
+  if (!v.empty()) { m.mid = (lo + hi) * 0.5f; m.reach = 0.5f * len(hi - lo); m.halfX = 0.5f * (hi.x - lo.x); m.half = (hi - lo) * 0.5f; }
   glGenVertexArrays(1, &m.vao);
   glGenBuffers(1, &m.vbo);
   glBindVertexArray(m.vao);
   glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
-  glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(once.size() * sizeof(float)), once.data(), GL_STATIC_DRAW);
+  // and after it the same part with its corners gathered, for a car some way off (carGrain)
+  std::vector<float> all = once;
+  std::vector<unsigned> order = index;
+  for (int k = 0; k < 2 && !layered; ++k) {
+    const CoarseMesh c = coarseMesh(once, kStride + 1, index, kGrains[k]);
+    const unsigned at = unsigned(all.size() / (kStride + 1));
+    m.coarse[k] = {int(order.size()), int(c.index.size())};
+    all.insert(all.end(), c.corners.begin(), c.corners.end());
+    for (unsigned i : c.index) order.push_back(at + i);
+    if (cabin) for (unsigned i : c.from) { const float a = light[2 * i], b = light[2 * i + 1]; light.push_back(a); light.push_back(b); }
+  }
+  glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(all.size() * sizeof(float)), all.data(), GL_STATIC_DRAW);
   unsigned ebo = 0;
   glGenBuffers(1, &ebo);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);  // (kept by the vertex array)
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(index.size() * sizeof(unsigned)), index.data(), GL_STATIC_DRAW);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(order.size() * sizeof(unsigned)), order.data(), GL_STATIC_DRAW);
   const int size[6] = {3, 3, 3, 2, 1, 1}, off[6] = {0, 3, 6, 9, 11, 12};
   for (int i = 0; i < 6; ++i) {
     glEnableVertexAttribArray(i);
@@ -5943,7 +5992,15 @@ namespace {
 // distance ahead in metres, a quarter of the pixels: the shade reads many scattered places, and small is quick
 const char* kShadeNearFs = R"(#version 330 core
 uniform sampler2DMS uDepth; uniform vec4 uP; out float dist;
-void main() { dist = uP.w / (uP.z + texelFetch(uDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(uDepth) - 1), 0).r * 2.0 - 1.0); }
+// the cars already in the depths (solidFirst), each from the eye's space to its own box, -1 to 1: left out, for they bring their own shade
+// (drawContactShadows), and the road beside one was darkened twice
+uniform mat4 uBox[8]; uniform int uBoxN; uniform vec2 uHalf;  // (half the size of this picture)
+void main() {
+  dist = uP.w / (uP.z + texelFetch(uDepth, min(ivec2(gl_FragCoord.xy) * 2, textureSize(uDepth) - 1), 0).r * 2.0 - 1.0);
+  if (uBoxN == 0 || dist > 160.0) return;
+  vec4 p = vec4((gl_FragCoord.xy / uHalf - 1.0) * dist / uP.xy, -dist, 1.0);
+  for (int i = 0; i < uBoxN; ++i) { vec3 q = abs((uBox[i] * p).xyz); if (max(q.x, max(q.y, q.z)) < 1.0) { dist = 1e4; return; } }
+}
 )";
 const char* kShadeFs = R"(#version 330 core
 in vec2 vUv;
@@ -5989,7 +6046,7 @@ void main() {
 })";
 }  // namespace
 // how far off everything drawn so far is, in a picture half the size: for the shade, the lamps' glare and their light in falling snow
-void Renderer::drawNear(const Mat4& proj) {
+void Renderer::drawNear(const Mat4& proj, bool noCars) {
   gStages.mark("shade");
   const int w = (msW_ + 1) / 2, h = (msH_ + 1) / 2;
   if (!shadeProg_) {
@@ -6038,6 +6095,10 @@ void Renderer::drawNear(const Mat4& proj) {
 #endif
   glUniform1i(glGetUniformLocation(shadeNearProg_, "uDepth"), 0);
   glUniform4f(glGetUniformLocation(shadeNearProg_, "uP"), proj.m[0], proj.m[5], proj.m[10], proj.m[14]);
+  const int boxes = noCars ? int(std::min<size_t>(solidBox_.size(), 8)) : 0;
+  glUniform1i(glGetUniformLocation(shadeNearProg_, "uBoxN"), boxes);
+  glUniform2f(glGetUniformLocation(shadeNearProg_, "uHalf"), 0.5f * float(w), 0.5f * float(h));
+  if (boxes > 0) glUniformMatrix4fv(glGetUniformLocation(shadeNearProg_, "uBox"), boxes, GL_FALSE, solidBox_[0].m);
   glDrawArrays(GL_TRIANGLES, 0, 3);
 #if !ES_WEB
   glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
@@ -6050,7 +6111,7 @@ void Renderer::drawShade(const Mat4& proj) {
   glActiveTexture(GL_TEXTURE0);
   GLint had = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &had);
-  drawNear(proj);
+  drawNear(proj, true);
   gStages.mark("shade look");
   glBindFramebuffer(GL_FRAMEBUFFER, shadeFbo_);
   glUseProgram(shadeProg_);
@@ -6535,6 +6596,7 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
     uFolDepthTex_ = glGetUniformLocation(foliageDepthProg_, "uFoliageTex");
   }
   depthProg_ = compile(kDepthVs, kDepthFs);
+  solidProg_ = compile(kSolidVs, kDepthFs);
   sceneDepthProg_ = compile(kSceneDepthVs, kSceneDepthFs);
   uSceneDepthMvp_ = glGetUniformLocation(sceneDepthProg_, "uMvp");
   uSceneDrop_ = glGetUniformLocation(sceneDepthProg_, "uDrop");
@@ -7692,7 +7754,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
       if (posed.count(name)) { ms.parts[name] = uploadCar(part.verts, occ); continue; }
       Bend bend;
       bend.edge = name.rfind("plate", 0) == 0 ? 0.05f : 0.12f;  // (a plate's letters lie a hair before it)
-      const Mesh m = ms.parts[name] = uploadCar(part.verts, occ, &bend);
+      const Mesh m = ms.parts[name] = uploadCar(part.verts, occ, &bend, nullptr, name.rfind("plate", 0) == 0);
       bends_.emplace(m.vao, std::move(bend));
     }
     // the wheel's sizes, for the tread, sidewall and disc maps
@@ -8119,9 +8181,7 @@ void Renderer::drawMesh(const Mesh& m, const Mat4& vp, const Mat4& model, V3 tin
   glUniformMatrix4fv(uModel_, 1, GL_FALSE, model.m);
   glUniform3f(uTint_, tint.x, tint.y, tint.z);
   glUniform1f(uAlpha_, alpha);
-  glBindVertexArray(m.vao);
-  if (m.indexed) glDrawElements(GL_TRIANGLES, m.count, GL_UNSIGNED_INT, nullptr);
-  else glDrawArrays(GL_TRIANGLES, 0, m.count);
+  drawCorners(m);
 }
 
 // The ground scans' smaller mips, with their contrast kept. Each mip averages four texels, and a road went plain grey some 15 m off.
@@ -8274,7 +8334,8 @@ void Renderer::makeTextures() {
 
   // paired full-colour ground maps (wa_* sRGB + height, wn_* linear AO/rough/normal)
   // and RGBA alpha-cutout foliage atlas (f_* sRGB+A, clamp-to-edge)
-  auto loadArrayTex = [](unsigned& tex, const std::vector<std::string>& layers, GLint internalFmt, GLint wrap, Keep keep = Keep::None) {
+  auto loadArrayTex = [](unsigned& tex, const std::vector<std::string>& layers, GLint internalFmt, GLint wrap, Keep keep = Keep::None,
+                         std::vector<std::vector<CardCorner>>* shapes = nullptr) {
     TextureArray t;
     std::string err;
     if (!loadTextureArray(assetDir() + "/textures", layers, t, &err)) {
@@ -8287,6 +8348,10 @@ void Renderer::makeTextures() {
     glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, internalFmt, t.size, t.size, t.layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.data());
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    if (shapes) {
+      shapes->clear();
+      for (int l = 0; l < t.layers; ++l) shapes->push_back(cardOutline(t.rgba.data() + size_t(l) * size_t(t.size) * size_t(t.size) * 4, t.size, cardFlips(l)));
+    }
     if (keep != Keep::None && t.size > 1) keepDetail(t.rgba, t.size, t.layers, keep == Keep::Colour);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -8297,7 +8362,7 @@ void Renderer::makeTextures() {
   };
   loadArrayTex(worldAlbTex_, worldAlbedoLayers(), GL_SRGB8_ALPHA8, GL_REPEAT, Keep::Colour);
   loadArrayTex(worldNrmTex_, worldNormalLayers(), GL_RGBA8, GL_REPEAT, Keep::Normal);
-  loadArrayTex(foliageTex_, foliageAtlasLayers(), GL_SRGB8_ALPHA8, GL_CLAMP_TO_EDGE);
+  loadArrayTex(foliageTex_, foliageAtlasLayers(), GL_SRGB8_ALPHA8, GL_CLAMP_TO_EDGE, Keep::None, &cardShapes_);
   loadArrayTex(foliageLitTex_, foliageLightLayers(), GL_RGBA8, GL_CLAMP_TO_EDGE);
   // the cars' shadow maps: the sun's or the first key floodlight's, and the second's (Render.h keyS_), a layer each
   glGenTextures(1, &shadowTex_);
@@ -8388,13 +8453,67 @@ const float kSpringOnArm = 0.7f;  // share of the lower arm out from its pivot
 
 // the sculta car: body parts in the model frame (origin on the ground at the
 // middle of the wheelbase), corner parts posed from each wheel's state
-void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, const CarPose* ghost, float alpha) {
-  // far off (farCar_): none of the small parts unseen from there (interior,
-  // suspension, brakes)
+// the dents of a car whose model stands at `origin` in its body's frame, for ES_DENTS
+static void sendDents(const Damage& dmg, V3 origin, GLint a, GLint b, GLint count) {
+  float A[48], Bv[48];
+  const int n = dmg.dentCount();
+  for (int i = 0; i < n; ++i) {
+    const Dent& d = dmg.dents()[size_t(i)];
+    const V3 c = d.at - origin;
+    A[4 * i] = c.x; A[4 * i + 1] = c.y; A[4 * i + 2] = c.z; A[4 * i + 3] = d.radius;
+    Bv[4 * i] = d.dir.x; Bv[4 * i + 1] = d.dir.y; Bv[4 * i + 2] = d.dir.z; Bv[4 * i + 3] = d.depth;
+  }
+  glUniform4fv(a, n, A);
+  glUniform4fv(b, n, Bv);
+  glUniform1i(count, n);
+}
+
+// a car's place, its model's origin at 0
+static V3 modelOrigin(const RaceCar& car) { return {0.5f * (car.hardpoint(0).x + car.hardpoint(2).x), 0, car.spec().modelZ()}; }
+
+// not drawn of a car far off (farCar_): the small parts unseen from there (interior, suspension, brakes)
+static bool nearOnly(const char* name) {
   static const char* const kNear[] = {"dash", "dash_roll", "gauges", "headliner", "seats", "wheel_steer", "seals", "handles", "wing_bolts",
                                       "arm_lower", "arm_upper", "spring", "damper", "upright", "caliper", "disc", "leaf",
                                       "seat_inserts", "gauge_marks", "cabin_gloss", "cabin_metal", "cabin_soft",
                                       "cabin_strip", "needle", "pillar_lining", "window_ring"};
+  return std::any_of(std::begin(kNear), std::end(kNear), [&](const char* n) { return std::strcmp(n, name) == 0; });
+}
+
+// The depth of a car (the model in use), a little back so that it passes itself: what it hides, of the car as of the world behind it, is not
+// lit. Only what is solid, stands fixed to the body and is drawn whenever this is (drawModelCar)
+void Renderer::solidFirst(const RaceCar& car, const Mat4& vp) {
+  static const char* const kSolid[] = {"body", "bonnet", "roof", "boot", "door_l", "door_r", "wing_l", "wing_r", "bumper_front", "bumper_rear",
+                                       "door_fl", "door_fr", "door_rl", "door_rr", "tailgate", "cowl", "engine_cover", "front_lid", "rear_fascia", "bumpers",
+                                       "dash", "seats", "headliner", "cabin_metal", "cabin_soft", "cabin_gloss", "window_ring", "pillar_trim", "pillar_lining", "arch_lips",
+                                      "arch_liners", "lower_trim", "housings", "underbody", "diffuser", "grille_trim", "seat_inserts", "cabin_strip", "splitter", "engine", "gearbox", "frame", "bed_liner"};
+  const V3 origin = modelOrigin(car);
+  const Mat4 at = Mat4::translate(car.pos()) * Mat4::fromRot(car.rot().toMat3()) * Mat4::translate(origin);
+  const ViewSides sides(vp * at);
+  static const GLint uMvp = glGetUniformLocation(solidProg_, "uMvp"), uA = glGetUniformLocation(solidProg_, "uDentA"),
+                     uB = glGetUniformLocation(solidProg_, "uDentB"), uN = glGetUniformLocation(solidProg_, "uDentN");
+  const Mat4 mvp = vp * at;
+  glUniformMatrix4fv(uMvp, 1, GL_FALSE, mvp.m);
+  const bool dented = car.damage().dentCount() > 0;
+  if (dented) sendDents(car.damage(), origin, uA, uB, uN);
+  else glUniform1i(uN, 0);
+  V3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+  auto draw = [&](const char* name) {
+    const auto it = car_.find(name);
+    if (it == car_.end() || (farCar_ && nearOnly(name))) return;  // (what is not drawn after this would leave a hole)
+    const V3 a = it->second.mid - it->second.half, b = it->second.mid + it->second.half;
+    lo = {std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)};
+    hi = {std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z)};
+    if (it->second.reach > 0.f && !sides.sees(it->second.mid, it->second.reach + 0.3f)) return;
+    drawCorners(dented && !farCar_ && !grain_ ? bent(it->second) : it->second);
+  };
+  for (const char* n : kSolid) draw(n);
+  if (hi.x < lo.x) return;
+  const V3 mid = (lo + hi) * 0.5f, half = (hi - lo) * 0.5f + V3{0.25f, 0.25f, 0.15f};  // (to spare: set back, a steep edge lies further off than it is)
+  solidBox_.push_back(inverse(at * Mat4::translate(mid) * Mat4::scale(half)));  // (drawNear)
+}
+
+void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, const CarPose* ghost, float alpha) {
   // what a mirror's picture (some 20 pixels a degree) can't show of a car over 20 m off
   static const char* const kFine[] = {"plate_text", "reflectors", "proj_cups", "spring", "damper", "pillar_trim", "arch_liners",
                                       "seals", "exhaust", "exhaust_core", "diffuser", "plate_rear", "wipers", "mirror_int",
@@ -8404,9 +8523,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     if (mirrorPicture_)
       for (const char* n : kFine)
         if (std::strcmp(n, name) == 0) return;
-    if (farCar_)
-      for (const char* n : kNear)
-        if (std::strcmp(n, name) == 0) return;
+    if (farCar_ && nearOnly(name)) return;
     auto it = car_.find(name);
     if (it == car_.end()) return;
     // out of the picture: the part's sphere, seen in its own space (0.3 m for dents)
@@ -8433,7 +8550,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
       const bool trim = liveried_ && (std::strcmp(name, "seats") == 0 || std::strcmp(name, "seat_inserts") == 0 || std::strcmp(name, "cabin_soft") == 0);
       const auto rear = plate ? car_.find("plate_rear") : car_.end();
       if (rear != car_.end()) glUniform1f(uPlateMid_, rear->second.mid.z);
-      drawMesh(!ghost && !farCar_ && !mirrorPicture_ && car.damage().dentCount() > 0 ? bent(it->second) : it->second, vp, model, blank ? V3{0.03f, 0.03f, 0.033f} : trim ? V3{0.10f, 0.15f, 0.25f} : V3{1, 1, 1}, alpha);
+      drawMesh(!ghost && !farCar_ && !grain_ && !mirrorPicture_ && car.damage().dentCount() > 0 ? bent(it->second) : it->second, vp, model, blank ? V3{0.03f, 0.03f, 0.033f} : trim ? V3{0.10f, 0.15f, 0.25f} : V3{1, 1, 1}, alpha);
       if (rear != car_.end()) glUniform1f(uPlateMid_, 0.f);
     }
   };
@@ -8441,26 +8558,14 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
   const RaceCarSpec& s = car.spec();
   if (!depthOnly) glUniform3f(uTyrePaint_, s.paintedTyres ? 0.62f : 0.f, s.paintedTyres ? (s.slicks ? 0.42f : 0.60f) : 0.f, s.paintedTyres ? (s.slicks ? 0.03f : 0.56f) : 0.f);  // (a single-seater's yellow, else white)
   const M3 R = ghost ? ghost->rot.toMat3() : car.rot().toMat3();
-  const float xmid = 0.5f * (car.hardpoint(0).x + car.hardpoint(2).x);
-  const V3 origin{xmid, 0, s.modelZ()};  // model origin in the body frame
+  const V3 origin = modelOrigin(car);
+  const float xmid = origin.x;
   const Mat4 B = Mat4::translate(ghost ? ghost->pos : car.pos()) * Mat4::fromRot(R) * Mat4::translate(origin);
   // the dents, for the parts fixed to the body (not the wheels, not the ghost)
   if (!depthOnly && !ghost) groundLight(car, R);
   const Damage& dmg = car.damage();
   const bool dented = !depthOnly && !ghost && dmg.dentCount() > 0;
-  if (dented) {
-    float A[48], Bv[48];
-    const int n = dmg.dentCount();
-    for (int i = 0; i < n; ++i) {
-      const Dent& d = dmg.dents()[size_t(i)];
-      const V3 c = d.at - origin;
-      A[4 * i] = c.x; A[4 * i + 1] = c.y; A[4 * i + 2] = c.z; A[4 * i + 3] = d.radius;
-      Bv[4 * i] = d.dir.x; Bv[4 * i + 1] = d.dir.y; Bv[4 * i + 2] = d.dir.z; Bv[4 * i + 3] = d.depth;
-    }
-    glUniform4fv(uDentA_, n, A);
-    glUniform4fv(uDentB_, n, Bv);
-    glUniform1i(uDentN_, n);
-  }
+  if (dented) sendDents(dmg, origin, uDentA_, uDentB_, uDentN_);
   // a broken wing is gone (an open-wheel car's: Damage::frontAero, rearAero)
   const bool noFront = !ghost && dmg.frontAero() < 0.25f, noRear = !ghost && dmg.rearAero() < 0.25f;
   auto isGlass = [](const std::string& n) { return n == "glass" || n == "lamp_glass"; };
@@ -10267,7 +10372,9 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   // from the driver's seat the cabin hides about half the view: its depth first, so nothing
   // behind it is shaded (not a dented car, whose depth pass has no dents, nor the formula
   // car, whose depth pass has its windscreen)
-  if (!car_.empty() && style_.body != "formula" && car.damage().dentCount() == 0 && len(cam.eye - car.pos()) < 1.3f) {
+  gStages.mark("cars' depth");
+  const bool within = !car_.empty() && style_.body != "formula" && car.damage().dentCount() == 0 && len(cam.eye - car.pos()) < 1.3f;
+  if (within) {
     glUseProgram(depthProg_);
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     glEnable(GL_CULL_FACE);
@@ -10282,6 +10389,37 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
     glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(prog_);
+  }
+  // from anywhere else, and every other car
+  if (!car_.empty()) {
+    const ModelSet keep{car_, style_, footMin_, footMax_, headlamps_,
+                        {wheelDims_[0], wheelDims_[1], wheelDims_[2], wheelDims_[3]}, {dials_[0], dials_[1]}, {dialSize_[0], dialSize_[1]}, {}, {}, {}};
+    glUseProgram(solidProg_);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(1.f, 2.f);
+    solidBox_.clear();
+    if (!within) solidFirst(car, vp);
+    for (const auto& o : ex.others) {
+      const float d = len(o.car->pos() - cam.eye);
+      if (d > 600.f) continue;
+      useModel(o.style ? model(*o.style) : keep);
+      farCar_ = d > 40.f;  // (as they are drawn, below)
+      grain_ = carGrain(d, cam.fovYDeg);
+      solidFirst(*o.car, vp);
+    }
+    farCar_ = false;
+    grain_ = 0;
+    useModel(keep);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(prog_);
+    const Mat4 seen = inverse(view);
+    for (Mat4& b : solidBox_) b = b * seen;
   }
   // the big buildings' depth (a little back, so that their own faces pass)
   static const bool noHiders = std::getenv("ES_NO_HIDERS") != nullptr;  // (a check aid)
@@ -10441,6 +10579,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
       glUniform4f(uPaint_, c.colour.x, c.colour.y, c.colour.z, c.metal);
       useModel(o.style ? model(*o.style) : keep);
       farCar_ = len(o.car->pos() - cam.eye) > 40.f;  // (14 m saved nothing, and an open car's seats vanished)
+      grain_ = carGrain(len(o.car->pos() - cam.eye), cam.fovYDeg);
       useLivery(style_, c, o.number);
       setLamps(ex.running, o.car->brakeLight() ? 1.f : 0.f, o.car->gear() < 0 ? 1.f : 0.f);
       const bool wetToo = o.glass && o.glass->drying() > 0.f && !farCar_;
@@ -10454,6 +10593,7 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
       drawCar(*o.car, vp, false);
       if (wetToo) swapWet(theirs_[which]);
       farCar_ = false;
+      grain_ = 0;
     }
     useModel(keep);
     glUniform4f(uPaint_, paint_.x, paint_.y, paint_.z, paintMetal_);
@@ -11142,14 +11282,18 @@ void pushBranchCard(std::vector<float>& out, V3 root, float yaw, float pitchDeg,
   pushFolQuad(out, a, b, c, d, nrm, 0.f, 1.f, 1.f, 1.f, 1.f, 0.48f, 0.f, 0.48f, layer, aoRoot, 0.5f * (aoRoot + aoTip));
   pushFolQuad(out, d, c, e, f, nrm, 0.f, 0.48f, 1.f, 0.48f, 1.f, 0.f, 0.f, 0.f, layer, 0.5f * (aoRoot + aoTip), aoTip);
 }
-void pushCrossedCanopyCard(std::vector<float>& out, V3 ctr, float yaw, float pitch, float w, float h, float layer, float ao0, float ao1) {
+// (shape: the picture's outline, cardOutline; the empty corners of the square are left out)
+void pushCrossedCanopyCard(std::vector<float>& out, V3 ctr, float yaw, float pitch, float w, float h, float layer, float ao0, float ao1,
+                           const std::vector<CardCorner>& shape) {
   const float cy = std::cos(yaw), sy = std::sin(yaw);
   const float cp = std::cos(pitch), sp = std::sin(pitch);
   const V3 s{-sy, cy, 0};
   const V3 u{cy * sp, sy * sp, cp};
   const V3 n = norm(cross(s, u));
-  pushFolQuad(out, ctr - s * w - u * h, ctr + s * w - u * h, ctr + s * w + u * h, ctr - s * w + u * h, n,
-              0.f, 1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, layer, ao0, ao1);
+  auto put = [&](const CardCorner& c) {
+    pushFolV(out, ctr + s * (w * (2.f * c[0] - 1.f)) + u * (h * (1.f - 2.f * c[1])), n, c[0], c[1], layer, ao1 + (ao0 - ao1) * c[1]);
+  };
+  for (size_t i = 1; i + 1 < shape.size(); ++i) { put(shape[0]); put(shape[i]); put(shape[i + 1]); }
 }
 }  // namespace
 
@@ -11170,7 +11314,21 @@ void Renderer::initFoliage() {
     glGenBuffers(1, &L.instVbo);
     glBindVertexArray(L.proto.vao);
     glBindBuffer(GL_ARRAY_BUFFER, L.proto.vbo);
-    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(verts.size() * sizeof(float)), verts.data(), GL_STATIC_DRAW);
+    // (each corner once: neighbouring triangles share theirs, and a blade of grass is worked out from five of them, not nine)
+    std::vector<float> once;
+    std::vector<uint16_t> index;
+    std::map<std::array<float, 10>, uint16_t> seen;
+    for (size_t i = 0; i + 10 <= verts.size(); i += 10) {
+      std::array<float, 10> c;
+      std::copy_n(verts.data() + i, 10, c.data());
+      const auto [at, isNew] = seen.try_emplace(c, uint16_t(seen.size()));
+      if (isNew) once.insert(once.end(), c.begin(), c.end());
+      index.push_back(at->second);
+    }
+    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(once.size() * sizeof(float)), once.data(), GL_STATIC_DRAW);
+    glGenBuffers(1, &L.proto.ibo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, L.proto.ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(index.size() * sizeof(uint16_t)), index.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 10 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(1);
@@ -11205,7 +11363,7 @@ void Renderer::initFoliage() {
       const size_t from = v.size();
       const float turn = yaw + 3.14159265f * float(k) / float(n);
       pushCrossedCanopyCard(v, {at.x, at.y, at.z + 0.5f * h}, turn, 0.f, 0.5f * h * aspect, 0.5f * h,
-                            float(layer), ao0, 1.0f);
+                            float(layer), ao0, 1.0f, cardShapes_[size_t(layer)]);
       // (a tree's or shrub's normals: the way the picture's right lies; kFoliageFs lights the crown with it)
       if (layer >= FirA && layer != Weeds)
         for (size_t i = from; i < v.size(); i += 10) {
@@ -11252,7 +11410,7 @@ void Renderer::initFoliage() {
       const float z = 6.1f + 2.7f * folHash01(uint32_t(i), 12u);
       const float sz = 1.0f + 0.45f * folHash01(uint32_t(i), 13u);
       pushCrossedCanopyCard(v, {std::cos(ang) * r, std::sin(ang) * r, z}, ang + 0.7f, (folHash01(uint32_t(i), 14u) - 0.5f) * 1.1f,
-                            sz * kCrown, sz, Crown, 0.85f, 1.0f);
+                            sz * kCrown, sz, Crown, 0.85f, 1.0f, cardShapes_[Crown]);
     }
     makeLayer(v, true, true);
   }
@@ -11277,7 +11435,7 @@ void Renderer::initFoliage() {
       const float r = wide * (0.35f + 0.65f * folHash01(uint32_t(i), 21u)), ang = 2.39996f * float(i);
       const float sz = 0.50f + 0.26f * folHash01(uint32_t(i), 23u);
       pushCrossedCanopyCard(v, {std::cos(ang) * r, std::sin(ang) * r, z}, ang, (folHash01(uint32_t(i), 24u) - 0.5f) * 0.9f,
-                            sz * kBirch * 0.80f, sz * 1.25f, Birch, 0.72f + 0.25f * up, 1.0f);
+                            sz * kBirch * 0.80f, sz * 1.25f, Birch, 0.72f + 0.25f * up, 1.0f, cardShapes_[Birch]);
     }
     makeLayer(v, true, true);
   }
@@ -11325,7 +11483,7 @@ void Renderer::initFoliage() {
       const float z = 6.6f + 3.6f * folHash01(uint32_t(i), 32u);
       const float sz = 1.0f + 0.4f * folHash01(uint32_t(i), 33u);
       pushCrossedCanopyCard(v, {std::cos(ang) * r, std::sin(ang) * r, z}, ang + 0.7f, (folHash01(uint32_t(i), 34u) - 0.5f) * 1.1f,
-                            sz * kOakLeaf, sz, OakLeaf, 0.85f, 1.0f);
+                            sz * kOakLeaf, sz, OakLeaf, 0.85f, 1.0f, cardShapes_[OakLeaf]);
     }
     makeLayer(v, true, true);
   }
@@ -11826,7 +11984,7 @@ void Renderer::drawFoliage(const Mat4& vp, V3 eye, float fog, float linearOut, f
       if (L.instCount == 0 || L.proto.vertCount == 0) continue;
       if (reflOnly && !L.refl) continue;
       glBindVertexArray(L.proto.vao);
-      glDrawArraysInstanced(GL_TRIANGLES, 0, L.proto.vertCount, L.instCount);
+      glDrawElementsInstanced(GL_TRIANGLES, L.proto.vertCount, GL_UNSIGNED_SHORT, nullptr, L.instCount);
     }
   };
   // depth first, then light only what is seen: a wood is many leaves deep, and each was lit
@@ -12367,7 +12525,7 @@ void Renderer::drawFoliageDepth(const Mat4& vp) {
   for (const FoliageLayer& L : foliage_) {
     if (!L.castShadow || L.instCount == 0 || L.proto.vertCount == 0) continue;
     glBindVertexArray(L.proto.vao);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, L.proto.vertCount, L.instCount);
+    glDrawElementsInstanced(GL_TRIANGLES, L.proto.vertCount, GL_UNSIGNED_SHORT, nullptr, L.instCount);
   }
   glUseProgram(sceneDepthProg_);
 }
@@ -12396,6 +12554,7 @@ void Renderer::shutdown() {
   if (foliageLitTex_) glDeleteTextures(1, &foliageLitTex_);
   for (FoliageLayer& L : foliage_) {
     glDeleteBuffers(1, &L.proto.vbo);
+    glDeleteBuffers(1, &L.proto.ibo);
     glDeleteBuffers(1, &L.instVbo);
     glDeleteVertexArrays(1, &L.proto.vao);
   }
@@ -12426,6 +12585,7 @@ void Renderer::shutdown() {
   if (snowProg_) glDeleteProgram(snowProg_);
   if (veilProg_) glDeleteProgram(veilProg_);
   glDeleteProgram(depthProg_);
+  glDeleteProgram(solidProg_);
 }
 
 }  // namespace race
