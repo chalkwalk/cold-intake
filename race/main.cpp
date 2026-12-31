@@ -829,7 +829,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                 {"J", "Gears", (gTouch ? gGears == 0 : gAutoGears == 1) ? "Change by themselves" : "Yours to change"}}},
       {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : gControls == 2 ? "Mouse: buttons go and stop, wheel for gears" : gControls == 3 ? "Mouse, pedals on QWER and ASDF" : gWasd ? "W A S D, gears on E and Q (or the arrows: just press one)" : "Arrows, gears on A and Z (or W A S D: just press W, S or D)"},
                     {"M", "Keys", gBind == Bindings() ? "As they came: choose your own" : "Your own"},
-                    {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", gBlur ? "On" : "Off"},
+                    {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", !gBlur ? "Off" : qualities()[size_t(gQuality)].blur ? "On" : "On, but not at this quality"},
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
                     {"C", "Co-driver", gVoice == 1 ? "Shown only" : "Reads the stage out"},
                     {"S", "Left alone", gAlone == 0 ? "Shows a race, with its sound" : gAlone == 1 ? "Shows a race in silence" : "Stays at the menu"}}}};
@@ -2428,13 +2428,13 @@ int main(int argc, char** argv) {
       if (gGears == 0) game.shiftItself(dt);
     }
     display.setTouch(gTouch && !inMenu && !paused && !watching ? &touch : nullptr);
-    // a telephone's picture is as large as its graphics keep up with
-    static const bool fits = std::getenv("ES_PHONE") != nullptr;
+    // the picture is as large as the graphics keep up with (ES_FIT=1: in a check too, ES_FIT=0: never)
+    static const bool phone = std::getenv("ES_PHONE") != nullptr, fits = std::getenv("ES_FIT") ? std::atoi(std::getenv("ES_FIT")) != 0 : phone || !looked;
     if (fits) {
       static FrameFit fit;
       static int track = -1, quality = -1;
-      if (track != choices.track || quality != choices.quality) { track = choices.track; quality = choices.quality; fit.start(); renderer.setShare(1.f); }
-      if (fit.frame(dt)) {
+      if (track != choices.track || quality != choices.quality) { track = choices.track; quality = choices.quality; const Quality& q = qualities()[size_t(quality)]; fit = phone || ES_WEB ? FrameFit() : FrameFit(q.fps, q.least); renderer.setShare(1.f); }
+      if (!inMenu && !paused && fit.frame(phone || ES_WEB ? dt : 0.001f * renderer.graphicsMs())) {
         renderer.setShare(fit.share());
         std::fprintf(stderr, "picture: %.0f %% of its size\n", double(100.f * fit.share()));
       }

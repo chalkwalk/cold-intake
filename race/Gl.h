@@ -1,80 +1,18 @@
 #pragma once
 // OpenGL 3.3 on the desktop, WebGL 2 in the browser: what the second lacks is made up here, so that the drawing code
 // (Render.cpp) stays one.
-#ifdef __EMSCRIPTEN__
-#include <GLES3/gl3.h>
-#include <GLES2/gl2ext.h>
 #include <algorithm>
 #include <map>
 #include <vector>
+#ifdef __EMSCRIPTEN__
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
 #define ES_WEB 1
 constexpr GLenum kFloat3 = GL_RGBA16F;  // (three half floats cannot be drawn into there)
 constexpr GLenum kFloat3Format = GL_RGBA;
 inline void glMultiDrawArrays(GLenum mode, const GLint* first, const GLsizei* count, GLsizei n) {
   for (GLsizei i = 0; i < n; ++i) glDrawArrays(mode, first[i], count[i]);
 }
-// The settings one program was given, kept on this side: asking the browser for them waits for its graphics process,
-// some microseconds each and hundreds a frame.
-struct UniformCopy {
-  struct One { float f[16] = {}; int i = 0; bool set = false; };
-  GLuint of = 0, now = 0;
-  std::vector<One> kept;
-  std::map<GLuint, std::vector<One>> sentTo;  // (each program its own: with one list for two, what the ground had was held back from the scenery)
-  One* at(GLint l) {
-    if (now != of || !of || l < 0) return nullptr;
-    if (size_t(l) >= kept.size()) kept.resize(size_t(l) + 64);
-    return &kept[size_t(l)];
-  }
-  void f(GLint l, int n, int count, const float* v) { if (l >= 0) for (int k = 0; k < count; ++k) if (One* o = at(l + k)) std::copy(v + k * n, v + (k + 1) * n, o->f); }
-  void i(GLint l, int count, const int* v) { if (l >= 0) for (int k = 0; k < count; ++k) if (One* o = at(l + k)) o->i = v[k]; }
-  // given to the program in use, those that changed since they were last
-  template <class List> void copy(const List& list) {
-    std::vector<One>& sent = sentTo[now];
-    sent.resize(list.size());
-    for (size_t k = 0; k < list.size(); ++k) {
-      const auto& u = list[k];
-      if (size_t(u.from) >= kept.size()) kept.resize(size_t(u.from) + 64);
-      const One& o = kept[size_t(u.from)];
-      One& was = sent[k];
-      if (was.set && was.i == o.i && std::equal(o.f, o.f + 16, was.f)) continue;
-      was = o;
-      was.set = true;
-      switch (u.type) {
-        case GL_FLOAT: ::glUniform1fv(u.to, 1, o.f); break;
-        case GL_FLOAT_VEC2: ::glUniform2fv(u.to, 1, o.f); break;
-        case GL_FLOAT_VEC3: ::glUniform3fv(u.to, 1, o.f); break;
-        case GL_FLOAT_VEC4: ::glUniform4fv(u.to, 1, o.f); break;
-        case GL_FLOAT_MAT4: ::glUniformMatrix4fv(u.to, 1, GL_FALSE, o.f); break;
-        default: ::glUniform1i(u.to, o.i);
-      }
-    }
-  }
-};
-inline UniformCopy gUniforms;
-namespace web {
-inline void useProgram(GLuint p) { gUniforms.now = p; ::glUseProgram(p); }
-inline void uniform1i(GLint l, GLint a) { gUniforms.i(l, 1, &a); ::glUniform1i(l, a); }
-inline void uniform1f(GLint l, float a) { gUniforms.f(l, 1, 1, &a); ::glUniform1f(l, a); }
-inline void uniform2f(GLint l, float a, float b) { const float v[2] = {a, b}; gUniforms.f(l, 2, 1, v); ::glUniform2f(l, a, b); }
-inline void uniform3f(GLint l, float a, float b, float c) { const float v[3] = {a, b, c}; gUniforms.f(l, 3, 1, v); ::glUniform3f(l, a, b, c); }
-inline void uniform4f(GLint l, float a, float b, float c, float d) { const float v[4] = {a, b, c, d}; gUniforms.f(l, 4, 1, v); ::glUniform4f(l, a, b, c, d); }
-inline void uniform1fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 1, n, v); ::glUniform1fv(l, n, v); }
-inline void uniform2fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 2, n, v); ::glUniform2fv(l, n, v); }
-inline void uniform3fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 3, n, v); ::glUniform3fv(l, n, v); }
-inline void uniform4fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 4, n, v); ::glUniform4fv(l, n, v); }
-inline void uniformMatrix4fv(GLint l, GLsizei n, GLboolean t, const float* v) { gUniforms.f(l, 16, n, v); ::glUniformMatrix4fv(l, n, t, v); }
-}  // namespace web
-#define glUseProgram web::useProgram
-#define glUniform1i web::uniform1i
-#define glUniform1f web::uniform1f
-#define glUniform2f web::uniform2f
-#define glUniform3f web::uniform3f
-#define glUniform4f web::uniform4f
-#define glUniform1fv web::uniform1fv
-#define glUniform2fv web::uniform2fv
-#define glUniform3fv web::uniform3fv
-#define glUniform4fv web::uniform4fv
-#define glUniformMatrix4fv web::uniformMatrix4fv
 inline void glDrawBuffer(GLenum b) { glDrawBuffers(1, &b); }
 inline void glEnableSeamless() {}  // (always so there)
 inline void glEnablePointSize(bool) {}
@@ -205,3 +143,76 @@ bool loadGl();
 #else
 inline bool loadGl() { return true; }
 #endif
+// The settings one program was given, kept on this side: asking for them waits for the driver (in a browser for its
+// graphics process), hundreds of times a frame.
+struct UniformCopy {
+  struct One { float f[16] = {}; int i = 0; bool set = false; };
+  GLuint of = 0, now = 0;
+  std::vector<One> kept;
+  std::map<GLuint, std::vector<One>> sentTo;  // (each program its own: with one list for two, what the ground had was held back from the scenery)
+  One* at(GLint l) {
+    if (now != of || !of || l < 0) return nullptr;
+    if (size_t(l) >= kept.size()) kept.resize(size_t(l) + 64);
+    return &kept[size_t(l)];
+  }
+  void f(GLint l, int n, int count, const float* v) { if (l >= 0) for (int k = 0; k < count; ++k) if (One* o = at(l + k)) std::copy(v + k * n, v + (k + 1) * n, o->f); }
+  void i(GLint l, int count, const int* v) { if (l >= 0) for (int k = 0; k < count; ++k) if (One* o = at(l + k)) o->i = v[k]; }
+  // given to the program in use, those that changed since they were last
+  template <class List> void copy(const List& list) {
+    std::vector<One>& sent = sentTo[now];
+    sent.resize(list.size());
+    for (size_t k = 0; k < list.size(); ++k) {
+      const auto& u = list[k];
+      if (size_t(u.from) >= kept.size()) kept.resize(size_t(u.from) + 64);
+      const One& o = kept[size_t(u.from)];
+      One& was = sent[k];
+      if (was.set && was.i == o.i && std::equal(o.f, o.f + 16, was.f)) continue;
+      was = o;
+      was.set = true;
+      switch (u.type) {
+        case GL_FLOAT: ::glUniform1fv(u.to, 1, o.f); break;
+        case GL_FLOAT_VEC2: ::glUniform2fv(u.to, 1, o.f); break;
+        case GL_FLOAT_VEC3: ::glUniform3fv(u.to, 1, o.f); break;
+        case GL_FLOAT_VEC4: ::glUniform4fv(u.to, 1, o.f); break;
+        case GL_FLOAT_MAT4: ::glUniformMatrix4fv(u.to, 1, GL_FALSE, o.f); break;
+        default: ::glUniform1i(u.to, o.i);
+      }
+    }
+  }
+};
+inline UniformCopy gUniforms;
+namespace kept {
+inline void useProgram(GLuint p) { gUniforms.now = p; ::glUseProgram(p); }
+inline void uniform1i(GLint l, GLint a) { gUniforms.i(l, 1, &a); ::glUniform1i(l, a); }
+inline void uniform1f(GLint l, float a) { gUniforms.f(l, 1, 1, &a); ::glUniform1f(l, a); }
+inline void uniform2f(GLint l, float a, float b) { const float v[2] = {a, b}; gUniforms.f(l, 2, 1, v); ::glUniform2f(l, a, b); }
+inline void uniform3f(GLint l, float a, float b, float c) { const float v[3] = {a, b, c}; gUniforms.f(l, 3, 1, v); ::glUniform3f(l, a, b, c); }
+inline void uniform4f(GLint l, float a, float b, float c, float d) { const float v[4] = {a, b, c, d}; gUniforms.f(l, 4, 1, v); ::glUniform4f(l, a, b, c, d); }
+inline void uniform1fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 1, n, v); ::glUniform1fv(l, n, v); }
+inline void uniform2fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 2, n, v); ::glUniform2fv(l, n, v); }
+inline void uniform3fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 3, n, v); ::glUniform3fv(l, n, v); }
+inline void uniform4fv(GLint l, GLsizei n, const float* v) { gUniforms.f(l, 4, n, v); ::glUniform4fv(l, n, v); }
+inline void uniformMatrix4fv(GLint l, GLsizei n, GLboolean t, const float* v) { gUniforms.f(l, 16, n, v); ::glUniformMatrix4fv(l, n, t, v); }
+}  // namespace kept
+#undef glUseProgram
+#undef glUniform1i
+#undef glUniform1f
+#undef glUniform2f
+#undef glUniform3f
+#undef glUniform4f
+#undef glUniform1fv
+#undef glUniform2fv
+#undef glUniform3fv
+#undef glUniform4fv
+#undef glUniformMatrix4fv
+#define glUseProgram kept::useProgram
+#define glUniform1i kept::uniform1i
+#define glUniform1f kept::uniform1f
+#define glUniform2f kept::uniform2f
+#define glUniform3f kept::uniform3f
+#define glUniform4f kept::uniform4f
+#define glUniform1fv kept::uniform1fv
+#define glUniform2fv kept::uniform2fv
+#define glUniform3fv kept::uniform3fv
+#define glUniform4fv kept::uniform4fv
+#define glUniformMatrix4fv kept::uniformMatrix4fv

@@ -40,6 +40,7 @@
 #include <thread>
 #include <vector>
 
+
 namespace race {
 namespace {
 
@@ -5575,15 +5576,19 @@ Renderer::Mesh Renderer::uploadCar(const std::vector<float>& v, const std::vecto
 
 const std::vector<Quality>& qualities() {
   static const std::vector<Quality> q = {
-      {"performance", 0.75f, 1024, 25.f, 45.f, 0.f, 0.f},
-      {"normal", 1.f, 2048, 60.f, 90.f, 24.f, 44.f, 9, 160},
-      {"high", 1.25f, 4096, 140.f, 180.f, 40.f, 60.f, 16, 512},
+      {"performance", 0.75f, 1024, 25.f, 45.f, 0.f, 0.f, 0, 128, 1, 2, false, 60.f, 0.7f},
+      {"normal", 1.f, 2048, 60.f, 90.f, 24.f, 44.f, 9, 160, 1, 2, true, 60.f, 1.f},
+      {"high", 1.f, 4096, 140.f, 180.f, 40.f, 60.f, 16, 256, 2, 4, true, 30.f, 0.93f},
   };
   return q;
 }
 
 void Renderer::setQuality(int index) {
   q_ = qualities()[size_t(std::clamp(index, 0, int(qualities().size()) - 1))];
+  // (checks: ES_AA=samples, ES_SCALE=size, instead of the quality's)
+  if (const char* v = std::getenv("ES_AA")) q_.samples = std::atoi(v);
+  if (const char* v = std::getenv("ES_SCALE")) q_.scale = float(std::atof(v));
+  blurOrNot();
   grassCells_.clear();
   if (near_.tex && near_.size != q_.nearShadow) {
     glBindTexture(GL_TEXTURE_2D, near_.tex);
@@ -5593,18 +5598,50 @@ void Renderer::setQuality(int index) {
   near_.valid = false;
 }
 
-// The scene is drawn into a 4x multisampled buffer of its own, at the quality's share of
+// The graphics' own time for the scene, a few frames late (the display's rate hides it: a picture that takes 17 ms is shown every 33)
+namespace {
+struct FrameTime {
+  static constexpr int kKept = 6;  // (none is asked for before it is done: that would wait)
+  unsigned q[kKept][2] = {};
+  int n = 0;
+  float ms = 0.f;
+  void begin() {
+#if !ES_WEB
+    if (!q[0][0]) glGenQueries(2 * kKept, &q[0][0]);
+    unsigned* now = q[n % kKept];
+    if (n >= kKept) {
+      GLuint64 a = 0, b = 0;
+      glGetQueryObjectui64v(now[0], GL_QUERY_RESULT, &a);
+      glGetQueryObjectui64v(now[1], GL_QUERY_RESULT, &b);
+      ms = b > a ? float(double(b - a) * 1e-6) : 0.f;
+    }
+    glQueryCounter(now[0], GL_TIMESTAMP);
+#endif
+  }
+  void end() {
+#if !ES_WEB
+    glQueryCounter(q[n % kKept][1], GL_TIMESTAMP);
+    ++n;
+#endif
+  }
+} gFrameTime;
+}  // namespace
+float Renderer::graphicsMs() const { return gFrameTime.ms; }
+
+// The scene is drawn into a multisampled buffer of its own, at the quality's share of
 // the window's size, and put on the screen by endFrame; the HUD goes over it at full size.
 void Renderer::beginFrame(int w, int h) {
   winW_ = w; winH_ = h;
   const int sw = std::max(16, int(std::lround(float(w) * q_.scale * share_))), sh = std::max(16, int(std::lround(float(h) * q_.scale * share_)));
-  if (sw != msW_ || sh != msH_) {
+  gFrameTime.begin();
+  if (sw != msW_ || sh != msH_ || q_.samples != msN_) {
+    msN_ = q_.samples;
     if (!msFbo_) { glGenFramebuffers(1, &msFbo_); glGenRenderbuffers(2, msRb_); glGenFramebuffers(1, &resFbo_); glGenTextures(2, resTex_); }
     glBindRenderbuffer(GL_RENDERBUFFER, msRb_[0]);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, sw, sh);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msN_, GL_RGBA8, sw, sh);
 #if ES_WEB  // (no multisampled textures there: drawShade reads a resolved copy)
     glBindRenderbuffer(GL_RENDERBUFFER, msRb_[1]);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH32F_STENCIL8, sw, sh);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, msN_, GL_DEPTH32F_STENCIL8, sw, sh);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msRb_[0]);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, msRb_[1]);
@@ -5614,7 +5651,7 @@ void Renderer::beginFrame(int w, int h) {
     glGenTextures(1, &msDepth_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, msDepth_);
-    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_DEPTH32F_STENCIL8, sw, sh, GL_TRUE);
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, msN_, GL_DEPTH32F_STENCIL8, sw, sh, GL_TRUE);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msRb_[0]);
@@ -5754,8 +5791,22 @@ void main() {
   if (l > 0.06) v *= 0.06 / l;
   frag = vec4(v, id, length(p));
 })";
+// A picture drawn smaller than the window, enlarged: its edges given back by what each place differs from those round it, never past the
+// brightest or the darkest of them (so that no edge gets a line beside it). How much: a prior
+constexpr float kCrispness = 0.7f;
+const char* const kCrisp = R"(
+uniform sampler2D uPicture; uniform vec2 uSize; uniform float uCrisp;
+vec3 crisp(vec3 c, float much) {
+  if (uCrisp * much < 0.01) return c;
+  vec2 d = 1.0 / uSize;
+  vec3 o = texture(uPicture, vUv).rgb, n = texture(uPicture, vUv + vec2(0.0, d.y)).rgb, s = texture(uPicture, vUv - vec2(0.0, d.y)).rgb,
+       e = texture(uPicture, vUv + vec2(d.x, 0.0)).rgb, w = texture(uPicture, vUv - vec2(d.x, 0.0)).rgb;
+  vec3 lo = min(o, min(min(n, s), min(e, w))), hi = max(o, max(max(n, s), max(e, w)));
+  return clamp(c + uCrisp * much * (o - 0.25 * (n + s + e + w)), min(lo, c), max(hi, c));
+}
+)";
 const char* kBlurFs = R"(
-uniform sampler2D uPicture, uMove; uniform vec2 uSize; out vec4 frag;
+uniform sampler2D uMove; out vec4 frag;
 uniform vec4 uReach[8], uGo[8];  // each car: the part of the picture it sweeps while the shutter is open; its movement (z: 1 if any)
 const int kTaps = 8;
 // a car's shade on the ground here, evened out over a few pixels where a car is near: each blade of grass has its own, and a clod in the air
@@ -5868,6 +5919,7 @@ void main() {
     }
     if (n > 0.0) frag.rgb = sqrt(mix(frag.rgb * frag.rgb, sum / n, n / float(kTaps)));
   }
+  frag.rgb = crisp(frag.rgb, 1.0 - smoothstep(1.0, 4.0, length(m.xy * uSize)));  // (what is smeared has no edges to give back)
 })";
 constexpr float kShutter = 1.f / 60.f;  // s: a 180 degree shutter at 30 pictures a second, whatever the frame rate (a prior)
 }  // namespace
@@ -6145,7 +6197,7 @@ void Renderer::drawBlur() {
   gStages.mark("blur");
   if (!moveProg_) {
     moveProg_ = compile(kMoveVs, (std::string(kMoveCommon) + kMoveFs).c_str());
-    blurProg_ = compile(kMoveVs, (std::string(kMoveCommon) + kBlurFs).c_str());
+    blurProg_ = compile(kMoveVs, (std::string(kMoveCommon) + kCrisp + kBlurFs).c_str());
     glGenFramebuffers(1, &moveFbo_);
   }
   glActiveTexture(GL_TEXTURE0);
@@ -6173,6 +6225,7 @@ void Renderer::drawBlur() {
     glUniformMatrix4fv(U("uInv"), 1, GL_FALSE, m.inv.m);
     glUniformMatrix4fv(U("uStill"), 1, GL_FALSE, m.still.m);
     glUniform1f(U("uShare"), m.share);
+    glUniform1f(U("uCrisp"), msW_ < winW_ ? kCrispness : 0.f);
     glUniform1f(U("uShadeGoes"), photo_ ? 1.f : 0.f);
     glUniform1i(U("uCars"), m.n); glUniform1i(U("uWheels"), m.wheels);
     if (m.n) {
@@ -6329,11 +6382,28 @@ void Renderer::endFrame() {
   glBindFramebuffer(GL_READ_FRAMEBUFFER, resFbo_);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
   if (blur) drawBlur();
-  else glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, winW_, winH_, GL_COLOR_BUFFER_BIT, msW_ == winW_ ? GL_NEAREST : GL_LINEAR);
+  else if (msW_ < winW_) {
+    static const unsigned prog = compile(kMoveVs, (std::string("#version 330 core\nin vec2 vUv; out vec4 frag;\n") + kCrisp +
+                                                   "void main() { frag = vec4(texture(uPicture, vUv).rgb, 1.0); frag.rgb = crisp(frag.rgb, 1.0); }").c_str());
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, winW_, winH_);
+    glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "uPicture"), 0);
+    glUniform2f(glGetUniformLocation(prog, "uSize"), float(msW_), float(msH_));
+    glUniform1f(glGetUniformLocation(prog, "uCrisp"), kCrispness);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, resTex_[0]);
+    glBindVertexArray(skyVao_);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+  } else glBlitFramebuffer(0, 0, msW_, msH_, 0, 0, winW_, winH_, GL_COLOR_BUFFER_BIT, msW_ == winW_ ? GL_NEAREST : GL_LINEAR);
   if (focusSpread_ > 0.f) drawFocus();
   if (dazed_ > 0.02f) drawDazed();
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glViewport(0, 0, winW_, winH_);
+  gFrameTime.end();
   gStages.endFrame();
 }
 
@@ -6497,9 +6567,7 @@ bool Renderer::init(const Track& t, const CarStyle& style, const LaidOut* laid) 
     const auto made = [](int k) { const auto [vs, fs] = surfaceText(k); return compile(vs.c_str(), fs.c_str()); };
     prog_ = made(0); sceneProg_ = made(2);
     if (!prog_ || !sceneProg_) return false;
-#if ES_WEB
     gUniforms.of = prog_;
-#endif
     countTextures(prog_);
     shareUniforms(sceneProg_, sceneUniforms_);
     if (!groundFor(t)) return false;
@@ -8151,21 +8219,7 @@ void Renderer::drawScenery(const Mat4& vp, V3 eye) {
 // the ground's own program, with everything set as it is in the main one
 void Renderer::useShared(unsigned prog, const std::vector<SharedUniform>& shared) {
   glUseProgram(prog);
-#if ES_WEB
   gUniforms.copy(shared);
-  return;
-#endif
-  float f[16];
-  for (const SharedUniform& u : shared) {
-    switch (u.type) {
-      case GL_FLOAT: glGetUniformfv(prog_, u.from, f); glUniform1fv(u.to, 1, f); break;
-      case GL_FLOAT_VEC2: glGetUniformfv(prog_, u.from, f); glUniform2fv(u.to, 1, f); break;
-      case GL_FLOAT_VEC3: glGetUniformfv(prog_, u.from, f); glUniform3fv(u.to, 1, f); break;
-      case GL_FLOAT_VEC4: glGetUniformfv(prog_, u.from, f); glUniform4fv(u.to, 1, f); break;
-      case GL_FLOAT_MAT4: glGetUniformfv(prog_, u.from, f); glUniformMatrix4fv(u.to, 1, GL_FALSE, f); break;
-      default: { GLint k = 0; glGetUniformiv(prog_, u.from, &k); glUniform1i(u.to, k); }  // (whole numbers and textures)
-    }
-  }
 }
 
 void Renderer::useGround() { useShared(groundProg_, groundUniforms_); }
@@ -9913,7 +9967,8 @@ void Renderer::renderReflections(V3 at, float time, V3 eye, V3 look) {
   const Mat4 proj = Mat4::perspective(kPi / 2.f, 1.f, 0.3f, 1500.f);
   const V3 c = at + V3{0, 0, 1.f};
   // (from the driver's seat little shows it, and the mirrors want the time: Mirror.h)
-  const int faces = !reflReady_ ? 6 : len(eye - at) < 1.3f ? 1 : 2;
+  const bool seat = len(eye - at) < 1.3f;
+  const int faces = !reflReady_ ? 6 : seat ? 1 : q_.faces;
   pickFoliage(c, nullptr, 80.f, 20.f, 0.f, 0.f);
   for (int k = 0; k < faces; ++k) {
     // the side that has waited longest. From the driver's seat, where it is one a frame, those ahead count for more: the bonnet and the
@@ -9921,7 +9976,7 @@ void Renderer::renderReflections(V3 at, float time, V3 eye, V3 look) {
     int f = 0;
     float most = -1.f;
     for (int i = 0; i < 6; ++i) {
-      const float ahead = std::max(dot(fwd[i], look), 0.f), due = float(++reflAge_[i]) * (faces == 1 ? 1.f + 6.f * ahead * ahead : 1.f);
+      const float ahead = std::max(dot(fwd[i], look), 0.f), due = float(++reflAge_[i]) * (seat && reflReady_ ? 1.f + 6.f * ahead * ahead : 1.f);
       if (due > most) { most = due; f = i; }
     }
     reflAge_[f] = 0;
@@ -11767,6 +11822,7 @@ void Renderer::buildFoliageInstances(const Track& t, const Terrain& terrain, con
   plantCells_.clear();
   grassCells_.clear();
   turfCells_.clear();
+  turfNear_.of.clear();
   ground_ = std::make_unique<Track>(t);
   envDirty_ = true;  // (its light comes back off another ground)
   for (size_t i = 0; i < lists.size(); ++i)
@@ -11802,14 +11858,15 @@ void Renderer::pickFoliage(V3 eye, const Mat4* vp, float reach, float hero, floa
         const float w = vp->m[4 * j + 3], a = vp->m[4 * j + (k < 2 ? 0 : k < 4 ? 1 : 2)];
         pl[k][j] = (k & 1) ? w - a : w + a;
       }
+  float plLen[5] = {};
+  if (vp) for (int k = 0; k < 5; ++k) plLen[k] = std::sqrt(pl[k][0] * pl[k][0] + pl[k][1] * pl[k][1] + pl[k][2] * pl[k][2]);
   auto seen = [&](V3 c, float r) {
     if (!vp) return true;
-    for (const auto& p : pl) {
-      const float n = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-      if (p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] < -r * n) return false;
-    }
+    for (int k = 0; k < 5; ++k)
+      if (pl[k][0] * c.x + pl[k][1] * c.y + pl[k][2] * c.z + pl[k][3] < -r * plLen[k]) return false;
     return true;
   };
+  auto flat = [](float x, float y) { return float(std::sqrt(double(x) * x + double(y) * y)); };
   // nearest cells first, so that what they hide is not shaded
   std::vector<std::pair<float, const PlantCell*>> cells;
   for (const auto& [k, c] : plantCells_) {
@@ -11818,10 +11875,25 @@ void Renderer::pickFoliage(V3 eye, const Mat4* vp, float reach, float hero, floa
     if (d - r < reach && seen(mid, r)) cells.push_back({d, &c});
   }
   std::sort(cells.begin(), cells.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-  for (const auto& [dc, c] : cells)
-    for (size_t i = 0; i < c->plants.size(); ++i)
-      for (const FoliageInstance& f : c->plants[i]) {
-        const float d = std::hypot(f.px - eye.x, f.py - eye.y);
+  const float whole = (vp ? 0.5f : 0.8f) * small;  // (the small ones nearer than this are full size)
+  for (const auto& [dc, c] : cells) {
+    // (a square all on one side of every distance that matters is taken as it stands, or left: most are)
+    const float dx = std::max({c->lo.x - eye.x, eye.x - c->hi.x, 0.f}), dy = std::max({c->lo.y - eye.y, eye.y - c->hi.y, 0.f});
+    const float ax = std::max(std::fabs(c->lo.x - eye.x), std::fabs(c->hi.x - eye.x)), ay = std::max(std::fabs(c->lo.y - eye.y), std::fabs(c->hi.y - eye.y));
+    const float least = flat(dx, dy) - 0.01f, most = flat(ax, ay) + 0.01f;
+    for (size_t i = 0; i < c->plants.size(); ++i) {
+      const std::vector<FoliageInstance>& all = c->plants[i];
+      const size_t simple = i == 0 ? 9 : i == 2 ? 3 : i == 10 ? 11 : i == 13 ? 14 : i;
+      const bool little = i >= 5 && i <= 8;
+      if (little && least > small) continue;
+      const bool full = little || i == 11 ? most < whole : simple == i || (hero > 0.f ? most < 0.95f * hero : false);
+      if (full || (!little && i != 11 && (hero <= 0.f || least > hero))) {
+        std::vector<FoliageInstance>& to = picked_[full ? i : simple];
+        to.insert(to.end(), all.begin(), all.end());
+        continue;
+      }
+      for (const FoliageInstance& f : all) {
+        const float d = flat(f.px - eye.x, f.py - eye.y);
         if ((i >= 5 && i <= 8) || (i == 11 && f.scale < kDwarf)) {  // the small ones shrink away over the last half of their reach
           const float k = vp ? std::clamp((small - d) / (0.5f * small), 0.f, 1.f) : std::clamp((small - d) / (0.2f * small), 0.f, 1.f);
           if (k <= 0.f) continue;
@@ -11835,20 +11907,25 @@ void Renderer::pickFoliage(V3 eye, const Mat4* vp, float reach, float hero, floa
           if (k < 1.f) { picked_[plain].push_back(f); if (k > 0.f) picked_[plain].back().pad = -1.f - k; }
         }
       }
+    }
+  }
   // the verges' grass, round the eye or what a long lens looks at
   const V3 g = grassAt_;
   if (grass > 0.f && ground_ && vp) {
     const bool stage = ground_->kind() == TrackKind::Rally, snowed = ground_->cover() == Cover::Snow;
     // the turf close by: squares of blades on their own grid, found once and kept
     const int gx = int(std::floor(g.x / kBladePatch)), gy = int(std::floor(g.y / kBladePatch)), n = int(std::ceil(kBladeFar / kBladePatch));
-    if (turfCells_.size() > std::max<size_t>(20000, 3 * size_t(2 * n + 1) * size_t(2 * n + 1))) forgetFar(turfCells_, gx, gy, n + 8);
+    if (turfCells_.size() > std::max<size_t>(20000, 3 * size_t(2 * n + 1) * size_t(2 * n + 1))) { forgetFar(turfCells_, gx, gy, n + 8); turfNear_.of.clear(); }
+    turfNear_.about(gx, gy, n);
+    size_t place = 0;
     for (int ix = gx - n; ix <= gx + n; ++ix)
       for (int iy = gy - n; iy <= gy + n; ++iy) {
+        const FoliageInstance*& here_ = turfNear_.of[place++];
         const float x = (float(ix) + 0.5f) * kBladePatch, y = (float(iy) + 0.5f) * kBladePatch;
-        if (std::hypot(x - g.x, y - g.y) > kBladeFar) continue;
+        if (flat(x - g.x, y - g.y) > kBladeFar) continue;
         const long long key = (long long)ix * (1LL << 32) ^ (iy & 0xffffffffLL);
-        auto it = turfCells_.find(key);
-        if (it == turfCells_.end()) {
+        if (!here_) if (const auto it = turfCells_.find(key); it != turfCells_.end()) here_ = &it->second;
+        if (!here_) {
           FoliageInstance f{x, y, 0.f, 0.f, 1.f, 0.f, 0.f, kBladeFar, 1.f, 0.f, 0.f, 0.f};
           const TrackHit h = ground_->query(x, y);
           const float al = std::fabs(h.lateral), wall = ground_->barrier(h.lateral);
@@ -11875,9 +11952,9 @@ void Renderer::pickFoliage(V3 eye, const Mat4* vp, float reach, float hero, floa
               f.pad = std::clamp((here01 - 0.42f) / 0.30f, 0.f, 1.f);
             }
           }
-          it = turfCells_.emplace(key, f).first;
+          here_ = &turfCells_.emplace(key, f).first->second;
         }
-        if (it->second.scale > 0.f && seen({x, y, it->second.pz}, 0.5f)) picked_[16].push_back(it->second);
+        if (here_->scale > 0.f && seen({x, y, here_->pz}, 0.5f)) picked_[16].push_back(*here_);
       }
   }
   if (grass > 0.f && ground_ && ground_->kind() != TrackKind::Rally) {
@@ -11916,7 +11993,8 @@ void Renderer::pickFoliage(V3 eye, const Mat4* vp, float reach, float hero, floa
         if (vp && !seen({mid.x, mid.y, g.z - 1.f}, 2.f + kGrassCell)) continue;
         for (const FoliageInstance& f : it->second) {
           // (fewer of them with distance, as they close up edge on; the last ones sink into the ground)
-          const float d = std::hypot(f.px - g.x, f.py - g.y);
+          const float d = flat(f.px - g.x, f.py - g.y);
+          if (d >= grass) continue;
           const float rank = f.phase / 6.28f, keep = std::clamp(1.15f - 0.75f * d / grass, 0.f, 1.f);
           const float k = std::min(std::clamp((grass - d) / (0.35f * grass), 0.f, 1.f), std::clamp((keep - rank) / 0.12f, 0.f, 1.f));
           // (near by the turf stands blade by blade, and these painted tufts would show for what they are; the long ones stay)
@@ -12316,10 +12394,13 @@ void Renderer::drawPeople(const People& people, const Mat4& vp, V3 eye, float fo
       q = top + away * rr - axis * (kDrop[ring] * (i % 2 ? 0.93f : 1.f));
       n = norm(axis * 0.55f + away * (1.6f * kR[ring]));
     };
+    V3 qs[kAround + 1][4], ns[kAround + 1][4];
+    for (int i = 0; i <= kAround; ++i)
+      for (int ring = 0; ring < 4; ++ring) spot(i, ring, qs[i][ring], ns[i][ring]);
+    v.reserve(v.size() + 300 * 12);
     for (int i = 0; i < kAround; ++i)
       for (int ring = 0; ring < 3; ++ring) {
-        V3 q[4], n[4];
-        spot(i, ring, q[0], n[0]); spot(i, ring + 1, q[1], n[1]); spot(i + 1, ring + 1, q[2], n[2]); spot(i + 1, ring, q[3], n[3]);
+        const V3 q[4] = {qs[i][ring], qs[i][ring + 1], qs[i + 1][ring + 1], qs[i + 1][ring]}, n[4] = {ns[i][ring], ns[i][ring + 1], ns[i + 1][ring + 1], ns[i + 1][ring]};
         for (int j : {0, 1, 2, 0, 2, 3}) {
           if (ring == 0 && j == 3) break;
           put(v, q[j], n[j], float(kUmbrella), float(i + (j == 2 || j == 3)) / float(kAround), kR[ring + (j == 1 || j == 2)], 1.f);

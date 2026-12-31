@@ -42,3 +42,13 @@ TEST_CASE("it grows back once there is time, and tries a size that will not hold
   CHECK(run(g, edge, 120.f) == 0);
   CHECK(g.share() == 0.85f);
 }
+
+TEST_CASE("told the graphics' own time it aims at the rate asked for, and no smaller than asked") {
+  const auto after = [](FrameFit f, float fixed, float whole) { for (int i = 0; i < 6000; ++i) f.frame(fixed + whole * f.share() * f.share()); return f.share(); };
+  CHECK(after(FrameFit(60.f), 0.002f, 0.010f) == 1.f);
+  CHECK(after(FrameFit(60.f), 0.002f, 0.016f) == 0.86f);   // 18 ms, then 15.8 (15.5 is the most), then 13.8
+  CHECK(after(FrameFit(60.f), 0.002f, 0.040f) == 0.7f);    // out of reach: as small as allowed, which is quicker though late
+  CHECK(after(FrameFit(60.f, 0.86f), 0.002f, 0.040f) == 0.86f);
+  CHECK(after(FrameFit(60.f, 1.f), 0.002f, 0.040f) == 1.f);
+  CHECK(after(FrameFit(30.f), 0.002f, 0.025f) == 1.f);
+}

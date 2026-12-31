@@ -82,9 +82,8 @@ struct DrawExtras {
   const RaceCar* centre = nullptr;  // the car watched, where it is not the player's: the finest shadows and the reflections are round it
 };
 
-// How much the picture may cost (the owner, 2026-12-21): normal keeps 40 fps on the
-// reference machine (Vega 8), performance is for 60 where normal gives 40, and high may
-// fall to 25 there and is meant for a faster one. Distances in metres.
+// How much the picture may cost (the owner, 2026-12-31): performance holds 60 fps even if the picture suffers, normal has the full look at
+// full size and 60 where it fits, high is the best there is at a steady 30 on the reference machine (Vega 8). Distances in metres.
 struct Quality {
   const char* name;
   float scale;     // the scene's pixels per screen pixel, each way
@@ -95,6 +94,11 @@ struct Quality {
   float perM2;     // its tufts
   int shade = 0;   // samples a pixel for the shade where things meet (drawShade); 0: none
   int reflections = 128;  // pixels each way of a face of the cube the cars mirror
+  int faces = 1;          // of its six, how many are drawn anew each frame
+  int samples = 4;        // of an edge in a pixel
+  bool blur = true;       // motion blur, where it is on
+  float fps = 60.f;       // the picture is drawn smaller while the graphics cannot keep this up (FrameFit.h)
+  float least = 0.8f;     // but no smaller than this share of `scale`
 };
 const std::vector<Quality>& qualities();
 constexpr int kNormalQuality = 1;
@@ -129,12 +133,13 @@ class Renderer {
   // the body colour (CarStyle's paints(); index 0 keeps the model's own)
   void setPaint(int index);
   void setDazed(float k) { dazed_ = k; }  // the driver's sight after a blow: 0 clear .. 1 (Daze.h)
-  void setMotionBlur(bool on) { move_.on = on; }
+  void setMotionBlur(bool on) { wantsBlur_ = on; blurOrNot(); }
+  float graphicsMs() const;  // the scene's time on the graphics, some frames ago (0: not known, as in a browser)
   void setKmh(bool on) { kmh_ = on; }  // what the cars' own dials read in
   // a photograph of a world standing still: blurred, if at all, by the speeds the cars had, the camera swung along with the player's
   // photo mode, and how the camera was held while what moves was blurred: still, turned after the car, or carried along beside it
   enum class Held { Still, Turned, Carried };
-  void setPhoto(bool on, Held held = Held::Still) { photo_ = on; held_ = held; }
+  void setPhoto(bool on, Held held = Held::Still) { photo_ = on; held_ = held; blurOrNot(); }
   // a lens that is sharp at one distance only (m; PhotoCamera::spread, 0: sharp everywhere); fine: many more samples, for the picture taken
   void setFocus(float spread, float at, bool fine) { focusSpread_ = spread; focusAt_ = at; focusFine_ = fine; }
   void setAdverts(int level);  // how many the player's own car carries (Livery::adverts)
@@ -394,7 +399,7 @@ class Renderer {
   bool still_ = false;
   double lastDrawn_ = -1.0, stoodStill_ = 0.0;
   Quality q_ = qualities()[kNormalQuality];
-  unsigned msFbo_ = 0, msRb_[2] = {0, 0}, msDepth_ = 0;  // the scene's own 4x multisampled buffer
+  unsigned msFbo_ = 0, msRb_[2] = {0, 0}, msDepth_ = 0;  // the scene's own multisampled buffer
   unsigned resFbo_ = 0, resTex_[2] = {0, 0};  // it resolved, at its own size: colour, depth
   // motion blur: how each pixel moved while the shutter was open, then the picture smeared along it (Render.cpp kMoveFs)
   struct Moving { V3 pos; M3 rot; };
@@ -427,7 +432,9 @@ class Renderer {
   unsigned moveProg_ = 0, blurProg_ = 0, moveFbo_ = 0, moveTex_ = 0;
   unsigned shadeProg_ = 0, shadeNearProg_ = 0, shadeNearTex_ = 0, shadeNearFbo_ = 0, shadeFbo_ = 0, shadeTex_ = 0, shadeLayProg_ = 0;  // where things meet (drawShade), at half the picture's size
   int winW_ = 0, winH_ = 0;
-  int msW_ = 0, msH_ = 0;
+  int msW_ = 0, msH_ = 0, msN_ = 0;
+  bool wantsBlur_ = false;
+  void blurOrNot() { move_.on = wantsBlur_ && (q_.blur || photo_); }
   void renderReflections(V3 at, float time, V3 eye, V3 look);
   Mesh track_, cube_, wheel_, posts_, scenery_, hiders_, verge_;
   struct FoliageProto { unsigned vao = 0, vbo = 0, ibo = 0; int vertCount = 0; };  // (vertCount: of the index)
@@ -441,6 +448,17 @@ class Renderer {
   std::map<long long, PlantCell> plantCells_;
   std::map<long long, std::vector<FoliageInstance>> grassCells_;
   std::unordered_map<long long, FoliageInstance> turfCells_;  // squares of turf drawn blade by blade (scale 0: none there)
+  // where each square round the eye is kept, looked up once (null: not yet)
+  struct TurfNear {
+    int gx = 0, gy = 0, n = -1;
+    std::vector<const FoliageInstance*> of;
+    void about(int x, int y, int reach) {
+      const size_t all = size_t(2 * reach + 1) * size_t(2 * reach + 1);
+      if (of.size() == all && x == gx && y == gy && reach == n) return;
+      gx = x; gy = y; n = reach;
+      of.assign(all, nullptr);
+    }
+  } turfNear_;
   std::unique_ptr<Track> ground_;  // a copy, to grow the grass on
   std::vector<std::vector<FoliageInstance>> picked_;
   // what the next drawFoliage draws: the plants within `reach` of the eye (in view, given

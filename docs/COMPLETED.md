@@ -2,6 +2,15 @@
 
 Done roadmap items and what they found, newest first.
 
+## Three presets that differ (2026-12-31)
+
+- **Performance** holds 60 even where the picture suffers: 0.75 of the window, 2 samples, no motion blur, and smaller still (to 0.7 of that) while the graphics are late. **Normal** is the full look at full size: 2 samples in place of 4 (the owner's idea: antialiasing rather than size; 4 to 5 ms less, and hard to tell but on wire fences). **High** aims at a steady 30 here: full size and 4 samples in place of 1.25 and 4, mirrored surroundings at 256 in place of 512.
+- What cars mirror: one side of six a frame, two at high.
+- **`FrameFit`** follows the graphics' own time for each frame on a computer (`Renderer::graphicsMs`, a few frames late); on a telephone and in browsers the time between frames, as before. With its own time told it need not prove that a smaller picture was quicker: the view changing from one second to the next had fooled it back up. A picture made smaller is enlarged with its edges given back (`kCrisp`).
+- PN50, 1600x900, three opponents, 14:00 (this machine takes about 0.8 of these), median ms: performance 17 to 21 before it makes itself smaller, about 15 to 18 after; normal 27 (Forest), 31 (Harbour), 26 (Grand Prix); high 35, 39, 34.
+- **Processor**: which plants are drawn is chosen by whole squares where it can be (the same plants: hash of 541 frames on three circuits; 3.0 to 1.5 ms in the Forest, 4.7 to 3.4 at the Grand Prix, on a busy machine); umbrellas 1.0 to 0.5 ms; the settings shared between programs are kept on our side everywhere, not only in browsers (130 to 6 microseconds each time).
+- Two runs of the same race differ by some 80 pixels in 230,000 at the Grand Prix. So did builds before this.
+
 ## Controls and the first minutes (2026-12-31)
 
 - **W A S D** is a layout of its own (gears on E and Q) beside the arrows (gears on A and Z). Nobody chooses: the last driving key pressed says it (`Bindings::meant`). W and S had driven with the arrows' set, where A shifts up and D did nothing.
