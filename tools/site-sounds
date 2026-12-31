@@ -1,0 +1,20 @@
+#!/bin/sh
+# site-sounds: the front page's engines (website/static/sound), rendered by the engine model from the game's own presets: idle, a blip, up to the limiter
+# and back. Rendered quietly, so that nothing is limited, then each turned up or down as a whole to the same loudness.
+# Needs es-render (cmake --build libs/enginesound/build-$USER --target es-render) and ffmpeg.
+set -e
+cd "$(dirname "$0")/.."
+render=${1:-libs/enginesound/build-$USER/render/es-render} to=website/static/sound tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p $to
+cat > "$tmp/rev.json" <<'J'
+{"duration": 7.5, "events": [
+  {"t": 0, "throttle": 0, "gear": 0}, {"t": 1.2, "throttle": 0}, {"t": 1.25, "throttle": 1}, {"t": 1.7, "throttle": 1}, {"t": 1.75, "throttle": 0},
+  {"t": 3.2, "throttle": 0}, {"t": 3.5, "throttle": 1}, {"t": 4.9, "throttle": 1}, {"t": 4.95, "throttle": 0}]}
+J
+for p in i4_na flat4_turbo_unequal v8_crossplane v8_flatplane v12 formula_v10 vtwin; do
+  "$render" --preset libs/enginesound/presets/$p.json --drive "$tmp/rev.json" --gain 0.03 --out "$tmp/$p.wav" > /dev/null
+  now=$(ffmpeg -hide_banner -nostats -i "$tmp/$p.wav" -af ebur128=peak=true -f null - 2>&1 | awk '/^ *I:/{i=$2} /^ *Peak:/{p=$2} END{g=-18-i; if (p+g>-1.5) g=-1.5-p; print g}')
+  ffmpeg -hide_banner -loglevel error -y -i "$tmp/$p.wav" -af "volume=${now}dB,afade=t=in:d=0.05,afade=t=out:st=7.1:d=0.4" -c:a libmp3lame -b:a 128k -map_metadata -1 $to/$p.mp3
+  echo "$p turned up by $now dB"
+done

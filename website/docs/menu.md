@@ -41,7 +41,12 @@ you hear it from where the camera stands, coming, passing and going.
 ## A race
 
 A standing start, by five red lights. The others have the same physics as you, no extra grip, and see only what a driver could. Slower ones are slower
-because they drive worse.
+because they drive worse. Now and then one misses a braking point and runs wide, more often with you on their tail.
+
+In the menu, under **Race**, choose the laps, how many others there are and where on the grid you start. A yellow mark at the side of the picture is a car beside
+you; a yellow flag, one that has stopped ahead.
+
+At the end you see your place, your time and the gap, and whose pace yours was. From there: race again, against quicker or slower drivers, or at the next circuit.
 
 ### Watch the race again
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import styles from './index.module.css';
@@ -11,6 +11,48 @@ const shots = [
   ['downs-v12', 'Downs circuit'],
   ['grand-prix', 'Grand Prix circuit'],
 ];
+
+// Seven of the engines, out of the game (tools/site-sounds). Fetched when asked for
+const engines = [
+  ['i4_na', 'Four in line', 'hatch'],
+  ['flat4_turbo_unequal', 'Flat four, turbo', 'rally'],
+  ['v8_crossplane', 'Cross-plane V8', 'muscle'],
+  ['v8_flatplane', 'Flat-plane V8', 'supercar'],
+  ['v12', 'V12', 'tourer'],
+  ['formula_v10', 'V10', 'single-seater'],
+  ['vtwin', 'V-twin', 'roadster-vtwin'],
+];
+
+function Engines(): ReactNode {
+  const [on, setOn] = useState('');
+  const sound = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => sound.current?.pause(), []);
+  const press = (file: string) => {
+    sound.current?.pause();
+    if (on === file) return setOn('');
+    const a = new Audio(`/sound/${file}.mp3`);
+    const over = () => setOn((now) => (sound.current === a ? '' : now));
+    a.onended = over;
+    a.onerror = over;
+    sound.current = a;
+    setOn(file);
+    a.play().catch(over);
+  };
+  return (
+    <section className={styles.engines}>
+      <h2>Hear an engine</h2>
+      <p>Each is worked out from its geometry, as in the game. All are set to the same loudness here; in the game they are not.</p>
+      <div>
+        {engines.map(([file, name, car]) => (
+          <button key={file} type="button" aria-pressed={on === file} onClick={() => press(file)}>
+            <img src={`/img/cars/${car}.jpg`} alt="" loading="lazy" />
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 // The trailer: a picture of ours until it is clicked, so that nothing is asked of YouTube before
 function Trailer(): ReactNode {
@@ -61,6 +103,7 @@ export default function Home(): ReactNode {
         </div>
       </header>
       <main>
+        <Engines />
         <Trailer />
         <div className={styles.shots}>
           {shots.map(([file, name]) => (
