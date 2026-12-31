@@ -347,7 +347,7 @@ const char* giveLink(const std::string& code, const std::string& words) {
   return gTouch ? "Send it to a friend" : "Link copied: send it to a friend";
 #else
   (void)words;
-  return SDL_SetClipboardText(("https://chalkwalk.github.io/cold-intake/play/?challenge=" + code).c_str()) ? "Link copied: send it to a friend" : "The clipboard would not take it";
+  return SDL_SetClipboardText(("https://intake.chalkwalkmusic.com/play/?challenge=" + code).c_str()) ? "Link copied: send it to a friend" : "The clipboard would not take it";
 #endif
 }
 
