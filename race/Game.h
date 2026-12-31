@@ -231,6 +231,10 @@ class Game {
   float bestLap() const { return lap_.bestLap(); }
   const TimesToBeat& toBeat() const { return toBeat_; }  // here, in this car (Medals.h)
   void setToBeat(const TimesToBeat& t) { toBeat_ = t; }
+  // a lap that is the same for everybody (Challenge.h): its name on the screen, and a friend's time to beat (s; 0: none)
+  void setChallenge(const std::string& name, float beat) { challenge_ = name; friends_ = beat; }
+  const std::string& challenge() const { return challenge_; }
+  float friendsTime() const { return friends_; }
   bool timing() const { return lap_.timing(); }
   int laps() const { return lap_.laps(); }
   const es::CarConfig& config() const { return cfg_; }
@@ -339,6 +343,8 @@ class Game {
   std::unique_ptr<TrailDriver> hiredTrail_;  // (on a 4x4 course)
   float hookedAt_ = 0.f, hookedFor_ = 0.f;
   TimesToBeat toBeat_;
+  std::string challenge_;
+  float friends_ = 0.f;
   std::unique_ptr<Replay> replay_;
   std::unique_ptr<Guide> guide_;
   bool showLine_ = false, steerHelp_ = false;

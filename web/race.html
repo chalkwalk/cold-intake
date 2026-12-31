@@ -159,7 +159,7 @@
   var Module = {
     canvas: document.getElementById('canvas'),
     arguments: opts.has('car') ? [opts.get('car')] : [],
-    preRun: [() => { for (const [k, v] of opts) if (k.startsWith('ES_')) Module.ENV[k] = v; if (touch) Module.ENV.ES_TOUCH = '1'; if (phone) Module.ENV.ES_PHONE = Module.ENV.ES_SMALL_TEXTURES = '1'; }, () => {
+    preRun: [() => { for (const [k, v] of opts) if (k.startsWith('ES_')) Module.ENV[k] = v; if (opts.has('challenge')) Module.ENV.ES_CHALLENGE = opts.get('challenge'); if (touch) Module.ENV.ES_TOUCH = '1'; if (phone) Module.ENV.ES_PHONE = Module.ENV.ES_SMALL_TEXTURES = '1'; }, () => {
       // best laps and choices, kept in the browser's own storage
       const dir = '/home/web_user/.local/share';
       Module.FS.mkdirTree(dir);
@@ -196,6 +196,14 @@
     },
     times: [], shown: 0,
     bring(path) { return late.here(path); },
+    // a link to a challenge (race/sim/Challenge.h), to send to a friend: a telephone's own sheet for sharing, else the clipboard
+    giveLink(code, text, finger) {
+      const url = location.origin + location.pathname + '?challenge=' + code;
+      const ask = () => prompt('Copy this link', url), copy = () => navigator.clipboard ? navigator.clipboard.writeText(url).catch(ask) : ask();
+      if (!finger) return copy();
+      // (a page may share only once the finger has been lifted)
+      addEventListener('pointerup', () => { if (navigator.share) navigator.share({ title: 'Cold Intake', text, url }).catch(e => { if (e.name !== 'AbortError') copy(); }); else copy(); }, { once: true });
+    },
   };
   // How much has come, of the game and of its pictures together
   const come = { game: [0, 0], pictures: [0, 0] };

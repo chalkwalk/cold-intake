@@ -23,6 +23,15 @@ of it (green) or behind (red) you are. Best laps are kept for each car on each t
 Every car has three times to beat on every track. Gold is what the best computer driver does in that car there; silver and bronze are what an amateur and a
 novice do. The next one to beat is above the lap time, and the menu's list of cars shows what you have won.
 
+### Today's challenge
+
+Press **Y** in the menu, or its button: one place, one car, one hour and weather, the same for everybody that day. Tomorrow it is another. Your best at it is kept apart from your other laps. It uses the date where you are.
+
+### Dare a friend
+
+After a lap alone, press Esc and choose **Dare a friend to beat** your time. That copies a link; on a phone it opens the phone's own way of sharing. Whoever opens it drives the same car in the same place and
+weather, in their browser, with your time to beat. When they beat it, they can send theirs back.
+
 ### Watch it again
 
 Press Esc after a good lap and choose **Watch your best**, or press **W** in the menu. You see it from the trackside cameras; **C** changes to the views

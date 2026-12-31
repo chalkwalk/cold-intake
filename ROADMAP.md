@@ -37,7 +37,6 @@ Asked for by the owner:
 - [ ] Single-seaters racing: equal drivers in the dry are clean now (6 % hurt), but quick ones coming through slow ones (44 % hurt; V12s 14 %, nearly all lightly) and any field in the rain (47 %) still break wings and wheels (docs/COMPLETED.md, 2026-12-29).
 
 For later (the owner: "consider for future"):
-- [ ] A challenge that is the same for everybody: track, car and weather made from the date, no server; or carried in a link, to send to a friend, that opens in the browser version.
 
 Not wanted (the owner, 2026-12-28): a cup of several races.
 

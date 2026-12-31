@@ -322,9 +322,10 @@ void Hud::timer(const Game& g) {
   text(small_, 13.f * k, {x0 + 28.f * k, 17.f * k}, kDim, label.c_str());
   // the next time to beat, until there is none left: then one's own best
   const Medal next = g.toBeat().next(g.bestLap());
-  const std::string beat = next != Medal::None ? "TO BEAT " + shortTime(g.toBeat().of(next)) : "BEST " + (g.bestLap() > 0.f ? shortTime(g.bestLap()) : std::string("-:--.--"));
+  const bool friends = g.friendsTime() > 0.f && (g.bestLap() <= 0.f || g.bestLap() > g.friendsTime());  // (theirs before any medal)
+  const std::string beat = friends ? "THEIR TIME " + shortTime(g.friendsTime() + 0.001f) : next != Medal::None ? "TO BEAT " + shortTime(g.toBeat().of(next)) : "BEST " + (g.bestLap() > 0.f ? shortTime(g.bestLap()) : std::string("-:--.--"));
   text(small_, 13.f * k, {x0 + w - 28.f * k, 17.f * k}, kDim, beat.c_str(), 1.f);
-  if (next != Medal::None) disc({x0 + w - 38.f * k - textWidth(small_, 13.f * k, beat.c_str()), 17.f * k}, 5.f * k, next);
+  if (next != Medal::None && !friends) disc({x0 + w - 38.f * k - textWidth(small_, 13.f * k, beat.c_str()), 17.f * k}, 5.f * k, next);
   const float crossed = g.field().playersTime().crossed;  // (a race against the clock: from the line)
   const bool timed = race && g.field().timed();
   const float t = done ? g.playerFinish() : timed ? (crossed < 0.f ? 0.f : g.raceClock() - crossed) : lt.finished() ? lt.lastLap() : g.timing() ? g.lapTime() : 0.f;
@@ -367,7 +368,7 @@ void Hud::timer(const Game& g) {
 void Hud::order(const Game& g) {
   const float k = k_, x = 24.f * k;
   if (!g.racing()) {
-    text(mid_, 24.f * k, {x, 30.f * k}, kInk, g.track().kind() == TrackKind::Rally ? "Stage" : "Time trial", 0.f, true);
+    text(mid_, 24.f * k, {x, 30.f * k}, kInk, !g.challenge().empty() ? g.challenge().c_str() : g.track().kind() == TrackKind::Rally ? "Stage" : "Time trial", 0.f, true);
     tyres(g, x, 56.f * k);
     left_ = 150.f * k;
     return;
@@ -533,6 +534,11 @@ void Hud::notices(const Game& g) {
     if (lap && lt.lastLapVoid()) board(stage ? "Stage not counted" : "Lap not counted", kRed, "", 0, "a checkpoint was missed");
     else {
       const Medal won = lap && (stage || !lt.lastLapStanding()) ? g.toBeat().earned(lt.lastLap()) : Medal::None;
+      if (const float f = g.friendsTime(); lap && f > 0.f && lt.lastLap() < f + 0.005f) {
+        std::snprintf(b, sizeof b, "%.2f", lt.lastLap() - f);
+        board((stage ? "Stage " : "Lap ") + fmtTime(t), kInk, b, kGreen, "You beat their time.  Pause to send yours back");
+        return;
+      }
       std::string s = lap ? (stage ? "Stage " : "Lap ") : "S" + std::to_string(lt.lastSplit() + 1) + "  ", e;
       ImU32 ec = kRed;
       if (d != 0.f) { std::snprintf(b, sizeof b, "%+.2f", d); e = b; ec = d <= 0.f ? kGreen : kRed; }
@@ -773,10 +779,17 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
   MenuTap quick;
   quick.key = "Q";
   place({qx, dy, qx + dw, dy + dh}, quick);
-  float kx = qx + dw + 18.f * k;
+  const float ox = qx + dw + 10.f * k, ow = std::max(dw, std::max(textWidth(big_, 17.f * k, offer_.c_str()), textWidth(small_, 12.f * k, offered_.c_str())) + 24.f * k);
+  dl()->AddRectFilled({ox, dy}, {ox + ow, dy + dh}, plate(0.85f), round);
+  text(big_, 17.f * k, {ox + 0.5f * ow, dy + 0.33f * dh}, kInk, offer_.c_str(), 0.5f);
+  text(small_, 12.f * k, {ox + 0.5f * ow, dy + 0.75f * dh}, kAmber, offered_.c_str(), 0.5f);
+  MenuTap today;
+  today.key = "Y";
+  place({ox, dy, ox + ow, dy + dh}, today);
+  float kx = ox + ow + 18.f * k;
   const size_t under = size_t(dl()->VtxBuffer.Size);  // (the plate under the keys, as wide as they turn out)
   dl()->AddRectFilled({kx - 8.f * k, dy + 6.f * k}, {kx, dy + dh - 6.f * k}, plate(0.72f));
-  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick play"}, std::pair{"W", "watch your best lap"}, std::pair{"R", "hold to rev"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
+  for (const auto& [key, what] : {std::pair{"Enter", "drive"}, std::pair{"Q", "quick"}, std::pair{"Y", "challenge"}, std::pair{"W", "watch your best"}, std::pair{"R", "hold to rev"}, std::pair{"Arrows", "choose"}, std::pair{"Esc", "quit"}}) {
     if (key[0] == 'W' && cars[size_t(sel)].best <= 0.f) continue;
     const float from = kx;
     kx += keyCap(key, kx, dy + 0.5f * dh) + 7.f * k;
@@ -1043,6 +1056,15 @@ void Hud::touchMenu(const std::vector<MenuCar>& cars, int sel, const std::vector
   rev.key = "Rev";
   tile({W - x - dw, ny, W - x, ny + qh}, plate(0.85f), rev);
   text(mid_, 15.f * u, {W - x - 0.5f * dw, ny + 0.5f * qh}, kInk, "HOLD TO REV", 0.5f);
+  const float oh = 50.f * u;
+  ny -= 8.f * u + oh;
+  MenuTap today;
+  today.key = "Y";
+  tile({W - x - dw, ny, W - x, ny + oh}, plate(0.85f), today);
+  text(mid_, 13.5f * u, {W - x - 0.5f * dw, ny + 0.33f * oh}, kInk, offer_.c_str(), 0.5f);
+  dl()->PushClipRect({W - x - dw + 4.f * u, ny}, {W - x - 4.f * u, ny + oh}, true);
+  text(mid_, 10.5f * u, {W - x - 0.5f * dw, ny + 0.74f * oh}, kAmber, offered_.c_str(), 0.5f);
+  dl()->PopClipRect();
   if (!note.empty()) {  // (what is said of an engine is long: over as many lines as it needs, beside the choices)
     const float size = 13.f * u, wide = W < 0.8f * H ? W - 2.f * x : W - w - 4.f * x;
     const ImVec2 box = mid_->CalcTextSizeA(size, 1e9f, wide, note.c_str());

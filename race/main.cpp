@@ -21,6 +21,7 @@
 #include "sim/EngineFacts.h"
 #include "sim/MouseSteer.h"
 #include "sim/PhotoCamera.h"
+#include "sim/Challenge.h"
 #include "sim/QuickPlay.h"
 #include "sim/Textures.h"
 #include "sim/Fetched.h"
@@ -241,7 +242,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   } else if (gControls == 2) {
     ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B or Tab look back   R reset   Enter start   F1 details   Esc menu");
   } else {
-    ImGui::TextUnformatted("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B or Tab look back   J dip headlamps   H time of day   K weather   O oil   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu");
+    ImGui::Text("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B or Tab look back   J dip headlamps%s   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu", g.challenge().empty() ? "   H time of day   K weather   O oil" : "");
   }
   if (g.car().spec().lowRange > 0.f) ImGui::TextUnformatted(g.car().spec().winchN > 0.f ? "V low range (at a walk)   L locks   I winch   1 / 2 tyres down / up (standing)" : "V low range (at a walk)   L locks   1 / 2 tyres down / up (standing)");
   ImGui::End();
@@ -320,6 +321,36 @@ float nextHour(float h, int step) {
 const char* oilName(int o) {
   return o == 3 ? "raced on, oil dusted with cement" : o == 2 ? "raced on, oil down" : o == 1 ? "raced on: rubber on the line, crumbs and dust off it" : "green: little rubber down";
 }
+// a challenge's lap: kept apart from the car's record here, whose weather may have been another
+std::string challengePath(const std::string& dir, const Challenge& c) { return dir + "/challenge." + challengeText(c, false) + ".lap"; }
+// (one a day would pile up: the thirty last driven stay)
+void forgetOldChallenges(const std::string& dir) {
+  std::error_code ec;
+  std::vector<std::pair<fs::file_time_type, fs::path>> all;
+  for (const auto& e : fs::directory_iterator(dir, ec))
+    if (const std::string n = e.path().filename().string(); n.rfind("challenge.", 0) == 0 && e.path().extension() == ".lap") all.push_back({e.last_write_time(ec), e.path()});
+  std::sort(all.rbegin(), all.rend());
+  for (size_t i = 30; i < all.size(); ++i) fs::remove(all[i].second, ec);
+}
+Challenge todaysChallenge() {
+  // (ES_TODAY=2027-01-01: checks)
+  int y = 0, m = 0, d = 0;
+  if (const char* v = std::getenv("ES_TODAY"); v && std::sscanf(v, "%d-%d-%d", &y, &m, &d) == 3) return challengeOf(dayNumber(y, m, d));
+  const std::time_t now = std::time(nullptr);
+  const std::tm t = *std::localtime(&now);
+  return challengeOf(dayNumber(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday));
+}
+// gives a link to whatever the system has for sharing: the clipboard, or a telephone's own sheet. What it did, in words
+const char* giveLink(const std::string& code, const std::string& words) {
+#if ES_WEB
+  EM_ASM({ if (Module.giveLink) Module.giveLink(UTF8ToString($0), UTF8ToString($1), $2); }, code.c_str(), words.c_str(), gTouch ? 1 : 0);
+  return gTouch ? "Send it to a friend" : "Link copied: send it to a friend";
+#else
+  (void)words;
+  return SDL_SetClipboardText(("https://chalkwalk.github.io/cold-intake/play/?challenge=" + code).c_str()) ? "Link copied: send it to a friend" : "The clipboard would not take it";
+#endif
+}
+
 const char* weatherName(int w, bool cold) {
   if (cold) return w == 1 ? "light snow" : w == 2 ? "snow" : "dry";
   return w == 3 ? "drying after rain" : w == 2 ? "raining" : w == 1 ? "rain starting" : "dry";
@@ -362,6 +393,11 @@ struct Choices {
   std::string car;
   std::map<std::string, int> paint;
 };
+// what a challenge settles; the rest (view, help, controls, paint) stays the player's
+void challengeChoices(Choices& to, const Challenge& c) {
+  to.track = c.track; to.car = c.car; to.setup = c.setup; to.hour = c.hour; to.weather = c.weather;
+  to.oil = to.pressF = to.pressR = to.race = to.trailRace = to.damage = 0;
+}
 Choices loadChoices(const std::string& dir) {
   Choices c;
   std::ifstream f(dir + "/choices.txt");
@@ -728,6 +764,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int es_warm(int step) {
   const std::string dir = recordsDirectory();
   int k = dir.empty() ? 0 : loadChoices(dir).track;
   if (const char* v = std::getenv("ES_TRACK")) k = std::atoi(v);
+  if (const char* v = std::getenv("ES_CHALLENGE")) if (const auto c = challengeFrom(v)) k = c->track;
   k = std::clamp(k, 0, Track::layouts() - 1);
   if (step == 0) Track::layout(k);
   else if (step == 1) laidOut(k);
@@ -737,7 +774,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE int es_warm(int step) {
 // the file of the car the game will start with
 extern "C" EMSCRIPTEN_KEEPALIVE const char* es_first_car() {
   static std::string path;
-  const std::string dir = recordsDirectory(), car = dir.empty() ? std::string() : loadChoices(dir).car;
+  const std::string dir = recordsDirectory();
+  std::string car = dir.empty() ? std::string() : loadChoices(dir).car;
+  if (const char* v = std::getenv("ES_CHALLENGE")) if (const auto c = challengeFrom(v)) car = c->car;
   path = carDir() + "/" + carStyleFor(car.empty() ? "flat4_turbo_unequal" : car).model;
   return path.c_str();
 }
@@ -768,6 +807,8 @@ int main(int argc, char** argv) {
   }
   const std::string recordsDir = recordsDirectory();
   Choices choices = recordsDir.empty() ? Choices{} : loadChoices(recordsDir);
+  std::optional<Challenge> challenge;  // being driven (what it settles stands in `choices`, the player's own in ownChoices)
+  std::optional<Challenge> sent;       // a friend's, that the game was opened with
   std::optional<Choices> ownChoices;  // the player's, while quick play's are in use: those are never saved
   auto keep = [&]() { if (!ownChoices) saveChoices(recordsDir, choices); };
   // (someone here for the first time: the line, and gears that change by themselves)
@@ -817,6 +858,18 @@ int main(int argc, char** argv) {
   gTouch = std::getenv("ES_TOUCH") != nullptr;
   Touch touch;
   if (const char* v = std::getenv("ES_TRACK")) choices.track = std::clamp(std::atoi(v), 0, Track::layouts() - 1);
+  if (const char* v = std::getenv("ES_CHALLENGE")) {
+    sent = challengeFrom(v);
+    if (sent && std::none_of(cars.begin(), cars.end(), [&](const CarEntry& c) { return c.stem == sent->car; })) sent.reset();
+    if (sent) {
+      if (choices.car.empty()) choices.car = "flat4_turbo_unequal";
+      ownChoices = choices;
+      challengeChoices(choices, *sent);
+      challenge = sent;
+      gRace = 0; gDamage = 0; gSetup = choices.setup; gPressF = gPressR = 0;
+    }
+  }
+  bool opening = challenge.has_value();  // (straight to it, once the page is uncovered)
   int sel = 0;
   for (size_t i = 0; i < cars.size(); ++i)
     if (cars[i].stem == (choices.car.empty() ? std::string("flat4_turbo_unequal") : choices.car)) sel = int(i);
@@ -929,6 +982,8 @@ int main(int argc, char** argv) {
   // the best lap of this sitting by car and track (a restart begins a new Game)
   std::map<std::pair<std::string, int>, std::pair<float, GhostLap>> sitting;
   std::function<std::vector<MenuChoice>()> pauseRows;
+  std::function<std::optional<Challenge>()> toSend;
+  std::string linkSaid;  // what became of it, on its row
 
   static AudioShared audio;
   // the car's sound, with the exhaust its setup fits; sent only when either changes
@@ -1021,6 +1076,7 @@ int main(int argc, char** argv) {
   };
 
   int savedBest = 0;
+  auto lapPath = [&](int i) { return challenge ? challengePath(recordsDir, *challenge) : recordPath(recordsDir, cars[size_t(i)].stem, choices.track); };
   // a fresh session in the chosen car, with its best lap from disk
   auto newGame = [&](int i) {
     sendSound();
@@ -1031,7 +1087,8 @@ int main(int argc, char** argv) {
       EchoWalls::of(choices.track);
       treesFor(choices.track);
     });
-    if (!recordsDir.empty()) g->loadBest(recordPath(recordsDir, cars[size_t(i)].stem, choices.track));
+    if (!recordsDir.empty()) g->loadBest(lapPath(i));
+    if (challenge) g->setChallenge(challenge->today ? "Today's challenge" : "A friend's challenge", challenge->beat);
     savedBest = g->lap().bestVersion();
     g->setRegen(choices.regen);
     if (!SDL_getenv("ES_CAMERA")) g->setCamera(CameraMode(choices.view));
@@ -1214,6 +1271,14 @@ int main(int argc, char** argv) {
     choices.autoGears = 1; choices.gears = 0;  // (they change by themselves: the simplest way in)
     choices.race = 1; choices.level = 0; choices.trailRace = 0;  // (three novices; the 4x4 alone)
     settle();
+  };
+  // today's challenge, or the friend's the game was opened with
+  auto offered = [&]() { return sent ? *sent : todaysChallenge(); };
+  auto takeUp = [&](const Challenge& c) {
+    if (!ownChoices) { choices.car = cars[size_t(sel)].stem; ownChoices = choices; }
+    challengeChoices(choices, c);
+    challenge = c;
+    if (!recordsDir.empty()) forgetOldChallenges(recordsDir);
   };
   // left alone at the menu: computer drivers, seen by the trackside cameras, one track after another until a key is pressed
   static constexpr float kAlone = 15.f, kShow = 150.f;  // s at the menu before; and of each (priors)
@@ -1410,6 +1475,20 @@ int main(int argc, char** argv) {
   };
   auto watchBest = [&]() { if (wanted < 0 && gamePtr->lap().bestLap() > 0.f) watchLap(gamePtr->lap().ghost(), gamePtr->lap().bestLap(), "Your best lap"); };
   auto watchSitting = [&]() { if (const auto it = sitting.find(here()); it != sitting.end()) watchLap(it->second.second, it->second.first, "This session's best lap"); };
+  // the lap to challenge a friend with: a challenge's own best, or else this session's here, alone, in the hour and weather it was driven in
+  toSend = [&]() -> std::optional<Challenge> {
+    const LapTimer& lt = gamePtr->lap();
+    if (challenge) {
+      if (lt.bestLap() <= 0.f) return {};
+      Challenge c = *challenge;
+      c.beat = lt.bestLap();
+      return c;
+    }
+    const auto it = sitting.find(here());
+    if (gRace != 0 || it == sitting.end() || it->second.first <= 0.f || it->second.second.day.setup < 0) return {};
+    const LapDay& d = it->second.second.day;
+    return Challenge{choices.track, cars[size_t(sel)].stem, d.setup, d.hour, d.weather, it->second.first, false};
+  };
   pauseRows = [&]() {
     std::vector<MenuChoice> rows{{"resume", "Resume", ""}, {"restart", "Restart", ""}};
     if (const auto tape = gamePtr->tape(); tape && tape->seconds > 5.f) rows.push_back({"race", gamePtr->playerFinish() >= 0.f ? "Watch the race" : "Watch the race so far", ""});
@@ -1417,6 +1496,7 @@ int main(int argc, char** argv) {
     const auto it = sitting.find(here());
     if (it != sitting.end() && (best <= 0.f || it->second.first > best)) rows.push_back({"sitting", "Watch this session's best  " + fmtTime(it->second.first), ""});
     if (best > 0.f && !gamePtr->lap().ghost().empty()) rows.push_back({"best", "Watch your best  " + fmtTime(best), ""});
+    if (const auto c = toSend()) rows.push_back({"link", linkSaid.empty() ? "Dare a friend to beat " + fmtTime(c->beat) : linkSaid, ""});
     rows.push_back({"photo", "Take a photo", ""});
     rows.push_back({"menu", "Quit to the menu", ""});
     return rows;
@@ -1511,9 +1591,10 @@ int main(int argc, char** argv) {
     gamePtr->throwOff(turn * 0.0174533f, speed);
   }
 
-  auto startDriving = [&](bool any) {
+  auto startDriving = [&](int way) {  // 0 as chosen, 1 quick play, 2 the challenge offered
     land();
-    if (any) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else renew(false);
+    if (way == 2) { takeUp(offered()); settle(); }
+    else if (way == 1) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else renew(false);
     inMenu = paused = false;
     touch.letGo();
     beginRace();
@@ -1523,6 +1604,7 @@ int main(int argc, char** argv) {
     pauseRow = 0;
     touch.letGo();
     inMenu = true;
+    challenge.reset();
     if (ownChoices) {
       ownChoices->view = choices.view;  // (changed on the way: theirs)
       ownChoices->regen = choices.regen;
@@ -1538,13 +1620,13 @@ int main(int argc, char** argv) {
     }
 #endif
     SDL_Event ev;
-    bool go = false, goQuick = false;  // out of the menu, to drive
+    bool go = false, goQuick = false, goToday = false;  // out of the menu, to drive
     auto drive = [&]() {
-      const bool q = goQuick;
-      go = goQuick = false;
+      const int q = goToday ? 2 : goQuick ? 1 : 0;
+      go = goQuick = goToday = false;
       soon([&startDriving, q]() { startDriving(q); });
     };
-    auto pause = [&](bool on) { paused = on; pauseRow = 0; touch.letGo(); };
+    auto pause = [&](bool on) { linkSaid.clear(); paused = on; pauseRow = 0; touch.letGo(); };
     auto photoSees = [&]() {
       renderer.setMotionBlur(photo ? photoBlur < 3 : gBlur != 0);
       renderer.setPhoto(photo, Renderer::Held(std::min(photoBlur, 2)));
@@ -1584,9 +1666,13 @@ int main(int argc, char** argv) {
       if (what == "race") { watchRace(); return; }
       if (what == "best") { watchBest(); return; }
       if (what == "sitting") { watchSitting(); return; }
+      if (what == "link") {
+        if (const auto c = toSend()) linkSaid = giveLink(challengeText(*c), "Beat my " + fmtTime(c->beat) + " at " + Track::layoutName(c->track));
+        return;
+      }
       const LapTimer& lt = gamePtr->lap();
       if (what != "resume" && lt.bestLap() > 0.f) { cars[size_t(sel)].best = lt.bestLap(); cars[size_t(sel)].help = lt.ghost().day.help; }  // (already saved)
-      if (what == "restart") soon([&startDriving]() { startDriving(false); });
+      if (what == "restart") soon([&startDriving]() { startDriving(0); });
       else if (what == "menu") soon(toMenu);
       else pause(false);
     };
@@ -1595,6 +1681,7 @@ int main(int argc, char** argv) {
       else if (t.car >= 0) selectCar(t.car);
       else if (t.key == "Enter") go = true;
       else if (t.key == "Q") goQuick = true;
+      else if (t.key == "Y") goToday = true;
       else if (t.key == "W") watchBest();
       else change(t.key, t.step);
     };
@@ -1720,6 +1807,7 @@ int main(int argc, char** argv) {
           else if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) { if (!held) go = true; }
           else if (key == SDLK_ESCAPE) { if (!held) quit = true; }
           else if (key == SDLK_Q) { if (!held) goQuick = true; }
+          else if (key == SDLK_Y) { if (!held) goToday = true; }
           else if (key == SDLK_W) { if (!held) { watchBest(); break; } }
           else if (key >= SDLK_A && key <= SDLK_Z && (!held || key == SDLK_B)) change(std::string(1, char('A' + (key - SDLK_A))), d);
         }
@@ -1732,6 +1820,7 @@ int main(int argc, char** argv) {
           case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: walk.turn(1, rows); break;
           case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: go = true; break;
           case SDL_GAMEPAD_BUTTON_NORTH: goQuick = true; break;
+          case SDL_GAMEPAD_BUTTON_BACK: goToday = true; break;
           case SDL_GAMEPAD_BUTTON_WEST: watchBest(); break;
           default: break;
         }
@@ -1747,7 +1836,7 @@ int main(int argc, char** argv) {
           }
         }
         if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0.f) walk.move(ev.wheel.y > 0.f ? -1 : 1, rows);
-        if (go || goQuick) drive();
+        if (go || goQuick || goToday) drive();
         else walk.keepWithin(rowsNow());
         continue;
       }
@@ -1837,14 +1926,17 @@ int main(int argc, char** argv) {
           case SDLK_F: if (!finePedals()) photograph(true); break;
           case SDLK_F3: photograph(true); break;  // (whatever the controls: F is a brake with the fine keys)
           case SDLK_O:
+            if (challenge) break;  // (the same for everybody)
             choices.oil = (choices.oil + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
             keep();
             break;
           case SDLK_K:
+            if (challenge) break;  // (the same for everybody)
             choices.weather = (choices.weather + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
             keep();
             break;
           case SDLK_H:
+            if (challenge) break;  // (the same for everybody)
             choices.hour = nextHour(choices.hour, (ev.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
             keep();
             break;
@@ -1898,8 +1990,12 @@ int main(int argc, char** argv) {
     const float dt = float(now - last) * 1e-9f;
     last = now;
 #if ES_WEB
-    if (EM_ASM_INT({ return Module.waiting ? 1 : 0; })) alone = 0.f;  // (the page still covers the game, until a click)
+    const bool covered = EM_ASM_INT({ return Module.waiting || !Module.at ? 1 : 0; });  // (the page still covers the game, until a click)
+#else
+    constexpr bool covered = false;
 #endif
+    if (covered) alone = 0.f;
+    else if (std::exchange(opening, false) && inMenu) { inMenu = false; beginRace(); }
     alone = inMenu ? alone + std::min(dt, 0.1f) : 0.f;
     if (watching) {
       shown += std::min(dt, 0.1f);
@@ -2111,7 +2207,14 @@ int main(int argc, char** argv) {
     // a new best lap is saved at once
     if (game.lap().stage() == (game.track().finish() > 0.f) && game.lap().bestVersion() != savedBest) {
       savedBest = game.lap().bestVersion();
-      if (!recordsDir.empty() && !watching) game.saveBest(recordPath(recordsDir, cars[size_t(sel)].stem, choices.track));
+      if (!recordsDir.empty() && !watching) {
+        game.saveBest(lapPath(sel));
+        if (challenge) {  // (and the car's record here, if it is quicker than that too)
+          LapTimer lt(game.track().length(), 3, game.track().finish());
+          const std::string own = recordPath(recordsDir, cars[size_t(sel)].stem, choices.track);
+          if (!lt.loadBest(own, game.trackId()) || lt.bestLap() > game.bestLap()) game.saveBest(own);
+        }
+      }
     }
     const RaceCar& car = game.car();
     es::Controls c;
@@ -2180,6 +2283,11 @@ int main(int argc, char** argv) {
     ImGui::NewFrame();
     gRefsPending = refs.pending();
     display.setMainBeam(renderer.mainBeam());
+    if (inMenu) {
+      const Challenge c = offered();
+      const auto car = std::find_if(cars.begin(), cars.end(), [&](const CarEntry& e) { return e.stem == c.car; });
+      display.offer(c.today ? "TODAY'S CHALLENGE" : "A FRIEND'S CHALLENGE", std::string(Track::layoutName(c.track)) + (car == cars.end() ? "" : ", " + car->title) + (c.beat > 0.f ? ", " + fmtTime(c.beat) : c.weather == 0 ? "" : std::string(", ") + weatherName(c.weather, Track::layoutCover(c.track) == Cover::Snow)));
+    }
     if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); if (wanted >= 0 && !later) display.coming(Track::layoutName(wanted)); } else if (photo) {
       char set[120], stop[16] = "All sharp";
       if (photoCam.stop() > 0.f) std::snprintf(stop, sizeof stop, "f/%.2g", photoCam.stop());

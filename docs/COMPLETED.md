@@ -2,6 +2,14 @@
 
 Done roadmap items and what they found, newest first.
 
+## A challenge that is the same for everybody (2026-12-30)
+
+- `race/sim/Challenge.h`: a place, a car in its setup, an hour and the weather. Today's comes from the player's own date by arithmetic written out there (no library's random numbers, which differ from system to system), so no server: each of the
+  first eight tracks once in eight days, one day in about four wet; not the 4x4 courses, whose tries take ten minutes. A test holds one day's by name: changing the choosing would give copies of the game already out another lap.
+- Y in the menu, or the third button. Its best lap has a file of its own (`challenge.<text>.lap`, the last thirty kept), since the car's record there may be from other weather; quicker than that too, it is saved as both. The hour, the weather and the oil cannot be changed on the way. The player's own choices come back at the menu.
+- After a lap alone, the pause menu makes a link (`play/?challenge=2.i6.1.1550.0.8342`: track, car, setup, hour, weather, time in hundredths), copied, or handed to a telephone's sharing sheet; opened, it goes straight to that lap with the friend's time to beat. A damaged link opens the menu.
+- The time in a link is not proof: anyone can write another. Different versions of the game may also drive slightly differently.
+
 ## Lost downloads in the browser (2026-12-30)
 
 - A download that broke off left the page at "Loading" for ever: the compiler's loader tells only the console. Everything is now fetched by `steady` in `web/race.html`: broken off, or 20 s without a byte, a file is asked for again (after 1, 2, 4, 8 and 15 s)

@@ -42,6 +42,8 @@ class Hud {
   // over a lap or a race watched again: the same, or with buttons to tap (key and name, from the right) in place of the keys
   void watch(const char* what, float black, const std::vector<std::pair<const char*, const char*>>& buttons, const char* keys);
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
+  // the menu's third button (Challenge.h): what it is called, and what it is; before menu() or touchMenu()
+  void offer(const std::string& name, const std::string& what) { offer_ = name; offered_ = what; }
   void pauseMenu(const std::vector<MenuChoice>&, int sel);
   // photo mode: what the camera is set to, the keys, two buttons ("take", "back"), and what became of the last picture
   void photo(const char* set, const char* stop, const char* blur, const char* keys, const char* said);
@@ -75,6 +77,7 @@ class Hud {
   void map(const Game&);
   void thumbs(const Game&);
   const Touch* touch_ = nullptr;
+  std::string offer_, offered_;
   std::vector<MenuTap> taps_;
   float k_ = 0.f;       // the picture's size against 1600 x 900
   float made_ = 0.f;    // the pixel scale the fonts were made at
