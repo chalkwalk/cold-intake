@@ -34,7 +34,7 @@ Asked for by the owner:
     - [ ] Steering wheel and pedals: as SDL joysticks, with force feedback from the front tyres' own aligning torque. No hardware here: needs a tester. In a browser: axes only, no force.
     - [ ] Clutch: a key opens it (2026-12-28; the gearbox still works its own besides). Left: a pedal's axis, an H-pattern gate, stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 
-- [ ] Single-seaters racing: equal drivers in the dry are clean now (6 % hurt), but quick ones coming through slow ones (44 % hurt; V12s 14 %, nearly all lightly) and any field in the rain (47 %) still break wings and wheels (docs/COMPLETED.md, 2026-12-29).
+- [ ] Single-seaters racing: far fewer break each other (2026-12-30, docs/COMPLETED.md): none among equals in the dry, 11 % with quick ones coming through slow ones, 15 % in the rain. Left: in the rain, a complete lift in mid-corner spins them; behind a bodied car on the tightest circuit they can wait a minute to pass; `QuickPlay.h` still offers them in the dry only.
 
 For later (the owner: "consider for future"):
 

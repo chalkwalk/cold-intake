@@ -280,6 +280,10 @@ they judge a move (8 m to 1) and how much of the air they reckon with (0.2 to 1)
   out already), five pros on the Club circuit none either way (nothing left to find). So it is modest, and only where a driver has something in hand.
 - **Known**: five pros in the turbo at the Grand Prix circuit run nose to tail, and in 7 of 30 one-lap races one ran wide in its longest corner.
 
+**Following on bare wheels** (`Driver::decide`, 2026-12-30). A single-seater follows by the Intelligent Driver Model (Treiber, Hennecke and Helbing, *Physical Review E* 62, 1805, 2000): a = A(1 - (s*/s)^2), s* = 2 m + vT + v dv / (2 sqrt(AB)), s the gap and dv the speed they close at.
+The model is for road traffic; its figures here are **priors**, set by counting damaged cars: A half the grip there is and 12 m/s2 at most, B 0.35 of it, T 0.2 s, halved while pulling out. Its free-road term is left out: the lap's own speed profile does that.
+A car counts as ahead while it is within a lane and 0.5 m across, by where both are now or by the offset either means to take; pulling out past a car with bodywork, a lane less 0.25 m (**priors**).
+
 ### 16.10 What the player reads (`race/Hud`, 2026-12-22)
 
 Layout chosen by the owner from three mock-ups. Top right, two dials side by side, as a car's are: rev

@@ -9,6 +9,7 @@
 #include "CarStyle.h"
 #include "vehicle/Contact.h"
 #include "Field.h"
+#include "TrackWater.h"
 #include "es/PresetIO.h"
 #include <cmath>
 #include <cstdio>
@@ -444,17 +445,39 @@ TEST_CASE("seven_on_a_reversed_grid_get_through_and_all_come_home") {
 
 // A lap of the Club circuit by seven single-seaters, twelve times over. They used to break each other: too close for cars that brake at 4 g, and
 // no room between bare wheels. One race is no judge, since it turns on how a compiler rounds. Of these 84 the drivers before 2026-12-29
-// hurt 17, today's none; over 48 such races on four circuits (docs/COMPLETED.md) it was 14 % and 2 %
+// hurt 17, today's none; over 48 such races on four circuits (docs/COMPLETED.md) it was 14 % and 2 %.
+// And quick ones coming through slow ones, and a field in the rain on slicks: the queue swung between throttle and brakes until its tail was hit
 TEST_CASE("single_seaters_race_without_breaking_each_other") {
   const std::string stem = "formula_v10";
   const es::CarConfig cfg = cfgOf(stem);
-  auto race = [&](int layout, FieldLevel level, uint32_t seed) {
+  enum Kind { Dry, Mixed, Rain };
+  auto race = [&](int layout, FieldLevel level, uint32_t seed, Kind kind) {
     const Track t = Track::layout(layout);
     Field f(t);
-    f.setup(7, level, cfg, stem, seed, 7, 0);
+    if (kind == Mixed) f.setup(mixedLevels(MixedGrid::Traffic), cfg, stem, seed, 7, 0);
+    else f.setup(7, level, cfg, stem, seed, 7, 0);
+    const float mm = 6.f;  // (of rain an hour)
+    TrackWater water(t);
+    water.reset(kind == Rain ? 1.f : 0.f, mm);
+    float wet = 0.f;
     RaceCar me(raceSpecFor(stem), cfg.engine, cfg.car, t, cfg.turbo);
     me.reset(t.centre(400.f) + V3{20000.f, 20000.f, 0}, 0.f);  // (nobody there: a contact is judged from above, whatever the height)
+    int tick = 0;
     for (float clock = 0; clock < 150.f; clock += 1e-3f) {
+      if (kind == Rain && tick++ % 16 == 0) {
+        float sum = 0;
+        water.step(0.016f, mm);
+        f.applySurface([&](RaceCar& c) {
+          c.setRain(mm); c.setSoak(1.f);
+          for (int i = 0; i < 4; ++i) {
+            const TrackHit q = t.query(c.wheel(i).contact.x, c.wheel(i).contact.y);
+            c.setWheelWetness(i, water.wetness(q.s, q.lateral));
+            if (c.wheel(i).grounded) water.tyre(q.s, q.lateral, std::fabs(c.speedMs()), 0.016f);
+            sum += c.wheelWetness(i);
+          }
+        }, wetGrip(t.roadSurface(), wet, 30.f, me.spec().slicks));
+        wet = std::round(sum / float(4 * f.racers().size()) * 20.f) / 20.f;
+      }
       f.step(1e-3f, clock < 3.f, me, 101325.f);
       f.track(clock, 1);
       if (std::all_of(f.racers().begin(), f.racers().end(), [](const Racer& r) { return r.finishTime > 0.f || r.retired; })) break;
@@ -463,13 +486,20 @@ TEST_CASE("single_seaters_race_without_breaking_each_other") {
     for (const Racer& r : f.racers()) hurt += r.finishTime <= 0.f || r.retired || r.car->damage().severity() > 0.3f;
     return hurt;
   };
-  std::vector<std::future<int>> runs;
+  auto many = [&](const std::string& what, std::vector<std::future<int>> runs) {
+    int hurt = 0;
+    for (auto& r : runs) hurt += r.get();
+    MESSAGE(what << ": " << hurt << " of " << 7 * runs.size() << " hurt");
+    return hurt;
+  };
+  std::vector<std::future<int>> dry, mixed, rain;
   for (FieldLevel level : {FieldLevel::Amateur, FieldLevel::Pro})
-    for (uint32_t seed = 21; seed <= 26; ++seed) runs.push_back(std::async(std::launch::async, race, 2, level, seed));
-  int hurt = 0;
-  for (auto& r : runs) hurt += r.get();
-  MESSAGE(hurt << " of " << 7 * runs.size() << " hurt");
-  CHECK(hurt <= 7);
+    for (uint32_t seed = 21; seed <= 26; ++seed) dry.push_back(std::async(std::launch::async, race, 2, level, seed, Dry));
+  CHECK(many("equal, dry", std::move(dry)) <= 7);
+  for (int layout : {1, 2, 3}) for (uint32_t seed = 21; seed <= 23; ++seed) mixed.push_back(std::async(std::launch::async, race, layout, FieldLevel::Pro, seed, Mixed));
+  CHECK(many("mixed", std::move(mixed)) <= 14);
+  for (int layout : {1, 2, 3}) for (uint32_t seed = 21; seed <= 23; ++seed) rain.push_back(std::async(std::launch::async, race, layout, FieldLevel::Pro, seed, Rain));
+  CHECK(many("rain, on slicks", std::move(rain)) <= 16);
 }
 
 // Side by side (Air.h): the two sources it is drawn from

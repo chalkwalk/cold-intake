@@ -2,6 +2,15 @@
 
 Done roadmap items and what they found, newest first.
 
+## Single-seaters in traffic and in the rain (2026-12-30)
+
+- Seven single-seaters on five circuits, races not used in the tuning; hurt (damage over 0.3) of 140 cars, before and after: quick ones coming through slow ones 57 and 15, a field in the rain on slicks 74 and 21, equal drivers in the dry 7 and 0. The races take no longer (the last car home 2 to 10 % sooner).
+- The cause was the motorway's concertina. They followed under a speed cap, so each car in a queue went between full throttle and hard braking, more than the one ahead of it had, until the last ran into somebody. More room, earlier braking and a pedal kept
+  short of locking did not cure it, and more room alone may have made it worse. Now they follow by the Intelligent Driver Model (Treiber et al. 2000), which gives an acceleration (`Racecraft` still picks the moves). It works against the grip there is, so the same law serves in the rain.
+- They also look across at where they and the car ahead are going, not only where they are: many were hit while a pass was planned but not begun.
+- That alone left one behind a hatchback for good: it pulled half out and sat there. Against a car with bodywork, once going, they now need only its width and a hand's. On the tightest circuit it still took up to a minute behind some cars (17 to 19 s before).
+- Other cars drive as they did; the reference laps and medal times did not change.
+
 ## Quicker frames (2026-12-30)
 
 - A race of eight by day takes 3.6 to 5 ms a frame less: Forest 32 to 38 fps, Grand Prix and Downs 35 to 40, Harbour 31 to 35 (docs/perf.md, its end, with what was tried and what is left). The cars' solid parts are drawn first as depth alone, so what they hide is not lit;

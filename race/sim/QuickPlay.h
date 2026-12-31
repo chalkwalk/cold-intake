@@ -78,7 +78,7 @@ inline Show showRace(uint32_t seed, int notTrack = -1) {
   q.hour = 7.f + 0.5f * float(any(26));  // 7:00 to 19:30
   w.weather = any(3) == 0 ? 1 + any(3) : 0;
   w.level = 1 + any(3);
-  if (q.car == "formula_v10") w.weather = 0;  // (on slicks: a field of them in the rain breaks up, ROADMAP)
+  if (q.car == "formula_v10") w.weather = 0;  // (on slicks: in the rain one in seven of them still gets hurt, ROADMAP)
   return w;
 }
 
