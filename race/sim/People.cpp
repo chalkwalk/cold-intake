@@ -320,6 +320,33 @@ void People::step(const Track& t, const std::vector<CarSeen>& cars, float dt) {
     }
   }
 
+  // where each car will be over the next moments, once for everybody who looks at it
+  constexpr float h = 0.05f;
+  struct Moment { V3 at, f; float u, half; };
+  std::vector<std::vector<Moment>> path(cars.size());
+  std::vector<float> reach(cars.size(), 0.f);  // nobody further off than this is in its way
+  for (size_t k = 0; k < cars.size(); ++k) {
+    if (speed[k] < 0.7f) continue;
+    const CarSeen& c = cars[k];
+    // a car following the road is watched, one that has left it or is sideways is run from early
+    const float ahead = strays[k] ? 2.6f : 1.1f;
+    // (a car sideways sweeps its length; and the further off, the less sure its path)
+    const float slew = std::fabs(std::sin(c.yaw - lastDir_[k]));
+    V3 at = c.pos;
+    float dir = lastDir_[k];
+    for (float u = 0.f; u <= ahead; u += h) {
+      const V3 f{std::cos(dir), std::sin(dir), 0.f};
+      path[k].push_back({at, f, u, c.halfY + (c.halfX - c.halfY) * slew + kRoom + 0.35f + 0.45f * u});
+      at += f * (speed[k] * h);
+      dir += turn_[k] * h;
+    }
+    reach[k] = speed[k] * h * float(path[k].size()) + std::hypot(c.halfX + 0.5f + speed[k] * h, path[k].back().half) + 0.1f;
+  }
+
+  if (!t.isFlat() && facing_.size() != c_.people.size()) {
+    facing_.clear();
+    for (const Person& p : c_.people) facing_.push_back(t.heading(t.query(p.home.x, p.home.y).s) - p.side * 1.5707963f);
+  }
   for (size_t n = 0; n < c_.people.size(); ++n) {
     Person& p = c_.people[n];
     // the nearest car, and the most pressing: whose path comes within reach of them soonest
@@ -330,23 +357,15 @@ void People::step(const Track& t, const std::vector<CarSeen>& cars, float dt) {
       const CarSeen& c = cars[k];
       const float d = std::hypot(c.pos.x - p.pos.x, c.pos.y - p.pos.y);
       if (d < nearest) { nearest = d; watched = int(k); }
-      if (d > 110.f || speed[k] < 0.7f) continue;
-      // a car following the road is watched, one that has left it or is sideways is run from early
-      const float ahead = strays[k] ? 2.6f : 1.1f;
-      V3 at = c.pos;
-      float dir = lastDir_[k];
-      constexpr float h = 0.05f;
-      for (float u = 0.f; u <= ahead; u += h) {
-        const V3 f{std::cos(dir), std::sin(dir), 0.f}, l{-f.y, f.x, 0.f}, r = p.pos - at;
+      if (d > 110.f || speed[k] < 0.7f || d > reach[k]) continue;
+      for (const auto& [at, f, u, half] : path[k]) {
+        const V3 l{-f.y, f.x, 0.f}, r = p.pos - at;
         const float x = r.x * f.x + r.y * f.y, y = r.x * l.x + r.y * l.y;
-        // (a car sideways sweeps its length; and the further off, the less sure its path)
-        const float slew = std::fabs(std::sin(c.yaw - lastDir_[k]));
-        const float half = c.halfY + (c.halfX - c.halfY) * slew + kRoom + 0.35f + 0.45f * u;
         if (std::fabs(x) < c.halfX + 0.5f + speed[k] * h && std::fabs(y) < half) {
           if (u < soonest) {
             soonest = u;
             // off its path by the shorter way, but not onto the road if the other way is in reach
-            auto cost = [&](float sd) {
+            auto cost = [&, half = half](float sd) {
               const float go = half - sd * y;
               const V3 to = p.pos + l * (sd * go);
               const float lat = t.isFlat() ? 99.f : t.query(to.x, to.y).lateral * p.side;
@@ -358,8 +377,6 @@ void People::step(const Track& t, const std::vector<CarSeen>& cars, float dt) {
           }
           break;
         }
-        at += f * (speed[k] * h);
-        dir += turn_[k] * h;
       }
     }
 
@@ -455,8 +472,7 @@ void People::step(const Track& t, const std::vector<CarSeen>& cars, float dt) {
     const bool passing = watched >= 0 && nearest < 90.f && speed[size_t(watched)] > 3.f;
     if (pace > 0.8f) to = std::atan2(went.y, went.x);
     else {
-      const TrackHit q = t.isFlat() ? TrackHit{} : t.query(p.home.x, p.home.y);
-      const float face = t.isFlat() ? p.yaw : t.heading(q.s) - p.side * 1.5707963f;  // (straight at the road)
+      const float face = t.isFlat() ? p.yaw : facing_[n];  // (straight at the road)
       const float at = watched >= 0 && nearest < 130.f ? std::atan2(cars[size_t(watched)].pos.y - p.pos.y, cars[size_t(watched)].pos.x - p.pos.x) : face;
       stand = face + p.body;
       switch (gazeOf(p, time_, passing || p.alarm > 0.f)) {

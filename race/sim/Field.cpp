@@ -427,10 +427,8 @@ void Field::step(float dt, bool held, RaceCar& player, float aheadPa) {
     c.ds = h.s; c.lateral = h.lateral; c.speed = v;
     c.spec = &car.spec(); c.power = car.peakPowerW();
   };
-  bool any = false;
-  for (size_t i = 0; i < racers_.size(); ++i) any = any || (steps_ + int(i)) % kDecide == 0;
-  if (any) {
-    // where everyone is, once
+  if (steps_ % kDecide == 0 || where_.size() != racers_.size() + 1) {
+    // where everyone is, once for all of them (as each decides in a step of their own, it was at every step)
     where_.resize(racers_.size() + 1);
     for (size_t i = 0; i < racers_.size(); ++i) {
       const TrackHit h = track_.query(racers_[i].car->pos().x, racers_[i].car->pos().y);

@@ -896,7 +896,8 @@ TEST_CASE("an_overturned_car_lies_on_the_ground") {
       const RaceCarSpec& s = r.car.spec();
       RaceInput in; in.gear = 0;
       float low = 1e9f, energy0 = 0, least = 1;
-      for (int i = 0; i < 12000; ++i) {  // (the light car, all four wheels broken, slides for 10.7 s)
+      // (some, their wheels broken, slide for long: up to 14 s at these shoves; how long hangs on the smallest things in the tumble)
+      for (int i = 0; i < 12000 || (i < 20000 && len(r.car.vel()) >= 0.5f); ++i) {
         // a hard shove at the roof for a third of a second
         in.brake = i < 300 ? 0.f : 1.f;  // (some land on their wheels, and would roll on)
         if (i < 300) r.car.addExternalForce({0, push * 3.f * s.mass * 9.81f, 0}, r.car.pos() + V3{0, 0, 0.7f});

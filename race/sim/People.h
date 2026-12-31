@@ -95,6 +95,7 @@ class People {
 
  private:
   Crowd c_;
+  std::vector<float> facing_;          // the way each faces to look straight at the road from their place, found once
   std::vector<float> lastDir_, turn_;  // each car's direction of travel, and how fast it swings
   int leaps_ = 0, down_ = 0;
   float time_ = 0;

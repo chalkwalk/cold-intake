@@ -2,6 +2,10 @@
 
 Done roadmap items and what they found, newest first.
 
+## The processor's work (2026-12-31)
+
+- Found by sampling the main thread in races on the PN50. A tyre's peak slip was searched for in forty steps each time the ground changed, 42 % of the main thread on gravel; it is solved now (`Tyre.cpp`), within 0.33 % of the slip searched for and no less grip. Seven opponents' physics on the Forest stage: 6.8 to 2.1 ms for each 16.7 ms of racing, on tarmac 1.65 to 1.45. The people beside the track each asked the road which way they face at every step: once now, and each car's path is worked out once for all of them (three times quicker, every place and pose the same to the bit). Where everyone is on the track is looked up every 5 ms, as was meant, not every 1. Laps and medals moved by 0.05 % on average.
+
 ## Single-seaters in traffic and in the rain (2026-12-30)
 
 - Seven single-seaters on five circuits, races not used in the tuning; hurt (damage over 0.3) of 140 cars, before and after: quick ones coming through slow ones 57 and 15, a field in the rain on slicks 74 and 21, equal drivers in the dry 7 and 0. The races take no longer (the last car home 2 to 10 % sooner).

@@ -2,6 +2,7 @@
 #include "vehicle/Math.h"
 #include "vehicle/Ground.h"
 #include "vehicle/Surface.h"
+#include <array>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -167,6 +168,7 @@ class Track : public Ground {
   SurfaceType flatType_ = SurfaceType::Tarmac;
   float kerbAtX_ = -1.f;
   std::vector<Sample> c_;
+  std::vector<std::array<float, 2>> at_;  // the samples' places alone, side by side in memory: nearest() goes over them for every wheel
   float length_ = 0;
   float gx0_ = 0, gy0_ = 0, cell_ = 10.f;
   int gw_ = 0, gh_ = 0;

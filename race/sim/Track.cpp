@@ -655,6 +655,8 @@ Track Track::made(int index) {
     t.step_ = std::max(t.step_, std::hypot(b.x - a.x, b.y - a.y));
   }
   t.step_ = t.step_ * 1.001f + 1e-4f;  // (never short by rounding)
+  t.at_.clear();
+  for (const Sample& c : t.c_) t.at_.push_back({c.p.x, c.p.y});
   // nearest-sample grid
   float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
   for (const auto& c : t.c_) { x0 = std::min(x0, c.p.x); y0 = std::min(y0, c.p.y); x1 = std::max(x1, c.p.x); y1 = std::max(y1, c.p.y); }
@@ -740,7 +742,7 @@ Track Track::flat(SurfaceType type, float kerbAtX, float water) {
 }
 
 int Track::nearest(float x, float y) const {
-  const int m = int(c_.size());
+  const int m = int(at_.size());
   int gx = std::min(std::max(int((x - gx0_) / cell_), 0), gw_ - 1);
   int gy = std::min(std::max(int((y - gy0_) / cell_), 0), gh_ - 1);
   const int start = grid_[size_t(gy) * gw_ + gx];
@@ -748,12 +750,13 @@ int Track::nearest(float x, float y) const {
   float bd = 1e30f;
   // the nearest is no farther than the start: a sample much farther than that has none nearer within
   // (the difference / the longest gap) of it, so those are stepped over. The answer is the full scan's
-  const float far = std::hypot(c_[start].p.x - x, c_[start].p.y - y) + 0.01f;
+  const float far = std::hypot(at_[start][0] - x, at_[start][1] - y) + 0.01f, far2 = far * far;
   for (int k = -40; k <= 40; ++k) {
-    const int i = (start + k + m) % m;
-    const float d = (c_[i].p.x - x) * (c_[i].p.x - x) + (c_[i].p.y - y) * (c_[i].p.y - y);
+    int i = start + k;
+    if (i < 0) i += m; else if (i >= m) i -= m;
+    const float dx = at_[i][0] - x, dy = at_[i][1] - y, d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = i; }
-    if (d > far * far) k += int((std::sqrt(d) - far) / step_);
+    if (d > far2) k += int((std::sqrt(d) - far) / step_);
   }
   return best;
 }
