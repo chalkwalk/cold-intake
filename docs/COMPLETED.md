@@ -2,6 +2,15 @@
 
 Done roadmap items and what they found, newest first.
 
+## Controls and the first minutes (2026-12-31)
+
+- **W A S D** is a layout of its own (gears on E and Q) beside the arrows (gears on A and Z). Nobody chooses: the last driving key pressed says it (`Bindings::meant`). W and S had driven with the arrows' set, where A shifts up and D did nothing.
+- **Starting again** in a race is held for a second, and begins the race again: a tap threw it away, and left a time trial without the others. The time of day, the weather and the oil are not changed in a race.
+- **The mouse's wheel** is straight again whenever the car is put back or starts again; it had stayed turned. Its reach (three) and a self-centring (off, light, firm: priors) are settings, for the owner to drive with.
+- Settings in the pause menu; volume (kept), full screen (F11), km/h or mph (by the player's country at first), all the keys on F1 and a short line at the start, clear of the map. A gamepad's D-pad up dips the lamps.
+- Quick play is always a race (not the Quarry alone), and in a race on a circuit the others have the track setup if the player has: they had the stock one, 2 to 3 % slower.
+- The lights at the start are one small row: the gantry's own can be seen.
+
 ## The processor's work (2026-12-31)
 
 - Found by sampling the main thread in races on the PN50. A tyre's peak slip was searched for in forty steps each time the ground changed, 42 % of the main thread on gravel; it is solved now (`Tyre.cpp`), within 0.33 % of the slip searched for and no less grip. Seven opponents' physics on the Forest stage: 6.8 to 2.1 ms for each 16.7 ms of racing, on tarmac 1.65 to 1.45. The people beside the track each asked the road which way they face at every step: once now, and each car's path is worked out once for all of them (three times quicker, every place and pose the same to the bit). Where everyone is on the track is looked up every 5 ms, as was meant, not every 1. Laps and medals moved by 0.05 % on average.

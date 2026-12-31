@@ -5,25 +5,33 @@ title: Driving
 
 # Driving
 
+| | Arrows | W A S D | Gamepad |
+|---|---|---|---|
+| Steer | Left, Right | A, D | left stick |
+| Throttle, brake | Up, Down | W, S | triggers |
+| Gear up, down | A, Z | E, Q | shoulder buttons |
+
+Press an arrow, or W, S or D, and the game knows which of the two you drive with. The rest is the same with both:
+
 | | Keys | Gamepad |
 |---|---|---|
-| Steer | Left, Right | left stick |
-| Throttle, brake | Up, Down (or W, S) | triggers |
-| Gear up, down | A, Z | shoulder buttons |
 | Handbrake | Space | bottom button |
 | Clutch | hold left Shift | hold the left stick in |
 | Next view | C | top button |
 | Look back | hold B, or Tab | hold the right stick in |
 | Back on the track | R | Back |
-| Start again from the lights | G | left button |
+| Start again from the lights (in a race: hold it for a second) | G, or Enter | left button |
 | Pause | Esc | Start |
 | Take a photo | F, or F3 | in the pause menu |
-| Dip the headlamps | J | |
+| Dip the headlamps | J | D-pad up |
+| The whole screen, or a window | F11, or Alt and Enter | |
 | Traction control, stability control | T, Y | |
 
 These are the keys as they come. **To choose your own**, press **M** in the menu, or open Settings and choose **Keys**. Mark a place in the table, press Enter, then the key, or the gamepad's button, stick or trigger. A key does one thing:
 given to something else, it leaves what had it. Delete empties a place, and the last row puts everything back. The two rows before it are for a gamepad's stick: how much of its way does nothing, and how soft it is about the middle. Escape, and a gamepad's
 Start, always pause.
+
+**Settings** are in the pause menu as well as the main one: volume, graphics, speeds in mph or km/h, and the helps below.
 
 ## Views
 
@@ -43,7 +51,7 @@ The first time you play, the line and the gears are on. The menu says which of t
 
 **Reverse** is one gear below neutral, once you have nearly stopped.
 
-**A mouse** can steer (in the menu, under Settings, Controls): left button to go, right to stop, the scroll wheel for gears, the middle button for the handbrake. The steering stays where you put it; the small wheel under the lap timer shows where that is. Up and Down, or W and S, work the pedals too. Escape gives the pointer back.
+**A mouse** can steer (in the menu, under Settings, Controls): left button to go, right to stop, the scroll wheel for gears, the middle button for the handbrake. The steering stays where you put it; the small wheel under the lap timer shows where that is. Up and Down, or W and S, work the pedals too. Escape gives the pointer back. Under Settings, **Mouse's reach** is how far your hand goes for full lock, and **Self-centring** lets the wheel come back towards the middle as the car rolls, as a real one does. The wheel is straight again whenever you are put back on the track or start again.
 
 **Fine keys** (in the menu, under Controls; they have a table of their own keys, but the twelve strengths stay where they are) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight. **Mouse, pedals on QWER and ASDF** is both: the mouse steers, the left hand has the four strengths of throttle and brake, and the mouse buttons change gear (left up, right down; the wheel, T and G too).
 

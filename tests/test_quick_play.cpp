@@ -25,7 +25,8 @@ TEST_CASE("quick_play_puts_a_car_where_it_belongs_and_varies") {
     painted += q.livery;
   }
   CHECK(tracks.size() == easyTracks().size());
-  CHECK(cars.size() >= 7);
+  CHECK(cars.size() >= 6);
+  for (const EasyTrack& e : easyTracks()) CHECK(Track::layoutRaced(e.track));  // (a race, not a crawl over rocks alone)
   CHECK(colours.size() == paints().size());
   CHECK(painted > 60); CHECK(painted < 140);
 }

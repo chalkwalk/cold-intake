@@ -128,16 +128,16 @@ float offTheLights(FieldLevel l, uint32_t x) {
 }  // namespace
 
 void Field::setup(int n, FieldLevel level, const es::CarConfig& cfg, const std::string& preset, uint32_t seed,
-                  int playerSlot, int playerPaint) {
-  setup(std::vector<FieldLevel>(size_t(std::max(n, 0)), level), cfg, preset, seed, playerSlot, playerPaint);
+                  int playerSlot, int playerPaint, Setup players) {
+  setup(std::vector<FieldLevel>(size_t(std::max(n, 0)), level), cfg, preset, seed, playerSlot, playerPaint, players);
 }
 
 void Field::setup(const std::vector<FieldLevel>& levels, const es::CarConfig& cfg, const std::string& preset, uint32_t seed,
-                  int playerSlot, int playerPaint) {
+                  int playerSlot, int playerPaint, Setup players) {
   racers_.clear();
   timed_ = false;
   sinceGo_ = -1;
-  const RaceCarSpec spec = withSetup(raceSpecFor(preset), aiSetupFor(track_), track_.cover());
+  const RaceCarSpec spec = withSetup(raceSpecFor(preset), aiSetupFor(track_, players), track_.cover());
   // each driver's own line, mixed from the two found once for the car
   const DriverSkill apexSkill = [] { DriverSkill k; k.line = 1.f; return k; }();
   auto apexLine = std::async(kApart, [&] { return driverLine(track_, spec, apexSkill); });

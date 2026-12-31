@@ -18,6 +18,11 @@ DialScale speedScaleMph(float topMs) {
   return {0.f, std::ceil(1.05f * mph / step) * step, step, 0.5f * step};
 }
 
+DialScale speedScaleKmh(float topMs) {
+  const float top = 1.05f * std::max(topMs, 10.f) * kKmhPerMs, step = top > 320.f ? 50.f : top > 200.f ? 40.f : 20.f;
+  return {0.f, std::ceil(top / step) * step, step, 0.5f * step};
+}
+
 DialScale powerScaleKw(float peakW) {
   const float kw = std::max(peakW, 1e4f) / 1000.f;
   const float step = kw > 300.f ? 100.f : kw > 120.f ? 50.f : 20.f;

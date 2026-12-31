@@ -88,6 +88,7 @@ class Game {
   bool handicap() const { return handicap_; }
   bool mixed() const { return mixed_; }  // one driver of each level
   bool racing() const { return field_.active(); }
+  int placed() const { return placed_; }  // how often the car was put somewhere (back on the track, at the start): what steers it begins straight again
   // on a stage in rally trim, against the clock: that is competition too, and the car wears its number and paint
   bool competing() const { return racing() || (track_.kind() == TrackKind::Rally && !track_.trail() && car_->spec().lampPod); }
   const Field& field() const { return field_; }
@@ -323,6 +324,8 @@ class Game {
   float clutchPedal_ = 0.f;  // 1: down
   int regen_ = 2;
   float accum_ = 0, driverSteer_ = 0;
+  int placed_ = 0;
+  Setup setup_ = Setup::Stock;  // the player's
   CameraMode cam_ = CameraMode::Chase;
   TvDirector tv_;
   bool lookBack_ = false;

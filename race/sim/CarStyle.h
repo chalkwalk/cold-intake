@@ -56,5 +56,6 @@ RaceCarSpec withSetup(RaceCarSpec, Setup, Cover cover = Cover::Gravel);
 es::ExhaustSpec withSetup(es::ExhaustSpec, Setup);
 // the setup the computer drivers bring to a track: Rally on a stage, else Stock
 Setup aiSetupFor(const Track&);
+Setup aiSetupFor(const Track&, Setup players);  // in a race of one kind of car: on a circuit, the track setup against the track setup
 
 }  // namespace race

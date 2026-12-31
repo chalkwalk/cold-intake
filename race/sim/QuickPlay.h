@@ -25,7 +25,6 @@ inline const std::vector<EasyTrack>& easyTracks() {
       {1, Setup::Track, {"i4_na", "i6", "v6_60", "single", "flat4_turbo_unequal"}},  // the Downs
       {2, Setup::Track, {"i4_na", "i6", "single", "vtwin", "flat4_turbo_unequal"}},  // the club circuit
       {5, Setup::Track, {"v8_crossplane", "v6_60", "i6"}},                           // the speedway
-      {8, Setup::Stock, {"i6_pushrod"}},                                             // the quarry: slow, in low gears
   };
   return t;
 }

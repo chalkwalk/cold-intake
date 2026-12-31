@@ -18,6 +18,7 @@ float approach(float x, float target, float step) { return x + clampf(target - x
 
 Game::Game(const es::CarConfig& cfg, std::string name, int trackIndex, Setup setup, float pressureAdjF, float pressureAdjR)
     : track_(Track::layout(trackIndex)), cfg_(cfg), name_(std::move(name)), style_(carStyleFor(name_)), lap_(track_.length(), 3, track_.finish()), water_(track_), line_(track_), rubber_(track_, line_) {
+  setup_ = setup;
   track_.setObstacles(obstaclesFor(trackIndex));
   loaded("game: circuit, line, water");
   people_ = People(track_, trackIndex);
@@ -284,8 +285,8 @@ void Game::startRace(int n, int level, int laps, uint32_t seed, int playerPaint)
   if (mixed) n = int(mixedLevels(grid).size());
   const char* place = std::getenv("ES_GRID");
   const int slot = place ? std::clamp(std::atoi(place), 0, n) : n;
-  if (mixed) field_.setup(mixedLevels(grid), cfg_, name_, seed, slot, playerPaint);
-  else field_.setup(n, FieldLevel(std::clamp(level, 0, kFieldLevels - 1)), cfg_, name_, seed, slot, playerPaint);
+  if (mixed) field_.setup(mixedLevels(grid), cfg_, name_, seed, slot, playerPaint, setup_);
+  else field_.setup(n, FieldLevel(std::clamp(level, 0, kFieldLevels - 1)), cfg_, name_, seed, slot, playerPaint, setup_);
   for (const Racer& r : field_.racers()) r.car->setRuts(&ruts_);
   mixed_ = mixed;
   field_.giveNumbers(seed, number_);
@@ -370,6 +371,8 @@ int Game::playerLap() const {
 
 void Game::placeAt(float s) {
   start_.cancel();
+  driverSteer_ = 0.f; fine_ = {};  // (put down with the wheel straight and the feet off)
+  ++placed_;
   car_->reset(track_.centre(s), track_.heading(s));
   if (zones_) zones_->reset();
   gearWanted_ = 0;

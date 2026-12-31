@@ -217,7 +217,7 @@ void Hud::dials(const Game& g, const es::Meters& m) {
   const RaceCar& car = g.car();
   const float k = k_, W = ImGui::GetIO().DisplaySize.x, r = 100.f * k;
   const float down = W < 1170.f * k ? 104.f * k : 0.f;  // (a telephone held upright: under the lap timer, which reaches as far)
-  Dial speed{{W - 116.f * k, 114.f * k + down}, r, k, speedScaleMph(car.topSpeedMs())};
+  Dial speed{{W - 116.f * k, 114.f * k + down}, r, k, speedScale(car.topSpeedMs(), kmh_)};
   Dial left{{W - 312.f * k, 114.f * k + down}, r, k, {}};
   char b[32];
   auto lower = [&](const Dial& d, const char* figure, const char* what, float size = 38.f) {
@@ -240,10 +240,10 @@ void Hud::dials(const Game& g, const es::Meters& m) {
     needle(left, std::max(car.engineRpm(), 0.f) / 1000.f);
   }
   dialFace(speed, small_, 1e9f, 1e9f);
-  const float mph = std::fabs(car.speedMs()) * 2.23694f;
-  std::snprintf(b, sizeof b, "%.0f", mph);
-  lower(speed, b, "MPH");
-  needle(speed, mph);
+  const float reads = speedRead(std::fabs(car.speedMs()), kmh_);
+  std::snprintf(b, sizeof b, "%.0f", reads);
+  lower(speed, b, kmh_ ? "KM/H" : "MPH");
+  needle(speed, reads);
   lights(g, m, W - 18.f * k, 226.f * k + down);
 }
 
@@ -253,10 +253,10 @@ void Hud::cockpit(const Game& g) {
   const ImVec2 q[4] = {{W - 200.f * k, 0.f}, {W - 20.f * k, 0.f}, {W - 34.f * k, 58.f * k}, {W - 186.f * k, 58.f * k}};
   dl()->AddConvexPolyFilled(q, 4, plate(0.78f));
   char b[32];
-  std::snprintf(b, sizeof b, "%.0f", std::fabs(g.car().speedMs()) * 2.23694f);
+  std::snprintf(b, sizeof b, "%.0f", speedRead(std::fabs(g.car().speedMs()), kmh_));
   text(big_, 38.f * k, {W - 154.f * k, 29.f * k}, kInk, gearText(g.car()).c_str(), 0.5f);
   text(mid_, 28.f * k, {W - 76.f * k, 29.f * k}, kInk, b, 1.f);
-  text(small_, 12.f * k, {W - 70.f * k, 34.f * k}, kDim, "MPH");
+  text(small_, 12.f * k, {W - 70.f * k, 34.f * k}, kDim, kmh_ ? "KM/H" : "MPH");
 }
 
 // the warning lights, from the right: dim while a system stands by, lit while it works
@@ -478,18 +478,17 @@ void Hud::notices(const Game& g) {
   char b[64];
   const StartLights& sl = g.start();
   if (sl.holding()) {
-    // five pairs of red lamps, lit one by one; they go out for the start
-    const float r = 22.f * k, w = 2.6f * r * 4.f + 2.f * r;
-    dl()->AddRectFilled({cx - 0.5f * w - 14.f * k, y}, {cx + 0.5f * w + 14.f * k, y + 4.3f * r + 28.f * k}, plate(0.85f), 8.f * k);
+    // five red lamps, lit one by one; they go out for the start
+    const float r = 11.f * k, w = 2.6f * r * 4.f + 2.f * r;  // (small: the gantry's own are lit too, and the cars ahead are to be seen)
+    dl()->AddRectFilled({cx - 0.5f * w - 14.f * k, y}, {cx + 0.5f * w + 14.f * k, y + 2.f * r + 14.f * k}, plate(0.85f), 8.f * k);
     for (int i = 0; i < 5; ++i)
-      for (int row = 0; row < 2; ++row)
-        dl()->AddCircleFilled({cx - 0.5f * w + r + float(i) * 2.6f * r, y + 14.f * k + r + float(row) * 2.3f * r}, r,
-                              i < sl.lights() ? IM_COL32(235, 25, 20, 255) : IM_COL32(40, 12, 12, 255), 36);
-    y += 4.3f * r + 36.f * k;
+      dl()->AddCircleFilled({cx - 0.5f * w + r + float(i) * 2.6f * r, y + 7.f * k + r}, r,
+                            i < sl.lights() ? IM_COL32(235, 25, 20, 255) : IM_COL32(40, 12, 12, 255), 36);
+    y += 2.f * r + 22.f * k;
   } else if (sl.phase() != StartPhase::None && sl.sinceGo() < (sl.zeroToSixty() > 0.f ? sl.zeroToSixty() + 5.f : 30.f)) {
     if (sl.reaction() >= 0.f) std::snprintf(b, sizeof b, "Reaction %.2f s", sl.reaction()); else std::snprintf(b, sizeof b, "GO");
     std::string sixty;
-    if (sl.zeroToSixty() > 0.f) { char c[32]; std::snprintf(c, sizeof c, "0-60 mph %.1f s", sl.zeroToSixty()); sixty = c; }
+    if (sl.zeroToSixty() > 0.f) { char c[32]; std::snprintf(c, sizeof c, kmh_ ? "0-97 km/h %.1f s" : "0-60 mph %.1f s", sl.zeroToSixty()); sixty = c; }
     board(b, kInk, sixty, kInk, nullptr);
   }
   if (g.racing() && g.handicap() && g.raceClock() < g.playerRelease()) {
@@ -979,13 +978,20 @@ void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
   taps_.clear();
   dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(8, 9, 11, 120));
-  const float w = std::min(340.f * u, W - 32.f), h = 54.f * u, gap = 8.f * u, x = 0.5f * (W - w);
+  const bool values = std::any_of(rows.begin(), rows.end(), [](const MenuChoice& c) { return !c.value.empty(); });  // (the settings: more of them, and wider)
+  const float w = std::min((values ? 640.f : 340.f) * u, W - 32.f), h = (values ? 32.f : 54.f) * u, gap = (values ? 4.f : 8.f) * u, x = 0.5f * (W - w);
   float y = 0.5f * (H - float(rows.size()) * (h + gap)) + 20.f * u;
-  text(big_, 34.f * u, {0.5f * W, y - 34.f * u}, kInk, "PAUSED", 0.5f, true);
+  text(big_, 34.f * u, {0.5f * W, y - 34.f * u}, kInk, values ? "SETTINGS" : "PAUSED", 0.5f, true);
   for (size_t i = 0; i < rows.size(); ++i, y += h + gap) {
     const bool on = int(i) == sel;
     dl()->AddRectFilled({x, y}, {x + w, y + h}, on ? kAmber : plate(0.85f), 6.f * u);
-    text(mid_, 19.f * u, {0.5f * W, y + 0.5f * h}, on ? IM_COL32(20, 20, 22, 255) : kInk, rows[i].name.c_str(), 0.5f);
+    const ImU32 ink = on ? IM_COL32(20, 20, 22, 255) : kInk;
+    if (values && !rows[i].value.empty()) {
+      text(mid_, 16.f * u, {x + 14.f * u, y + 0.5f * h}, ink, rows[i].name.c_str());
+      dl()->PushClipRect({x + 170.f * u, y}, {x + w - 8.f * u, y + h}, true);
+      text(mid_, 16.f * u, {x + 170.f * u, y + 0.5f * h}, ink, rows[i].value.c_str());
+      dl()->PopClipRect();
+    } else text(mid_, (values ? 16.f : 19.f) * u, {0.5f * W, y + 0.5f * h}, ink, rows[i].name.c_str(), 0.5f);
     MenuTap t;
     t.key = rows[i].key;
     t.row = int(i);

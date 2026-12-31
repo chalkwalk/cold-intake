@@ -25,3 +25,25 @@ TEST_CASE("a_wider_window_asks_the_same_of_the_hand") {
   b.moved(384.f, 3840.f);
   CHECK(a.steer() == doctest::Approx(b.steer()));
 }
+
+TEST_CASE("asked_to_the_wheel_comes_back_as_the_car_rolls") {
+  MouseSteer m;
+  m.moved(0.5f * MouseSteer::kReach * 1920.f, 1920.f);
+  for (int i = 0; i < 60; ++i) m.settle(1.f / 60.f, 40.f);
+  CHECK(m.at() == doctest::Approx(0.5f));  // (off: it stays)
+  m.centring = 2;
+  for (int i = 0; i < 60; ++i) m.settle(1.f / 60.f, 0.f);
+  CHECK(m.at() == doctest::Approx(0.5f));  // (standing still nothing turns it)
+  MouseSteer coarse = m;
+  for (int i = 0; i < 60; ++i) m.settle(1.f / 60.f, 40.f);
+  for (int i = 0; i < 20; ++i) coarse.settle(1.f / 20.f, 40.f);
+  CHECK(m.at() > 0.05f); CHECK(m.at() < 0.2f);
+  CHECK(coarse.at() == doctest::Approx(m.at()).epsilon(0.001));  // whatever the frame rate
+}
+
+TEST_CASE("a_short_reach_asks_less_of_the_hand") {
+  MouseSteer a, b;
+  b.reach = 0;
+  a.moved(100.f, 1920.f); b.moved(100.f, 1920.f);
+  CHECK(b.at() > 1.3f * a.at());
+}

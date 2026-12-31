@@ -61,6 +61,7 @@ class Hud {
   void draw(const Game&, const es::Meters&);
   float scale() const { return k_; }
   // a mouse steers: a small steering wheel, turned as the car's own is, and under it where the mouse is, -1 left .. 1 right
+  void setKmh(bool on) { kmh_ = on; }
   void setWheel(bool on, float at) { wheel_ = on; wheelAt_ = at; }
   void setMainBeam(bool on) { mainBeam_ = on; }
   ImFont* face() const { return small_; }
@@ -69,6 +70,7 @@ class Hud {
   bool mainBeam_ = false;
   bool wheel_ = false;
   float wheelAt_ = 0.f;
+  bool kmh_ = false;
   float underTimer() const { return wheel_ ? 92.f * k_ : 0.f; }  // what it takes of the middle: the notes and notices move down
   void wheel(const Game&);
   void dials(const Game&, const es::Meters&);

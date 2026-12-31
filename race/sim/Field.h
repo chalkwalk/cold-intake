@@ -99,10 +99,10 @@ class Field {
   explicit Field(const Track& t) : track_(t) {}
   // n computer cars; the player starts in slot playerSlot (0 is pole)
   void setup(int n, FieldLevel, const es::CarConfig&, const std::string& preset, uint32_t seed, int playerSlot,
-             int playerPaint);
+             int playerPaint, Setup players = Setup::Stock);  // (players: their setup, which aiSetupFor answers)
   // the same with a level for each car, in grid order
   void setup(const std::vector<FieldLevel>&, const es::CarConfig&, const std::string& preset, uint32_t seed,
-             int playerSlot, int playerPaint);
+             int playerSlot, int playerPaint, Setup players = Setup::Stock);
   void clear() { racers_.clear(); timed_ = false; }
   // damage on or off for every car in the field (the menu's choice)
   void setDamage(bool on) { damage_ = on; }

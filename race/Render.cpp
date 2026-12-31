@@ -8706,7 +8706,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
   if (!depthOnly) glVertexAttrib2f(6, 0.f, 0.f);
   if (style_.body == "formula" && !ghost && !farCar_ && !depthOnly) {
     wheelScreenVerts_.clear();
-    wheelScreen(car.gear(), std::fabs(car.speedMs()) * 2.23694f, std::max(car.engineRpm(), 0.f), car.redlineRpm(), wheelScreenVerts_);
+    wheelScreen(car.gear(), speedRead(std::fabs(car.speedMs()), kmh_), std::max(car.engineRpm(), 0.f), car.redlineRpm(), wheelScreenVerts_, kmh_ ? "km/h" : "mph");
     uploadLive(wheelScreen_, wheelScreenVerts_, 1.3f);  // (lit as the cabin's parts are)
     drawMesh(wheelScreen_, vp, B * Mat4::translate(style_.steeringWheel) * rotAxis({0, 1, 0}, kWheelTilt) * rotAxis({1, 0, 0}, -handwheelTurn(car)), {1, 1, 1}, alpha);
   }
@@ -8716,7 +8716,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
     const bool ev = car.electric();
     const DialScale left = ev ? powerScaleKw(car.peakPowerW()) : rpmScale(car.redlineRpm());
     const float reads = ghost ? 0.f : ev ? car.battery().powerW() / 1000.f : std::max(car.engineRpm(), 0.f) / 1000.f;
-    const float deg[2] = {dialAngle(left, reads), dialAngle(speedScaleMph(car.topSpeedMs()), ghost ? 0.f : std::fabs(car.speedMs()) * 2.23694f)};
+    const float deg[2] = {dialAngle(left, reads), dialAngle(speedScale(car.topSpeedMs(), kmh_), ghost ? 0.f : speedRead(std::fabs(car.speedMs()), kmh_))};
     for (int i = 0; i < 2; ++i)
       draw("needle", B * Mat4::translate(dials_[i]) * rotAxis({1, 0, 0}, std::clamp(deg[i], -128.f, 132.f) * 0.0174533f) *
                          Mat4::scale({1.f, dialSize_[i] / 0.055f, dialSize_[i] / 0.055f}));  // (the needle is drawn for a 55 mm dial)
@@ -9134,14 +9134,14 @@ void Renderer::uploadLive(Mesh& m, const std::vector<float>& verts, float lit) {
 
 const Renderer::Mesh& Renderer::dialFacesOf(const RaceCar& car) {
   const bool ev = car.electric();
-  const DialScale speed = speedScaleMph(car.topSpeedMs()), left = ev ? powerScaleKw(car.peakPowerW()) : rpmScale(car.redlineRpm());
+  const DialScale speed = speedScale(car.topSpeedMs(), kmh_), left = ev ? powerScaleKw(car.peakPowerW()) : rpmScale(car.redlineRpm());
   char key[96];
-  std::snprintf(key, sizeof key, "%s %d %.2f %.0f %.0f", style_.model.c_str(), int(ev), ev ? 0.f : car.redlineRpm() / 1000.f, left.hi, speed.hi);
+  std::snprintf(key, sizeof key, "%s %d %d %.2f %.0f %.0f", style_.model.c_str(), int(ev), int(kmh_), ev ? 0.f : car.redlineRpm() / 1000.f, left.hi, speed.hi);
   const auto [it, fresh] = dialFaces_.try_emplace(key);
   if (fresh) {
     std::vector<float> v;
     dialFace(left, ev ? 1e9f : car.redlineRpm() / 1000.f, ev ? "kW" : "x1000", dials_[0], dialSize_[0], v);
-    dialFace(speed, 1e9f, "mph", dials_[1], dialSize_[1], v);
+    dialFace(speed, 1e9f, kmh_ ? "km/h" : "mph", dials_[1], dialSize_[1], v);
     uploadLive(it->second, v, 1.3f);  // (lit as the cabin's parts are)
   }
   return it->second;

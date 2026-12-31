@@ -31,7 +31,9 @@ TEST_CASE("every_cars_dials_fit_it") {
     CHECK(v.hi >= mph); CHECK(v.hi < 1.5f * mph);
     CHECK(r.hi >= k + 0.39f); CHECK(r.hi < 1.5f * k + 1.f);
     CHECK(p.lo < 0.f); CHECK(p.hi > car.peakPowerW() / 1000.f);
-    for (const DialScale& d : {v, r, p}) {
+    const DialScale w = speedScaleKmh(car.topSpeedMs());
+    CHECK(w.hi >= 3.6f * car.topSpeedMs()); CHECK(w.hi < 1.5f * 3.6f * car.topSpeedMs());
+    for (const DialScale& d : {v, w, r, p}) {
       const float labels = (d.hi - d.lo) / d.step;
       CHECK(std::fabs(labels - std::round(labels)) < 1e-3f);
       CHECK(labels >= 3.f); CHECK(labels <= 13.f);

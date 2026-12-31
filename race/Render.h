@@ -130,6 +130,7 @@ class Renderer {
   void setPaint(int index);
   void setDazed(float k) { dazed_ = k; }  // the driver's sight after a blow: 0 clear .. 1 (Daze.h)
   void setMotionBlur(bool on) { move_.on = on; }
+  void setKmh(bool on) { kmh_ = on; }  // what the cars' own dials read in
   // a photograph of a world standing still: blurred, if at all, by the speeds the cars had, the camera swung along with the player's
   // photo mode, and how the camera was held while what moves was blurred: still, turned after the car, or carried along beside it
   enum class Held { Still, Turned, Carried };
@@ -537,6 +538,7 @@ class Renderer {
   Mesh upload(const std::vector<float>& v);  // pos3 nrm3 col3 uv2 mat1 per vertex
   Mesh airbag_;            // the player's, while it has fired (count 0: it has not)
   std::vector<float> airbagCloth_;
+  bool kmh_ = false;
   std::map<std::string, Mesh> dialFaces_;  // what is printed on each car's two dials, by its model and scales
   const Mesh& dialFacesOf(const RaceCar&);
   Mesh wheelScreen_;  // the single-seater's, as it reads now

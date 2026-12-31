@@ -480,6 +480,7 @@ es::ExhaustSpec withSetup(es::ExhaustSpec x, Setup set) {
   return x;
 }
 
+Setup aiSetupFor(const Track& t, Setup players) { return t.kind() != TrackKind::Rally && players == Setup::Track ? players : aiSetupFor(t); }
 Setup aiSetupFor(const Track& t) { return t.kind() == TrackKind::Rally ? Setup::Rally : Setup::Stock; }
 
 }  // namespace race

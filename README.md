@@ -36,8 +36,8 @@ will do; the settings page has a lighter picture.
 
 | | Keys | Gamepad |
 |---|---|---|
-| Steer, throttle, brake | arrows, or W A S D's W and S | stick, triggers |
-| Gears | A up, Z down (past neutral: reverse) | shoulder buttons |
+| Steer, throttle, brake | arrows, or W A S D | stick, triggers |
+| Gears | A up, Z down; with W A S D: E up, Q down (past neutral: reverse) | shoulder buttons |
 | Handbrake | Space | bottom button |
 | View; look back | C; hold B, or Tab | top button; hold the right stick in |
 | Put the car back | R | Back |

@@ -33,6 +33,7 @@ Letter letter(char c) {
     case '7': return {{{{0.f, 1.f}, {0.56f, 1.f}, {0.18f, 0.f}}}, 0.56f};
     case '8': return {{arc(0.29f, 0.765f, 0.24f, 0.235f, 0.f, 360.f), arc(0.29f, 0.265f, 0.29f, 0.265f, 0.f, 360.f)}, 0.58f};
     case '9': return {{arc(0.29f, 0.69f, 0.29f, 0.31f, 0.f, 360.f), {{0.58f, 0.67f}, {0.53f, 0.38f}, {0.39f, 0.14f}, {0.16f, 0.f}}}, 0.58f};
+    case '/': return {{{{0.f, -0.1f}, {0.36f, 1.05f}}}, 0.36f};
     case '-': return {{{{0.04f, 0.45f}, {0.40f, 0.45f}}}, 0.44f};
     case 'm': return {{{{0.f, 0.f}, {0.f, 0.68f}}, then(arc(0.19f, 0.49f, 0.19f, 0.19f, 180.f, 0.f), {0.38f, 0.f}),
                        then(arc(0.57f, 0.49f, 0.19f, 0.19f, 180.f, 0.f), {0.76f, 0.f})}, 0.76f};
@@ -109,7 +110,7 @@ void dialFace(const DialScale& s, float redFrom, const char* unit, V3 at, float 
   ink.text(unit, {0.f, -0.45f * r}, 0.10f * r);
 }
 
-void wheelScreen(int gear, float mph, float rpm, float redline, std::vector<float>& verts) {
+void wheelScreen(int gear, float speed, float rpm, float redline, std::vector<float>& verts, const char* unit) {
   constexpr float W = kScreenHalfWide, H = kScreenHalfHigh;
   // the panel, dark but for what it shows, a rim of the model's own left round it
   const float w = W - 0.0015f, h = H - 0.0015f;
@@ -141,9 +142,9 @@ void wheelScreen(int gear, float mph, float rpm, float redline, std::vector<floa
   char b[16];
   std::snprintf(b, sizeof b, "%d", gear);
   ink.text(gear < 0 ? "R" : gear == 0 ? "N" : b, {0.f, -0.0045f}, 0.0200f);
-  std::snprintf(b, sizeof b, "%d", int(std::lround(std::clamp(mph, 0.f, 999.f))));
+  std::snprintf(b, sizeof b, "%d", int(std::lround(std::clamp(speed, 0.f, 999.f))));
   ink.text(b, {-0.0310f, -0.0010f}, 0.0105f);
-  ink.text("mph", {-0.0310f, -0.0128f}, 0.0040f);
+  ink.text(unit, {-0.0310f, -0.0128f}, 0.0040f);
   std::snprintf(b, sizeof b, "%.1f", double(std::clamp(rpm / 1000.f, 0.f, 99.f)));
   ink.text(b, {0.0310f, -0.0010f}, 0.0105f);
   ink.text("x1000", {0.0310f, -0.0128f}, 0.0040f);
