@@ -501,6 +501,23 @@ void Hud::notices(const Game& g) {
   else if (g.car().drowned()) board("The engine has drawn in water", kRed, "", 0, g.car().spec().winchN > 0.f ? "it starts again once its intake is clear for a while; the winch still pulls (I)" : "it starts again once its intake is clear for a while");
   if (g.noReverse()) board("Brake to a stop for reverse", kInk, "", 0, nullptr);
   if (g.noTree()) board("No tree in reach", kInk, "", 0, "the winch needs one ahead, within 28 m");
+  if (const float on = g.yellowFlag(); on > 0.f) {
+    std::snprintf(b, sizeof b, "a car has stopped %.0f m ahead", 10.f * std::ceil(0.1f * on));
+    board("YELLOW FLAG", kAmber, "", 0, b);
+  }
+  // a car beside the player's, which no view ahead shows
+  if (const int sides = g.racing() ? g.field().beside(g.car()) : 0; sides) {
+    const ImVec2 all = ImGui::GetIO().DisplaySize;
+    for (int side : {1, 2}) {
+      if (!(sides & side)) continue;
+      const float d = side == 1 ? -1.f : 1.f, x = 0.5f * all.x + d * std::min(0.30f * all.x, 420.f * k), m = 0.56f * all.y, h = 34.f * k;
+      for (int i = 0; i < 2; ++i) {
+        const float x0 = x + d * 13.f * k * float(i);
+        dl()->AddTriangleFilled({x0 + d * 22.f * k, m}, {x0, m - h}, {x0 + d * 9.f * k, m}, i ? kAmber : (kAmber & 0x00ffffff) | 0x90000000);
+        dl()->AddTriangleFilled({x0 + d * 22.f * k, m}, {x0 + d * 9.f * k, m}, {x0, m + h}, i ? kAmber : (kAmber & 0x00ffffff) | 0x90000000);
+      }
+    }
+  }
   if (g.blueFlag()) board("BLUE FLAG", kBlue, "", 0, "a car a lap ahead is behind you: let it by");
   if (g.car().spec().drift) {
     using End = DriftScore::End;
@@ -757,7 +774,7 @@ void Hud::menu(const std::string& heading, const std::vector<MenuCar>& cars, int
       const float mid = y + 0.5f * (h - 2.f * k);
       dl()->AddRectFilled({x, y}, {x + w, y + h - 2.f * k}, plate(on ? 0.94f : 0.82f));
       text(small_, 13.5f * k, {x + 14.f * k, mid}, on ? kAmber : kInk, cars[i].title.c_str());
-      text(small_, 12.f * k, {x + 350.f * k, mid}, kDim, cars[i].desc.c_str());
+      text(small_, 12.f * k, {x + 262.f * k, mid}, kDim, cars[i].desc.c_str());
       text(small_, 13.5f * k, {x + w - 10.f * k, mid}, cars[i].best > 0.f ? kInk : kDim, cars[i].best > 0.f ? shortTime(cars[i].best).c_str() : "-:--.--", 1.f);
       if (cars[i].medal != Medal::None) disc({x + w - 84.f * k, mid}, 5.f * k, cars[i].medal);
       MenuTap t;
@@ -974,14 +991,17 @@ void Hud::bindings(const char* title, const std::vector<BindRow>& rows, int row,
   text(small_, 14.f * k, {x + bw + 20.f * k, by + 18.f * k}, said.empty() ? kInk : kAmber, line.c_str());
 }
 
-void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
+void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel, const std::string& title, const std::vector<std::string>& lines) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
   taps_.clear();
   dl()->AddRectFilled({0, 0}, {W, H}, IM_COL32(8, 9, 11, 120));
   const bool values = std::any_of(rows.begin(), rows.end(), [](const MenuChoice& c) { return !c.value.empty(); });  // (the settings: more of them, and wider)
   const float w = std::min((values ? 640.f : 340.f) * u, W - 32.f), h = (values ? 32.f : 54.f) * u, gap = (values ? 4.f : 8.f) * u, x = 0.5f * (W - w);
-  float y = 0.5f * (H - float(rows.size()) * (h + gap)) + 20.f * u;
-  text(big_, 34.f * u, {0.5f * W, y - 34.f * u}, kInk, values ? "SETTINGS" : "PAUSED", 0.5f, true);
+  const float said = values ? 0.f : 24.f * u * float(lines.size());
+  float y = 0.5f * (H - float(rows.size()) * (h + gap) + said) + 20.f * u;
+  text(big_, 34.f * u, {0.5f * W, y - said - 34.f * u}, kInk, values ? "SETTINGS" : title.empty() ? "PAUSED" : title.c_str(), 0.5f, true);
+  if (!values)
+    for (size_t i = 0; i < lines.size(); ++i) text(mid_, 17.f * u, {0.5f * W, y - said - 2.f * u + 24.f * u * float(i)}, kInk, lines[i].c_str(), 0.5f, true);
   for (size_t i = 0; i < rows.size(); ++i, y += h + gap) {
     const bool on = int(i) == sel;
     dl()->AddRectFilled({x, y}, {x + w, y + h}, on ? kAmber : plate(0.85f), 6.f * u);

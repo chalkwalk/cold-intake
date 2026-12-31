@@ -277,14 +277,14 @@ void Game::raceTimer() {
   lap_ = LapTimer(track_.length());
 }
 
-void Game::startRace(int n, int level, int laps, uint32_t seed, int playerPaint) {
-  newTape([=](Game& g) { g.startRace(n, level, laps, seed, playerPaint); });
+void Game::startRace(int n, int level, int laps, uint32_t seed, int playerPaint, int wanted) {
+  newTape([=](Game& g) { g.startRace(n, level, laps, seed, playerPaint, wanted); });
   // the back of the grid (ES_GRID: another place on it, a check aid)
   const bool mixed = level >= kFieldLevels;
   const MixedGrid grid = MixedGrid(std::clamp(level - kFieldLevels, 0, 2));
   if (mixed) n = int(mixedLevels(grid).size());
   const char* place = std::getenv("ES_GRID");
-  const int slot = place ? std::clamp(std::atoi(place), 0, n) : n;
+  const int slot = place ? std::clamp(std::atoi(place), 0, n) : wanted >= 0 ? std::min(wanted, n) : n;
   if (mixed) field_.setup(mixedLevels(grid), cfg_, name_, seed, slot, playerPaint, setup_);
   else field_.setup(n, FieldLevel(std::clamp(level, 0, kFieldLevels - 1)), cfg_, name_, seed, slot, playerPaint, setup_);
   for (const Racer& r : field_.racers()) r.car->setRuts(&ruts_);

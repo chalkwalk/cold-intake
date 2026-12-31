@@ -17,6 +17,7 @@
 #include "vehicle/RaceCar.h"
 #include "Skids.h"
 #include "Debris.h"
+#include "DialFace.h"
 #include "DustPlume.h"
 #include "Parts.h"
 #include "People.h"
@@ -30,6 +31,7 @@
 #include "TrackWater.h"
 #include "Terrain.h"
 #include "Track.h"
+#include "NumberPlate.h"
 #include "WetGlass.h"
 #include "GlassCrumbs.h"
 #include "GroundLight.h"
@@ -522,6 +524,8 @@ class Renderer {
     Box3 mirrorIn, mirrorDoor;  // the interior mirror's extent, and the left door mirror head's
     std::vector<V3> pod;  // the night stage's lamps (none on an open-wheeler)
     std::vector<V3> taillamps;
+    PlateText plate;  // where its registration is (NumberPlate.h), and those made so far
+    std::map<uint32_t, Mesh> plates;
   };
   CarStyle coming_;  // the car asked for, if its model has yet to come
   bool carComing_ = false;
@@ -542,6 +546,7 @@ class Renderer {
   std::map<std::string, LiveryLook> liveries_;
   GlyphSheet glyphs_;
   int number_ = 0;
+  uint32_t plateKey_ = 0;  // whose registration the cars drawn next have
   const char* paintName_ = "";
   int uStrip_ = -1, uGlove_ = -1, uLivery_ = -1, uBand_ = -1, uBandCol_ = -1, uLiveryPart_ = -1, uLiveryTex_ = -1, uBandTop_ = -1, uUnder_ = -1, uSoil_ = -1, uGrime_ = -1, uTide_ = -1, uGrit_ = -1, uKeepShade_ = -1;
   float bandTop_[2] = {-1e3f, 1e3f};
@@ -559,6 +564,11 @@ class Renderer {
   bool kmh_ = false;
   std::map<std::string, Mesh> dialFaces_;  // what is printed on each car's two dials, by its model and scales
   const Mesh& dialFacesOf(const RaceCar&);
+  void drawScreen(const RaceCar&, const Mat4& vp, const Mat4& body, float alpha);
+  Mesh screenMap_, screenDot_;
+  std::map<int, Mesh> screenCharge_;  // by percent
+  CircuitMap screenMapOf_;
+  bool screenMapMade_ = false;
   Mesh wheelScreen_;  // the single-seater's, as it reads now
   std::vector<float> wheelScreenVerts_;
   const Windscreen* screen_ = nullptr;  // the active car's

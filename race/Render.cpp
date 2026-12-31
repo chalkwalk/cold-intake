@@ -629,9 +629,9 @@ vec3 skyAmbient(vec3 n) {
 // what a wet surface mirrors of what stands round it: the ray followed over the map of tops, in steps that grow; a rough
 // surface spreads the ray, so what it only nearly meets counts in part
 #ifdef KEEP
-vec3 standing(vec3 p, vec3 d, float rough, vec3 beyond) { return beyond; }  // (the ground's own: named here, it would be the other program's seventeenth texture)
+vec3 standing(vec3 p, vec3 d, float rough, vec3 beyond, float lamps) { return beyond; }  // (the ground's own: named here, it would be the other program's seventeenth texture)
 #else
-vec3 standing(vec3 p, vec3 d, float rough, vec3 beyond) {
+vec3 standing(vec3 p, vec3 d, float rough, vec3 beyond, float lamps) {
   float flat_ = max(length(d.xy), 1e-3), slope = d.z / flat_, t = 3.0, seen = 0.0;
   vec2 dir = d.xy / flat_;
   vec3 col = vec3(0.0);
@@ -679,7 +679,8 @@ vec3 standing(vec3 p, vec3 d, float rough, vec3 beyond) {
   vec3 sky = max(uSH[0] * 0.282095 + uSH[2] * (0.488603 * kZ) + uSH[6] * (0.315392 * (3.0 * kZ * kZ - 1.0))
                  - dir.y * (kI * (uSH[1] * 0.488603 + uSH[5] * (1.092548 * kZ))) - dir.x * (kI * (uSH[3] * 0.488603 + uSH[7] * (1.092548 * kZ)))
                  + dir.x * dir.y * (kI * kI * 1.092548) * uSH[4] + (dir.x * dir.x - dir.y * dir.y) * (kI * kI * 0.546274) * uSH[8], vec3(0.0));
-  vec3 lit = 0.62 * sky + 0.35 * max(kZ * sunDir.z - kI * dot(dir, sunDir.xy), 0.0) * uSunCol;
+  vec3 lit = 0.62 * sky + 0.35 * max(kZ * sunDir.z - kI * dot(dir, sunDir.xy), 0.0) * uSunCol
+           + vec3(0.35 * lamps);  // (the floodlights', as floodLight has them on a wall)
   return mix(beyond * (1.0 - seen) + col * lit, beams * lit, beam);
 }
 #endif
@@ -3233,7 +3234,7 @@ void main() {
       base = mix(base, vec3(0.50, 0.49, 0.46) * (0.8 + 0.3 * vnoise(w * 25.0)), dust * 0.85);
     }
   }
-  float wetRough = 1.0, puddle = 0.0, splash = 0.0;
+  float wetRough = 1.0, puddle = 0.0, splash = 0.0, ripples = 0.0;
   // how wet here: on the road its own water (the texture full = 1, a film
   // above it more), elsewhere the weather's
   float wetL = max(uWet, min(gBog, 1.0)), film = 0.0;
@@ -3254,7 +3255,7 @@ void main() {
     base *= mix(1.0, soak, wetL);
     if (glued > 0.0) { wetRough = mix(1.0, 0.55, wetL); n = normalize(mix(n, normalize(vNrm), 0.4 * glued * wetL)); }
     bool stage = mw == 9 && gPaved < 0.5;
-    if (gPaved >= 0.5 || mw == 0 || mw == 3 || (mw == 5 && uTrackKind != 2) || (stage && max(gMud, gLow) > 0.05)) {
+    if (gPaved >= 0.5 || mw == 0 || mw == 3 || (stage && max(gMud, gLow) > 0.05)) {
       // (on a stage, water stands where the mud is)
       puddle = stage ? smoothstep(0.92, 1.02, 0.5 * gMud + 0.9 * fbm(vec2(vUv.x / 2.2, vUv.y / 0.7) + 17.0) + 0.4 * (wetL - 1.0))
                      : mw == 0 ? 0.0 : smoothstep(0.66, 0.72, fbm(w * 0.11) + 0.45 * (wetL - 1.0) + 0.6 * film + 0.05 * vnoise(w * 3.0));
@@ -3263,7 +3264,7 @@ void main() {
         // on a road water stands in the shallow ruts the tyres press and the hollows between them, so its pools are long and narrow; their
         // edges run round the stones, and the taller stones of the rest break its film, matt among the shine (shapes: priors, after photographs)
         float hollow = 0.55 * fbm(vec2(vUv.x / 14.0, vUv.y / 1.1) + 3.0) + 0.45 * fbm(w * 0.11);
-        puddle = smoothstep(0.525, 0.565, hollow + 0.45 * (wetL - 1.0) + 0.6 * film + 0.10 * (fbm(w * 1.3 + 7.0) - 0.5) + 0.05 * (vnoise(w * 9.0) - 0.5) - 0.05 * (occ - 0.5));
+        puddle = smoothstep(0.50, 0.58, hollow + 0.45 * (wetL - 1.0) + 0.6 * film + 0.10 * (fbm(w * 1.3 + 7.0) - 0.5) + 0.05 * (vnoise(w * 9.0) - 0.5) - 0.05 * (occ - 0.5));
         above = (1.0 - puddle) * smoothstep(0.35, 0.75, 0.6 * occ + 0.4 * fbm(vec2(vUv.x / 3.0, vUv.y / 0.35) + 51.0));
       }
       if (stage && gLow > 0.0) {
@@ -3295,6 +3296,9 @@ void main() {
         // (faded out with distance, where a ring is under a pixel)
         float near = 1.0 - smoothstep(4.0, 15.0, length(uEye - vWorld));
         n = normalize(n + vec3(normalize(dq + 1e-5) * ring * 0.35 * (0.3 + 0.7 * puddle) * near, 0.0));
+        // further off their slopes are a roughness: 0.35 at most, over the third of the water that has a ring, fading: a mean square of 0.0055,
+        // twice which is GGX's alpha squared. Left out, far pools were mirrors, black under a night sky
+        ripples = 0.011 * (1.0 - near) * (0.3 + 0.7 * puddle) * (0.3 + 0.7 * puddle);
         // the crown a drop of 2 mm or more throws up: 75 of them land on a m2 a second (as Rain.h counts them at 6 mm/h), each
         // standing 60 ms and up to 25 mm high (priors). Drawn where it hides the road behind it, seen from here
         vec3 to = vWorld - uEye;
@@ -3384,8 +3388,11 @@ void main() {
     c += stand * overGround(reflect(-v, n), r, skyRadiance(reflect(-v, n), r)) * max(0.04 * AB.x + AB.y, 0.0) * specOcc(NdV, occ, r);
   }
   bool paved = gPaved >= 0.5;
+  // rubber and paint under the film of a wet road: the water over them mirrors what it does beside them, and that is there already. They
+  // show by as much of the light as goes in and comes out again (the film's: rough 0.3). Mirrored once more, they cost 3 ms of a frame
+  if (ms == 5 && uTrackKind != 2) alpha *= 1.0 - wetL * (0.02 + 0.68 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
   if (ms == 9 && !paved) wetL *= max(0.45 * max(smoothstep(0.10, 0.70, gMud), 0.8 * smoothstep(0.4, 0.9, gLow)), puddle);  // (a stage's road drains; its mud shines a little)
-  if (ms == 0 || paved || (wetL > 0.0 && gSnow < 0.5 && (ms == 3 || (ms == 2 && glued > 0.0) || (ms == 5 && uTrackKind != 2) || ms == 9))) {
+  if (ms == 0 || paved || (wetL > 0.0 && gSnow < 0.5 && (ms == 3 || (ms == 2 && glued > 0.0) || ms == 9))) {
     // asphalt's sheen: a rough, dull reflection of the sky that grows at
     // grazing angles, and the broad glare toward the sun
     // rough: the grazing rise capped at 1 - roughness (Fresnel-Schlick with
@@ -3393,6 +3400,7 @@ void main() {
     // Wet, the film fills the texture: water's F0 is 0.02, and in standing water
     // the reflection is nearly a mirror.
     float rough = mix(ms == 0 || paved ? surfRough : 0.5, 0.06, puddle) * wetRough;
+    rough = sqrt(sqrt(rough * rough * rough * rough + ripples));
     float slick = oil * (1.0 - dust);
     rough = mix(rough, mix(0.65, 0.1, wetL), slick);  // soaked into the dry road's texture; afloat on a wet one
     rough = mix(rough, 0.95, dust);
@@ -3406,7 +3414,7 @@ void main() {
     if (wetL < 0.33) refl = mix(overGround(rd, rough, refl), refl, 3.0 * wetL);  // (wet, `standing` below follows the ray itself)
     // (a gravel road's wet sheen is too rough to show what stands round it: that is followed only over its pools, or it cost 2.5 ms of a frame)
     bool clear_ = wetL > 0.02 && (ms != 9 || paved || puddle > 0.02);
-    if (clear_ && uStandBox.w > 0.5 && F > 0.03) refl = mix(refl, standing(vWorld, rd, rough, refl), min(wetL * 3.0, 1.0));
+    if (clear_ && uStandBox.w > 0.5 && F > 0.03) refl = mix(refl, standing(vWorld, rd, rough, refl, flood), min(wetL * 3.0, 1.0));
     else if (ms == 9 && !paved) refl *= mix(0.30, 0.75, puddle);
     if (clear_ && F > 0.03) refl = mix(refl, carsMirrored(vWorld, rd, max(rough, 0.12), refl, flood), min(wetL * 3.0, 1.0));
     // a thin film of oil on water: interference colours with its thickness
@@ -3415,8 +3423,10 @@ void main() {
     c = c * (1.0 - F * max(wetL, slick)) + F * refl;
     c += vec3(1.0, 0.95, 0.85) * uSunCol * 0.25 * pow(max(dot(reflect(-sunDir, n), v), 0.0), mix(6.0, 300.0, 1.0 - rough)) * sh * F * mix(4.0, 30.0, 1.0 - rough);
     // the floodlights' reflections, long streaks toward the eye on a wet road
+    // (what a rough surface hides of itself, seen edge on: Smith's, for GGX)
+    float nv = max(dot(n, v), 0.005);
     if (uFloodOn > 0.5 && wetL > 0.02) {
-      float a2 = max(rough * rough, 0.002) * max(rough * rough, 0.002);
+      float a2 = max(rough * rough, 0.002) * max(rough * rough, 0.002), hidden = 2.0 * nv / (nv + sqrt(a2 + (1.0 - a2) * nv * nv));
       for (int i = 0; i < 16; ++i) {
         if (uReflPts[i].w <= 0.0) break;
         vec3 lf = uReflPts[i].xyz - vWorld;
@@ -3428,7 +3438,7 @@ void main() {
         // a lamp head of ~1.5e6 cd toward the track (800 lux under masts 18 m
         // up and ~60 m apart; Floodlights.h), the GGX lobe's peak capped
         float Ef = uReflPts[i].w * 1.5e6 / d2 * NdLf * (0.85 / 1.01e5);
-        c += vec3(1.0, 0.97, 0.9) * min(a2 / (3.14159 * ddf * ddf), 400.0) * F / (4.0 * max(dot(n, v), 0.05)) * Ef * wetL;
+        c += vec3(1.0, 0.97, 0.9) * min(a2 / (3.14159 * ddf * ddf), 400.0) * F * hidden / (4.0 * max(dot(n, v), 0.05)) * Ef * wetL;
       }
     }
     // the cars' own, after dark or in rain (nearer the road, so their streaks run right up to them)
@@ -7360,6 +7370,7 @@ void Renderer::useSigns() {
 
 void Renderer::useLivery(const CarStyle& style, const Paint& paint, int number) {
   liveried_ = false;
+  plateKey_ = number > 0 ? uint32_t(number) : 1000u + uint32_t(std::lround(paint.colour.x * 97.f + paint.colour.y * 9409.f + paint.colour.z * 912673.f));
   if (number <= 0) return;
   const auto it = liveries_.find(liveryKey(style, paint, number));
   if (it == liveries_.end()) return;
@@ -7394,6 +7405,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
       float r[2];
       dialPlaces(parts["gauges"], at, r);
       clearDials(parts["gauge_marks"], at, r);  // (each car's own scales are printed instead: dialFacesOf)
+      if (style.body == "fastback") for (auto& [name, part] : parts) clearScreen(part);  // (and what its middle screen shows: drawScreen)
     }
     for (auto& [name, part] : parts) {
       // metallic, roughness in the uv slot
@@ -7419,6 +7431,7 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
       left.minY = 0.f; right.maxY = 0.f;
       parts["mirrors_r"] = std::move(right);
     }
+    if (parts.count("plate_text")) ms.plate = plateText(parts["plate_text"]);
     // reflectors carry the tail lamps' material without a lamp: told by a metalness of 1. And where on its glass each point of a fog lamp
     // is, across and up from -1 to 1 (in place of metalness and roughness, about 4)
     for (auto& [name, part] : parts) {
@@ -8600,6 +8613,13 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
       // stages, keeps it). With them, a whole grid of one model had one number
       const bool blank = plate && liveried_ && trackKind_ != int(TrackKind::Rally);
       if (blank && std::strcmp(name, "plate_text") == 0) return;
+      if (std::strcmp(name, "plate_text") == 0) {
+        ModelSet& own = models_.at(style_.model);
+        const auto [reg, fresh] = own.plates.try_emplace(plateKey_);
+        if (fresh) reg->second = upload(plateStrokes(own.plate, registration(plateKey_ + 131u * uint32_t(own.plate.at.empty() ? 0.f : 1000.f * own.plate.at[0].mid.z))));
+        drawMesh(reg->second, vp, model, {1, 1, 1}, alpha);
+        return;
+      }
       // and its trim is black: tan hides shone through the side windows, where a race car's are dark (as far as black: a prior)
       const bool trim = liveried_ && (std::strcmp(name, "seats") == 0 || std::strcmp(name, "seat_inserts") == 0 || std::strcmp(name, "cabin_soft") == 0);
       const auto rear = plate ? car_.find("plate_rear") : car_.end();
@@ -8767,6 +8787,7 @@ void Renderer::drawModelCar(const RaceCar& car, const Mat4& vp, bool depthOnly, 
   // the dials' print, and the needles over its 250 degrees (an electric car's left one is power)
   if (car_.count("needle") && dials_[0].z > 0.f && !depthOnly) {
     if (!farCar_) drawMesh(dialFacesOf(car), vp, B, {1, 1, 1}, alpha);
+    if (!farCar_ && !ghost && style_.body == "fastback") drawScreen(car, vp, B, alpha);
     const bool ev = car.electric();
     const DialScale left = ev ? powerScaleKw(car.peakPowerW()) : rpmScale(car.redlineRpm());
     const float reads = ghost ? 0.f : ev ? car.battery().powerW() / 1000.f : std::max(car.engineRpm(), 0.f) / 1000.f;
@@ -9184,6 +9205,33 @@ void Renderer::uploadLive(Mesh& m, const std::vector<float>& verts, float lit) {
   glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(buf.size() * sizeof(float)), buf.data(), GL_DYNAMIC_DRAW);
   glBindVertexArray(0);
   m.count = int(n);
+}
+
+// the electric car's middle screen: the circuit, the car on it, the battery
+void Renderer::drawScreen(const RaceCar& car, const Mat4& vp, const Mat4& B, float alpha) {
+  if (!ground_) return;
+  if (!screenMapMade_) {
+    screenMapMade_ = true;
+    const int n = 160;
+    std::vector<V3> places;
+    for (int i = 0; i < n; ++i) places.push_back(ground_->centre(ground_->length() * float(i) / float(n)));
+    std::vector<float> v;
+    screenMapOf_ = circuitMap(places, ground_->kind() != TrackKind::Rally, v);
+    uploadLive(screenMap_, v, 1.3f);  // (lit as the cabin's parts are)
+    v.clear();
+    circuitDot(v);
+    uploadLive(screenDot_, v, 1.3f);
+  }
+  const int percent = car.electric() ? int(std::lround(100.f * car.battery().soc())) : 100;
+  const auto [it, fresh] = screenCharge_.try_emplace(percent);
+  if (fresh) {
+    std::vector<float> v;
+    batteryFace(0.01f * float(percent), v);
+    uploadLive(it->second, v, 1.3f);
+  }
+  drawMesh(screenMap_, vp, B, {1, 1, 1}, alpha);
+  drawMesh(screenDot_, vp, B * Mat4::translate(screenMapOf_.on(car.pos())), {1, 1, 1}, alpha);
+  drawMesh(it->second, vp, B, {1, 1, 1}, alpha);
 }
 
 const Renderer::Mesh& Renderer::dialFacesOf(const RaceCar& car) {
@@ -10573,6 +10621,17 @@ void Renderer::draw(const Camera& cam, const RaceCar& car, SkidMarks& skids, int
   }
 
   if (q_.shade > 0) drawShade(proj);
+  else if (dark_ && msFbo_) {  // (the lamps' glare asks what stands before them, shade or none)
+    GLint was = 0;
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &was);
+    drawNear(proj, true);
+    glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+    glViewport(0, 0, msW_, msH_);
+    glBindTexture(GL_TEXTURE_2D, GLuint(was));
+    glEnable(GL_DEPTH_TEST);
+    glUseProgram(prog_);
+  }
   drawContactShadows(car, vp);
   // is any of a car in the picture: its middle within 5 m of the inside of the view's four sides
   auto inView = [&](V3 p) {
@@ -11070,7 +11129,7 @@ void Renderer::drawGlare(const Mat4& vp, const Mat4& proj, const Camera& cam, co
   glUniformMatrix4fv(U("uVp"), 1, GL_FALSE, vp.m);
   glUniform4f(U("uP"), proj.m[0], proj.m[5], proj.m[10], proj.m[14]);
   glUniform1f(U("uExposure"), exposure_);
-  const bool depth = q_.shade > 0 && msFbo_ && shadeNearTex_;
+  const bool depth = msFbo_ && shadeNearTex_;
   glUniform3f(U("uSize"), float((msW_ + 1) / 2), float((msH_ + 1) / 2), depth ? 1.f : 0.f);
   glActiveTexture(GL_TEXTURE0);
   GLint had = 0;
@@ -11823,6 +11882,7 @@ void Renderer::buildFoliageInstances(const Track& t, const Terrain& terrain, con
   grassCells_.clear();
   turfCells_.clear();
   turfNear_.of.clear();
+  screenMapMade_ = false;
   ground_ = std::make_unique<Track>(t);
   envDirty_ = true;  // (its light comes back off another ground)
   for (size_t i = 0; i < lists.size(); ++i)

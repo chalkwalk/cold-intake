@@ -43,6 +43,7 @@ DriverSkill personality(FieldLevel level, uint32_t seed) {
   s.keys = true;  // the field drives through the keys, as the player does
   switch (level) {
     case FieldLevel::Novice:
+      s.slips = 0.007f;  // (each level's a prior, between HEART's 0.0004 and the least it gives a quick routine task, 0.007)
       s.line = between(x, 0.0f, 0.7f); s.confidence = between(x, 0.56f, 0.76f);
       s.limitRead = between(x, 0.10f, 0.22f); s.braking = between(x, 0.40f, 0.65f);
       s.brakeJudge = between(x, 0.15f, 0.30f); s.wander = between(x, 0.7f, 1.4f);
@@ -50,6 +51,7 @@ DriverSkill personality(FieldLevel level, uint32_t seed) {
       s.defence = between(x, 0.0f, 0.5f);
       break;
     case FieldLevel::Amateur:
+      s.slips = 0.003f;
       s.line = between(x, 0.7f, 1.3f); s.confidence = between(x, 0.70f, 0.82f);
       s.limitRead = between(x, 0.07f, 0.14f); s.braking = between(x, 0.55f, 0.70f);
       s.brakeJudge = between(x, 0.09f, 0.18f); s.wander = between(x, 0.5f, 0.9f);
@@ -57,6 +59,7 @@ DriverSkill personality(FieldLevel level, uint32_t seed) {
       s.defence = between(x, 0.1f, 0.5f);
       break;
     case FieldLevel::Club:
+      s.slips = 0.001f;
       s.line = between(x, 1.4f, 1.85f); s.confidence = between(x, 0.81f, 0.88f);
       s.limitRead = between(x, 0.04f, 0.07f); s.braking = between(x, 0.70f, 0.79f);
       s.brakeJudge = between(x, 0.05f, 0.09f); s.wander = between(x, 0.3f, 0.5f);
@@ -64,6 +67,7 @@ DriverSkill personality(FieldLevel level, uint32_t seed) {
       s.defence = between(x, 0.25f, 0.55f);
       break;
     case FieldLevel::Pro:
+      s.slips = 0.0004f;
       s.line = between(x, 1.95f, 2.0f); s.confidence = between(x, 0.91f, 0.94f);
       s.limitRead = between(x, 0.01f, 0.025f); s.braking = between(x, 0.84f, 0.88f);
       s.brakeJudge = between(x, 0.015f, 0.035f); s.wander = between(x, 0.0f, 0.1f);
@@ -100,6 +104,28 @@ bool Field::lapping(float progress, float behind) const {
     if (back + L < behind) return true;
   }
   return false;
+}
+
+float Field::stoppedAhead(float progress, float within) const {
+  const float L = track_.length();
+  float nearest = -1.f;
+  for (const Racer& r : racers_) {
+    if (std::fabs(r.car->speedMs()) > 5.f) continue;
+    const float ahead = std::fmod(std::fmod(r.progress - progress, L) + L, L);
+    if (ahead > 8.f && ahead < within && (nearest < 0.f || ahead < nearest)) nearest = ahead;
+  }
+  return nearest;
+}
+
+int Field::beside(const RaceCar& player) const {
+  int sides = 0;
+  const M3 R = player.rot().toMat3().transpose();
+  for (const Racer& r : racers_) {
+    const V3 d = R.mul(r.car->pos() - player.pos());
+    // (its nose level with the player's rear wheels or further on, its tail not past their nose: 1.3 and 4.5 m of car, and a second lane's width)
+    if (d.x > -5.5f && d.x < 3.5f && std::fabs(d.y) > 1.f && std::fabs(d.y) < 4.5f && std::fabs(d.z) < 2.f) sides |= d.y > 0.f ? 1 : 2;
+  }
+  return sides;
 }
 
 void Field::giveNumbers(uint32_t seed, int players) {

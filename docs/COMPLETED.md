@@ -2,6 +2,25 @@
 
 Done roadmap items and what they found, newest first.
 
+## Names for the cars, and engines on the front page (2026-12-31)
+
+- **Each car has a name** (`sim/CarName.h`; made up, not checked against every make there has been), its engine beside it, and in the menu its weight, the model's own peak power and a line on how it drives.
+- **The site's front page plays seven engines** (`tools/site-sounds`: `es-render` with the game's presets; each turned up or down as a whole to one loudness, nothing else done to it). 120 kB each, fetched when asked for.
+- **A link to the game, a dare's too,** shows a title and a picture where it is shared. The words are the same for every dare: the page is a file, and cannot know which one was asked for.
+
+## Races worth repeating (2026-12-31)
+
+- **At the end of a race** a card: the place, the time, the gap and to whom, the best lap with its medal, and the drivers whose pace that was. From it: race again, against quicker or slower drivers, at the next circuit, watch the race, a photo. It comes 3 s after the last car is home, or 8 s after the player (priors); a car still out is counted as coming home at the speed it has kept up ("some 18 s"). `sim/RaceEnd.h`. The player's pace is kept (half of what it was, half the last race's) and shown at the drivers in the menu.
+- **A plain race** has its laps (2 to 20), its opponents (1 to 7) and the player's place on the grid as rows of the menu. The race with seven opponents was a kind of its own and is this one with seven.
+- **A car alongside** is marked at that side of the picture; a **yellow flag** for a car standing within 250 m.
+- **Drivers miss a braking point** now and then (`Driver::missedPoint`): 0.04 % of them for a pro to 0.7 % for a novice, up to five times that with somebody on their tail. The two ends are HEART's (Williams 1986), an industrial method; for racing no figures were found, so the levels between, the pressure and how late (0.8 to 1.4 s) are priors. In races of three laps a field missed one to three. They arrive 2 to 5 m/s too fast and run up to 2 m wide, which leaves the inside open, and lose no time over a lap that can be measured: these drivers keep grip in hand. The reference driver misses none, so no reference lap changes.
+
+## Faults in the picture (2026-12-31)
+
+- **Wet roads at night** had black pools and hard streaks: the rings of rain are a roughness beyond 4 to 15 m, a pool's edge is softer, and floodlight at a low angle is hidden by the road's own texture.
+- Lamps no longer shine through buildings at performance. Skid marks no longer mirror a second time.
+- **Number plates** differ from car to car (`sim/NumberPlate`), six adverts stand along a row before one repeats, and the electric car's screen shows the circuit, where it is on it, and its charge.
+
 ## Three presets that differ (2026-12-31)
 
 - **Performance** holds 60 even where the picture suffers: 0.75 of the window, 2 samples, no motion blur, and smaller still (to 0.7 of that) while the graphics are late. **Normal** is the full look at full size: 2 samples in place of 4 (the owner's idea: antialiasing rather than size; 4 to 5 ms less, and hard to tell but on wire fences). **High** aims at a steady 30 here: full size and 4 samples in place of 1.25 and 4, mirrored surroundings at 256 in place of 512.

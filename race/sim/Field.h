@@ -139,6 +139,9 @@ class Field {
   void step(float dt, bool lightsHeld, RaceCar& player, float aheadPa);
   // whether a racer still going is more than half a lap up on this progress, and at most `behind` metres back round the lap
   bool lapping(float progress, float behind) const;
+  // how far on the nearest car standing in the road is, or nearly (m along the track; -1: none within that)
+  float stoppedAhead(float progress, float within) const;
+  int beside(const RaceCar& player) const;  // 1: a car alongside on the left, 2: on the right, 3: both
   // progress after the step (and the player's, by the same rule)
   void track(float raceClock, int laps);
   static float advance(const Track&, V3 pos, float& lastS);

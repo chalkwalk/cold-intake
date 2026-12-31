@@ -445,11 +445,11 @@ std::vector<SceneryInstance> placeScenery(const Track& t, const Terrain& terrain
     const V3 o = fromStart ? p0 : p1;
     const float yaw = std::atan2(fromStart ? d.y : -d.y, fromStart ? d.x : -d.x);
     out.push_back({town ? "fence_town" : "fence", o, yaw, 1, len / 5.f, {1, 1, 1}});
-    // adverts along it, six bays in fifteen, three of each (a prior)
+    // adverts along it, six bays in fifteen, each its own (a prior: three of each, as some circuits sell them, read as a picture repeated)
     const int bay = int(s / 5.f);
     if (t.kind() != TrackKind::Street && bay % 15 < 6) {
       out.push_back({"hoarding", o, yaw, 1, len / 5.f, {1, 1, 1}});
-      out.back().sign = bay / 15 * 7 + bay % 15 / 3;
+      out.back().sign = bay / 15 * 7 + bay % 15;
     }
   }
   int board = int(L) % 12;

@@ -50,7 +50,7 @@ class Hud {
   void offer(const std::string& name, const std::string& what) { offer_ = name; offered_ = what; }
   void bindings(const char* title, const std::vector<BindRow>&, int row, int col, bool asked, const std::string& said, const std::string& how);  // the keys and buttons, to set
   void setRestart(const std::string& name) { restart_ = name; }  // the key that starts again, for what tells them to
-  void pauseMenu(const std::vector<MenuChoice>&, int sel);
+  void pauseMenu(const std::vector<MenuChoice>&, int sel, const std::string& title = "", const std::vector<std::string>& lines = {});  // title, lines: over them, in place of "PAUSED"
   // photo mode: what the camera is set to, the keys, two buttons ("take", "back"), and what became of the last picture
   void photo(const char* set, const char* stop, const char* blur, const char* keys, const char* said);
   const MenuTap* tapped(float x, float y) const;

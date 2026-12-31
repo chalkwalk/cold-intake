@@ -20,6 +20,19 @@ constexpr V3 kScreenMid{-0.016f, 0.f, 0.026f};
 constexpr int kShiftLamps = 7;  // (over it, lit in turn as the redline nears)
 void wheelScreen(int gear, float speed, float rpm, float redline, std::vector<float>& verts, const char* unit = "mph");
 
+// the electric car's middle screen (fastback.sculta: 330 x 104 mm, its face at x 0.571): on the left the circuit it is on, on the right how full
+// its battery is. `places`: the circuit's middle, all the way round
+struct CircuitMap {
+  float scale = 0.f;   // m on the screen for one on the road
+  bool turned = false; // (a quarter, where it fits better so)
+  V3 mid;              // the road's place that is at the map's middle
+  V3 on(V3 place) const;  // where that is on the screen (the car's frame)
+};
+CircuitMap circuitMap(const std::vector<V3>& places, bool closed, std::vector<float>& verts);
+void circuitDot(std::vector<float>& verts);  // round the origin: the car on it, moved to CircuitMap::on
+void batteryFace(float charge, std::vector<float>& verts);  // charge: 0 to 1
+void clearScreen(CarPart&);  // of the made up map and lines the model carries there
+
 // takes the marks that every model's dials share off those two (what lies elsewhere in the part stays)
 void clearDials(CarPart& marks, const V3 at[2], const float radius[2]);
 

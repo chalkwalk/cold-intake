@@ -44,6 +44,7 @@ Letter letter(char c) {
     case 'N': return {{{{0.f, 0.f}, {0.f, 1.f}, {0.56f, 0.f}, {0.56f, 1.f}}}, 0.56f};
     case 'R': return {{arc(0.26f, 0.74f, 0.27f, 0.26f, 90.f, -90.f, {{0.f, 0.f}, {0.f, 1.f}}), {{0.26f, 0.48f}, {0.f, 0.48f}}, {{0.26f, 0.48f}, {0.54f, 0.f}}}, 0.54f};
     case '.': return {{{{0.03f, 0.05f}, {0.05f, 0.05f}}}, 0.08f};
+    case '%': return {{arc(0.13f, 0.84f, 0.12f, 0.15f, 0.f, 360.f), arc(0.55f, 0.16f, 0.12f, 0.15f, 0.f, 360.f), {{0.10f, 0.f}, {0.58f, 1.f}}}, 0.68f};
     case 'x': return {{{{0.f, 0.f}, {0.44f, 0.62f}}, {{0.f, 0.62f}, {0.44f, 0.f}}}, 0.44f};
   }
   return {{}, 0.3f};
@@ -148,6 +149,75 @@ void wheelScreen(int gear, float speed, float rpm, float redline, std::vector<fl
   std::snprintf(b, sizeof b, "%.1f", double(std::clamp(rpm / 1000.f, 0.f, 99.f)));
   ink.text(b, {0.0310f, -0.0010f}, 0.0105f);
   ink.text("x1000", {0.0310f, -0.0128f}, 0.0040f);
+}
+
+namespace {
+constexpr V3 kMapAt{0.5672f, 0.075f, 0.965f}, kChargeAt{0.5672f, -0.120f, 0.965f};  // (Ink stands 2.3 mm behind its `at`)
+constexpr float kMapWide = 0.172f, kMapHigh = 0.084f;
+}
+
+V3 CircuitMap::on(V3 p) const {
+  const float dx = (p.x - mid.x) * scale, dy = (p.y - mid.y) * scale;
+  return {kMapAt.x + 0.0023f, kMapAt.y - (turned ? -dy : dx), kMapAt.z + (turned ? dx : dy)};
+}
+
+CircuitMap circuitMap(const std::vector<V3>& places, bool closed, std::vector<float>& verts) {
+  CircuitMap m;
+  if (places.size() < 2) return m;
+  V3 lo = places[0], hi = places[0];
+  for (const V3& p : places) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), 0}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), 0}; }
+  const float w = std::max(hi.x - lo.x, 1.f), h = std::max(hi.y - lo.y, 1.f);
+  const float asIs = std::min(kMapWide / w, kMapHigh / h), over = std::min(kMapWide / h, kMapHigh / w);
+  m.turned = over > asIs;
+  m.scale = std::max(asIs, over);
+  m.mid = (lo + hi) * 0.5f;
+  // (dark glass over the slots the model's own lines stood in, which let the dash behind show)
+  for (const auto& [y, z] : {std::pair<float, float>{0.180f, 0.912f}, {-0.205f, 0.912f}, {-0.205f, 1.018f}, {0.180f, 0.912f}, {-0.205f, 1.018f}, {0.180f, 1.018f}})
+    verts.insert(verts.end(), {0.5702f, y, z, -1.f, 0.f, 0.f, 0.005f, 0.005f, 0.006f, 0.f, 0.20f, float(kMatPlain)});
+  const Ink ink{verts, kMapAt, false};
+  const auto flat = [&](V3 p) { const V3 q = m.on(p); return P{kMapAt.y - q.y, q.z - kMapAt.z}; };
+  for (size_t i = 1; i < places.size() + (closed ? 1 : 0); ++i) ink.stroke(flat(places[i - 1]), flat(places[i % places.size()]), 0.0020f);
+  // the line it starts from
+  const P a = flat(places[0]), b = flat(places[1]);
+  const float l = std::max(std::hypot(b.x - a.x, b.y - a.y), 1e-6f), nx = -(b.y - a.y) / l * 0.0045f, ny = (b.x - a.x) / l * 0.0045f;
+  ink.stroke({a.x - nx, a.y - ny}, {a.x + nx, a.y + ny}, 0.0016f);
+  return m;
+}
+
+void circuitDot(std::vector<float>& verts) {
+  const Ink red{verts, {-0.0023f - 0.0004f, 0.f, 0.f}, true};
+  for (int i = 0; i < 12; ++i) {
+    const float a = 0.5235988f * float(i), b = a + 0.5235988f;
+    for (P p : {P{0.f, 0.f}, P{0.0034f * std::cos(a), 0.0034f * std::sin(a)}, P{0.0034f * std::cos(b), 0.0034f * std::sin(b)}}) red.corner(p);
+  }
+}
+
+void batteryFace(float charge, std::vector<float>& verts) {
+  charge = std::clamp(charge, 0.f, 1.f);
+  const Ink ink{verts, kChargeAt, false}, red{verts, kChargeAt, true};
+  constexpr float w = 0.034f, lo = -0.030f, hi = 0.000f, t = 0.0018f;
+  for (const auto& [a, b] : {std::pair<P, P>{{-w, lo}, {w, lo}}, {{w, lo}, {w, hi}}, {{w, hi}, {-w, hi}}, {{-w, hi}, {-w, lo}}}) ink.stroke(a, b, t);
+  ink.stroke({w + 0.003f, lo + 0.010f}, {w + 0.003f, hi - 0.010f}, 0.004f);
+  const float in = 0.003f, full = 2.f * (w - in);
+  if (charge > 0.005f) {  // (red below a fifth, where it starts to give less: Battery.h)
+    const float y = 0.5f * (lo + hi), high = hi - lo - 2.f * in, x1 = -w + in + full * charge;
+    const P q[4] = {{-w + in, y - 0.5f * high}, {x1, y - 0.5f * high}, {x1, y + 0.5f * high}, {-w + in, y + 0.5f * high}};
+    for (int i : {0, 1, 2, 0, 2, 3}) (charge < 0.2f ? red : ink).corner(q[i]);
+  }
+  char b[12];
+  std::snprintf(b, sizeof b, "%d%%", int(std::lround(100.f * charge)));
+  ink.text(b, {0.f, 0.022f}, 0.021f);
+}
+
+void clearScreen(CarPart& m) {
+  std::vector<float> kept;
+  for (size_t t = 0; t + 36 <= m.verts.size(); t += 36) {
+    bool on = true;
+    for (size_t i = t; i < t + 36; i += 12)
+      on = on && int(std::lround(m.verts[i + 11])) == int(kMatGaugeMark) && std::fabs(m.verts[i] - 0.571f) < 0.008f && m.verts[i + 1] > -0.215f && m.verts[i + 1] < 0.20f && m.verts[i + 2] > 0.90f && m.verts[i + 2] < 1.03f;
+    if (!on) kept.insert(kept.end(), m.verts.begin() + long(t), m.verts.begin() + long(t + 36));
+  }
+  m.verts.swap(kept);
 }
 
 void clearDials(CarPart& m, const V3 at[2], const float radius[2]) {

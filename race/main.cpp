@@ -27,6 +27,8 @@
 #include "sim/Textures.h"
 #include "sim/Fetched.h"
 #include "sim/FrameFit.h"
+#include "sim/RaceEnd.h"
+#include "sim/CarName.h"
 #include "Render.h"
 #include "EchoWalls.h"
 #include "Scenery.h"
@@ -86,10 +88,15 @@ constexpr int kFieldSizes[] = {0, 3, 7, 7, 4, 4, 7};  // (3: the handicap race, 
 constexpr int kRaceKinds = 7, kMixedRace = 4, kReverseRace = 5, kTrafficRace = 6;
 constexpr int kTrailRace = 7;  // (on a 4x4 course only: Choices::trailRace)
 // laps of a race of this kind (five through traffic, for time to make a bad first lap good; ES_LAPS: checks)
+int gLaps = 0, gOthers = 3, gGrid = 0;  // Choices::laps, others, grid
 int raceLaps(int kind) {
   static const char* const v = std::getenv("ES_LAPS");
-  return v ? std::max(std::atoi(v), 1) : kind == kTrafficRace ? 5 : 3;
+  return v ? std::max(std::atoi(v), 1) : gLaps > 0 ? gLaps : kind == kTrafficRace ? 5 : 3;
 }
+int fieldSize(int kind) { return kind == 1 ? gOthers : kFieldSizes[kind]; }
+// the player's place on the grid of a plain race (Game::startRace)
+int gridPlace(int kind) { return kind != 1 || gGrid == 0 ? -1 : gGrid == 1 ? (gOthers + 1) / 2 : 0; }
+float gPace = 0.f;  // Choices::pace
 int gRace = 0, gLevel = 0, gSetup = 0, gDamage = 0;
 int gBlur = 0;
 int gVoice = 0;  // Choices::voice
@@ -368,6 +375,7 @@ void hud(Hud& h, const Game& g, const es::Meters& m, bool showMixer, bool showDe
 // the cars on offer: every preset, with its body, drive and best lap
 struct CarEntry {
   std::string path, stem, title, desc;
+  std::string drives;  // how it drives (CarName.h)
   float best = 0;
   int help = 0;  // what it was driven with (LapDay)
   TimesToBeat toBeat;
@@ -476,6 +484,9 @@ struct Choices {
   int view = 0;               // to drive from (CameraMode): 0 behind, 1 the seat, 2 over the bonnet, 4 behind and looking into the bend
   int alone = 0;              // left alone at the menu: 0 a race to watch, 1 the same in silence, 2 nothing
   int wasd = 0;               // with controls 0: 1 last driven with W A S D, 0 with the arrows
+  int laps = 0;               // of a race: 0 as its kind has them (raceLaps)
+  int others = 3, grid = 0;   // a plain race: how many opponents; 0 from the back, 1 the middle, 2 pole
+  float pace = 0;             // the player's in their last races, against the reference driver's (RaceEnd.h); 0: not known
   int volume = 30;            // hundredths
   int mouseReach = 1, mouseCentring = 0;  // MouseSteer.h
   int kmh = -1;               // speeds: 0 mph, 1 km/h, -1 as the player's country has them
@@ -513,6 +524,10 @@ Choices loadChoices(const std::string& dir) {
     else if (key == "volume") f >> c.volume;
     else if (key == "mouse") f >> c.mouseReach >> c.mouseCentring;
     else if (key == "kmh") f >> c.kmh;
+    else if (key == "laps") f >> c.laps;
+    else if (key == "others") f >> c.others;
+    else if (key == "grid") f >> c.grid;
+    else if (key == "pace") f >> c.pace;
     else if (key == "full") f >> c.full;
     else if (key == "gears") f >> c.gears;
     else if (key == "help") f >> c.line >> c.steerHelp >> c.autoGears;
@@ -547,6 +562,11 @@ Choices loadChoices(const std::string& dir) {
   c.mouseCentring = std::clamp(c.mouseCentring, 0, 2);
   c.kmh = std::clamp(c.kmh, -1, 1);
   c.race = std::clamp(c.race, 0, kRaceKinds - 1);
+  if (c.race == 2) { c.race = 1; c.others = 7; }  // (it was a kind of its own: seven opponents)
+  c.laps = std::clamp(c.laps, 0, 50);
+  c.others = std::clamp(c.others, 1, 7);
+  c.grid = std::clamp(c.grid, 0, 2);
+  if (!(c.pace > 0.5f && c.pace < 3.f)) c.pace = 0.f;
   c.level = std::clamp(c.level, 0, kFieldLevels - 1);
   c.regen = std::clamp(c.regen, 0, kOnePedal);
   for (int* v : {&c.gears, &c.line, &c.steerHelp, &c.autoGears, &c.trailRace, &c.damage, &c.blur, &c.wasd, &c.full}) *v = std::clamp(*v, 0, 1);
@@ -558,6 +578,7 @@ void saveChoices(const std::string& dir, const Choices& c) {
   if (dir.empty()) return;
   std::ofstream f(dir + "/choices.tmp");
   f << "track " << c.track << "\ncar " << c.car << "\nhour " << c.hour << "\nweather " << c.weather << "\noil " << c.oil << "\ncontrols " << c.controls << "\nhelp " << c.line << " " << c.steerHelp << " " << c.autoGears << "\ngears " << c.gears << "\nrace " << c.race << "\nvoice " << c.voice << "\ntrailrace " << c.trailRace << "\ndrivers " << c.level << "\nsetup " << c.setup << "\npressures " << c.pressF << " " << c.pressR << "\ndamage " << c.damage << "\nquality " << c.quality << "\n";
+  f << "laps " << c.laps << "\nothers " << c.others << "\ngrid " << c.grid << "\npace " << c.pace << "\n";
   f << "livery " << c.livery << "\nnumber " << c.number << "\nadverts " << c.adverts << "\nmotionblur " << c.blur << "\nhead " << c.head << "\nregen " << c.regen << "\nview " << c.view << "\nalone " << c.alone << "\nwasd " << c.wasd << "\nvolume " << c.volume << "\nmouse " << c.mouseReach << " " << c.mouseCentring << "\nkmh " << c.kmh << "\nfull " << c.full << "\n";
   for (const auto& [stem, i] : c.paint) f << "paint " << stem << " " << i << "\n";
   f.close();  // (then in place of the last at one stroke: never half a file)
@@ -816,7 +837,11 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
   else if (gRace == kMixedRace) { std::snprintf(b, sizeof b, "%d laps, four others", raceLaps(gRace)); race = b; drivers = "One of each: pro on pole, you last"; }
   else if (gRace == kReverseRace) { std::snprintf(b, sizeof b, "%d laps, four others, reversed grid", raceLaps(gRace)); race = b; drivers = "One of each: novice on pole, you last"; }
   else if (gRace == kTrafficRace) { std::snprintf(b, sizeof b, "%d laps, seven others, reversed grid", raceLaps(gRace)); race = b; drivers = "Two of each and one pro: novices first, you last"; }
-  else { std::snprintf(b, sizeof b, gRace == 3 ? "%d laps, handicap, %d other cars" : "%d laps, %d others", raceLaps(gRace), kFieldSizes[gRace]); race = b; }
+  else { std::snprintf(b, sizeof b, gRace == 3 ? "%d laps, handicap, %d other cars" : "%d laps, %d others", raceLaps(gRace), fieldSize(gRace)); race = b; }
+  if (levelChosen() && gPace > 0.f) {
+    const FieldLevel own = levelAt(gPace);
+    drivers += int(own) == gLevel ? "   (about your pace)" : std::string("   (your own pace is nearer ") + (own == FieldLevel::Amateur ? "an " : "a ") + fieldLevelName(int(own)) + "'s)";
+  }
   if (gRace == 3 && gRefsPending > 0) { std::snprintf(b, sizeof b, "Timing reference laps: %d to go", gRefsPending); note = b; }
   std::vector<MenuGroup> all{
       {"TRACK", {{"Tab", "Circuit", Track::layoutName(track)}, {"H", "Time", fmtHour(hour)}, {"K", "Weather", upper(weatherName(weather, Track::layoutCover(track) == Cover::Snow))}, {"O", "Surface", upper(oilName(oil))}}},
@@ -833,6 +858,15 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
                     {"C", "Co-driver", gVoice == 1 ? "Shown only" : "Reads the stage out"},
                     {"S", "Left alone", gAlone == 0 ? "Shows a race, with its sound" : gAlone == 1 ? "Shows a race in silence" : "Stays at the menu"}}}};
+  if (gRace > 0 && gRace != kTrailRace) {
+    auto& r = all[2].rows;
+    std::vector<MenuChoice> more{{"Laps", "Laps", std::to_string(raceLaps(gRace))}};
+    if (gRace == 1) {
+      more.push_back({"Others", "Opponents", std::to_string(gOthers)});
+      more.push_back({"Grid", "You start", gGrid == 0 ? "At the back" : gGrid == 1 ? "In the middle" : "On pole"});
+    }
+    r.insert(r.begin() + 1, more.begin(), more.end());
+  }
   auto& rows = all.back().rows;
   if (gTouch) rows.erase(rows.begin() + 1);  // (thumbs have no keys)
   else if (mouseSteers()) {
@@ -857,6 +891,8 @@ void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<
       if (c.help & bit) with += (with.empty() ? "" : ", ") + std::string(what);
     note += (note.empty() ? "" : ".   ") + ("Your best was with " + with);
   }
+  if (note.empty() || (walk.page() < int(groups.size()) && groups[size_t(walk.page())].title == "CAR" && walk.row() <= 0 && note.compare(0, 7, "To beat") == 0))
+    if (const std::string& d = cars[size_t(sel)].drives; !d.empty()) note = d;
   if (!audioOk) note = "No audio device";
   if (gTouch) h.touchMenu(list, sel, groups, walk, note, gGears == 0);
   else h.menu(gRace == 0 ? "Time trial" : gRace == 3 ? "Handicap race" : "Race", list, sel, groups, walk, note);
@@ -905,16 +941,22 @@ int main(int argc, char** argv) {
     for (const auto& e : fs::directory_iterator(presetDir()))
       if (e.path().extension() == ".json") paths.push_back(e.path().string());
     std::sort(paths.begin(), paths.end());
+    const Track flat = Track::flat();
     for (const auto& p : paths) {
       auto cfg = loadPreset(p);
       if (!cfg) continue;
       CarEntry c;
       c.path = p;
       c.stem = fs::path(p).stem().string();
-      c.title = cfg->name;
+      const CarName* const called = carName(c.stem);
+      c.title = called ? std::string(called->name) + ", " + called->engine : cfg->name;
+      if (called) c.drives = called->drives;
       const RaceCarSpec spec = raceSpecFor(c.stem);
       c.desc = std::string(bodyName(carStyleFor(c.stem).body)) + ", " +
                (spec.partTime ? "4WD" : spec.drive == Drive::All ? "AWD" : spec.drive == Drive::Front ? "FWD" : "RWD");
+      char size[48];
+      std::snprintf(size, sizeof size, ", %.0f kg, %.0f hp", double(spec.mass), double(RaceCar(spec, cfg->engine, cfg->car, flat, cfg->turbo).peakPowerW()) / 745.7);
+      c.desc += size;
       cars.push_back(c);
     }
   }
@@ -954,6 +996,7 @@ int main(int argc, char** argv) {
   gRace = raceHere();
   gLevel = choices.level = std::clamp(choices.level, 0, kFieldLevels - 1);
   gSetup = choices.setup;
+  gLaps = choices.laps; gOthers = choices.others; gGrid = choices.grid; gPace = choices.pace;
   if (const char* v = std::getenv("ES_LIVERY")) choices.livery = std::clamp(std::atoi(v), 0, 4);
   if (const char* v = std::getenv("ES_NUMBER")) choices.number = std::clamp(std::atoi(v), 1, 99);
   if (const char* v = std::getenv("ES_ADVERTS")) choices.adverts = std::clamp(std::atoi(v), 0, 2);
@@ -1113,6 +1156,11 @@ int main(int argc, char** argv) {
   float photoSaidFor = 0.f;
   std::map<int64_t, ImVec2> photoFingers;
   int pauseRow = 0;
+  bool raceCard = false;       // the pause is the card at a race's end
+  bool cardShown = false;      // (once a race)
+  std::string cardTitle;
+  std::vector<std::string> cardLines;
+  FieldLevel cardLevel = FieldLevel::Novice;  // whose pace the player's was
   bool pauseSettings = false;  // the pause's page of settings
   // the best lap of this sitting by car and track (a restart begins a new Game)
   std::map<std::pair<std::string, int>, std::pair<float, GhostLap>> sitting;
@@ -1331,6 +1379,7 @@ int main(int argc, char** argv) {
     return n;
   };
   auto inForce = [&]() {
+    gLaps = choices.laps; gOthers = choices.others; gGrid = choices.grid; gPace = choices.pace;
     gPressF = choices.pressF; gPressR = choices.pressR;
     gWasd = choices.wasd == 1; gMouse.reach = choices.mouseReach; gMouse.centring = choices.mouseCentring;
     gLivery = choices.livery; gAdverts = choices.adverts; gHead = choices.head; gNumber = choices.number; gVoice = choices.voice;
@@ -1359,6 +1408,16 @@ int main(int argc, char** argv) {
     if (key == "Paint") { selectPaint(d); return; }
     if (key == "Tab") { selectTrack(d); return; }
     if (key == "Volume") { choices.volume = std::clamp((choices.volume + 5 * d) / 5 * 5, 0, 100); gVolume = 0.01f * float(choices.volume); audio.synth.setMasterGain(gVolume); }
+    else if (key == "Laps") {
+      static constexpr int many[] = {2, 3, 5, 8, 12, 20};
+      const int now = raceLaps(gRace);
+      int at = 0;
+      while (at < 5 && many[at] < now) ++at;
+      step(at, 6);
+      choices.laps = many[at];
+    }
+    else if (key == "Others") choices.others = (choices.others - 1 + d + 7) % 7 + 1;
+    else if (key == "Grid") step(choices.grid, 3);
     else if (key == "Reach") step(choices.mouseReach, 3);
     else if (key == "Centring") step(choices.mouseCentring, 3);
     else if (key == "Speeds") { gKmh = !gKmh; choices.kmh = gKmh; }
@@ -1369,7 +1428,7 @@ int main(int argc, char** argv) {
     else switch (key[0]) {
       case 'O': step(choices.oil, 4); break;
       case 'P':
-        if (Track::layoutRaced(aimed())) step(choices.race, kRaceKinds); else step(choices.trailRace, 2);
+        if (Track::layoutRaced(aimed())) { step(choices.race, kRaceKinds); if (choices.race == 2) step(choices.race, kRaceKinds); } else step(choices.trailRace, 2);
         gRace = raceHere();
         if (gRace == 3) refs.want(choices.track, cars);
         break;
@@ -1426,7 +1485,7 @@ int main(int argc, char** argv) {
     choices.livery = q.livery ? 1 : 2; choices.number = q.number; choices.adverts = q.adverts;
     choices.hour = q.hour; choices.weather = 0; choices.oil = 0; choices.pressF = choices.pressR = 0;
     choices.autoGears = 1; choices.gears = 0;  // (they change by themselves: the simplest way in)
-    choices.race = 1; choices.level = 0; choices.trailRace = 0;  // (three novices; the 4x4 alone)
+    choices.race = 1; choices.level = 0; choices.trailRace = 0; choices.laps = 0; choices.others = 3; choices.grid = 0;  // (three novices; the 4x4 alone)
     settle();
   };
   // today's challenge, or the friend's the game was opened with
@@ -1459,7 +1518,7 @@ int main(int argc, char** argv) {
     }
     if (gRace == kTrailRace) { gamePtr->startTrailRace(trailEntrants(choices.track), seed, paintOf(sel)); return; }
     if (gRace != 3) {
-      gamePtr->startRace(kFieldSizes[gRace], gRace >= kMixedRace ? kFieldLevels + gRace - kMixedRace : gLevel, raceLaps(gRace), seed, paintOf(sel));
+      gamePtr->startRace(fieldSize(gRace), gRace >= kMixedRace ? kFieldLevels + gRace - kMixedRace : gLevel, raceLaps(gRace), seed, paintOf(sel), gridPlace(gRace));
       return;
     }
     // the handicap: seven other cars drawn from the rest, each with its
@@ -1646,6 +1705,45 @@ int main(int argc, char** argv) {
     const LapDay& d = it->second.second.day;
     return Challenge{choices.track, cars[size_t(sel)].stem, d.setup, d.hour, d.weather, it->second.first, false};
   };
+  // the next circuit a race can be held on
+  auto nextCircuit = [&]() {
+    int t = choices.track;
+    do t = (t + 1) % Track::layouts(); while (!Track::layoutRaced(t));
+    return t;
+  };
+  // the player is home, and the others too or some seconds behind: how it went, and what next
+  auto showCard = [&]() {
+    const Game& g = *gamePtr;
+    std::vector<RaceTime> others;
+    for (const Racer& r : g.field().racers()) others.push_back(r.finishTime >= 0.f ? RaceTime{r.name, r.finishTime} : r.retired ? RaceTime{r.name} : stillOut(r.name, g.raceClock(), r.progress, g.field().goal(g.raceLaps())));
+    const RaceEnd e = raceEnd(g.playerFinish(), others, FieldLevel(gLevel));
+    cardTitle = ordinal(e.place) + " of " + std::to_string(e.of);
+    char b[120];
+    std::string line = fmtTime(g.playerFinish());
+    if (!e.who.empty()) {
+      std::snprintf(b, sizeof b, e.about ? ", some %.0f s ahead of %s" : e.place == 1 ? ", %.1f s ahead of %s" : ", %.1f s behind %s", e.gap, e.who.c_str());
+      line += b;
+    }
+    cardLines = {line};
+    if (const float best = g.lap().sittingBest(); best > 0.f && gRace != kTrailRace) {
+      const Medal m = g.toBeat().earned(best);
+      cardLines.push_back("Best lap " + fmtTime(best) + (m != Medal::None ? std::string(", ") + medalName(m) : std::string()));
+    }
+    raceCard = true;
+    pauseRow = 0;
+    if (e.pace > 0.f && levelChosen()) {
+      cardLevel = levelAt(e.pace);
+      // (half of what it was: one race with a spin in it is not the player's pace. A prior)
+      choices.pace = choices.pace > 0.f ? 0.5f * (choices.pace + e.pace) : e.pace;
+      if (ownChoices) ownChoices->pace = choices.pace;
+      gPace = choices.pace;
+      if (!ownChoices) keep();
+      if (int(cardLevel) != gLevel) {
+        cardLines.push_back(std::string("That was the pace of ") + (cardLevel == FieldLevel::Amateur ? "an " : "a ") + fieldLevelName(int(cardLevel)) + " driver");
+        pauseRow = int(cardLevel) > gLevel ? 1 : gLevel + 1 < kFieldLevels ? 2 : 1;
+      }
+    }
+  };
   pauseRows = [&]() {
     if (pauseSettings) {  // the menu's own that can change while the car stands there
       std::string note;
@@ -1654,6 +1752,19 @@ int main(int argc, char** argv) {
       for (const MenuChoice& c : groups.back().rows) if (c.key != "M" && c.key != "S") rows.push_back(c);
       for (const MenuGroup& g : groups) if (g.title == "RACE") for (const MenuChoice& c : g.rows) if (c.key == "G" || c.key == "T" || c.key == "J") rows.push_back(c);
       rows.push_back({"done", "Back", ""});
+      return rows;
+    }
+    if (raceCard) {
+      std::vector<MenuChoice> rows{{"restart", "Race again", ""}};
+      if (levelChosen()) {
+        if (gLevel + 1 < kFieldLevels) rows.push_back({"harder", std::string("Against ") + fieldLevelName(gLevel + 1) + " drivers", ""});
+        if (gLevel > 0) rows.push_back({"easier", std::string("Against ") + fieldLevelName(gLevel - 1) + " drivers", ""});
+      }
+      if (gRace != kTrailRace) rows.push_back({"elsewhere", std::string("Race at ") + Track::layoutName(nextCircuit()), ""});
+      if (gamePtr->tape()) rows.push_back({"race", "Watch the race", ""});
+      rows.push_back({"photo", "Take a photo", ""});
+      rows.push_back({"resume", "Drive on", ""});
+      rows.push_back({"menu", "Quit to the menu", ""});
       return rows;
     }
     std::vector<MenuChoice> rows{{"resume", "Resume", ""}, {"restart", "Restart", ""}};
@@ -1762,7 +1873,7 @@ int main(int argc, char** argv) {
     land();
     if (way == 2) { takeUp(offered()); settle(); }
     else if (way == 1) quick(std::getenv("ES_QUICK_SEED") ? uint32_t(std::atoi(std::getenv("ES_QUICK_SEED"))) : uint32_t(SDL_GetTicksNS() >> 10)); else renew(false);
-    inMenu = paused = false;
+    inMenu = paused = raceCard = false;
     touch.letGo();
     gMouse.centre();
     beginRace();
@@ -1794,7 +1905,7 @@ int main(int argc, char** argv) {
       go = goQuick = goToday = false;
       soon([&startDriving, q]() { startDriving(q); });
     };
-    auto pause = [&](bool on) { linkSaid.clear(); paused = on; pauseRow = 0; pauseSettings = false; touch.letGo(); };
+    auto pause = [&](bool on) { linkSaid.clear(); paused = on; pauseRow = 0; pauseSettings = false; raceCard = false; touch.letGo(); };
     auto photoSees = [&]() {
       renderer.setMotionBlur(photo ? photoBlur < 3 : gBlur != 0);
       renderer.setPhoto(photo, Renderer::Held(std::min(photoBlur, 2)));
@@ -1843,6 +1954,14 @@ int main(int argc, char** argv) {
       const LapTimer& lt = gamePtr->lap();
       if (what != "resume" && lt.bestLap() > 0.f) { cars[size_t(sel)].best = lt.bestLap(); cars[size_t(sel)].help = lt.ghost().day.help; }  // (already saved)
       if (what == "restart") soon([&startDriving]() { startDriving(0); });
+      else if (what == "harder" || what == "easier") {
+        choices.level = std::clamp(choices.level + (what == "harder" ? 1 : -1), 0, kFieldLevels - 1);
+        inForce();
+        if (!ownChoices) keep();
+        soon([&startDriving]() { startDriving(0); });
+      } else if (what == "elsewhere") {
+        soon([&]() { choices.track = nextCircuit(); settle(); if (!ownChoices) keep(); startDriving(0); });
+      }
       else if (what == "menu") soon(toMenu);
       else pause(false);
     };
@@ -2286,6 +2405,15 @@ int main(int argc, char** argv) {
       stopped = still || game.playerFinish() >= 0.f ? stopped + std::min(dt, 0.1f) : 0.f;
     }
 
+    // the race is over: once the others are home, or have had eight seconds more (priors)
+    if (const float home = game.playerFinish(); !game.racing() || home < 0.f) cardShown = false;
+    else if (!cardShown && !inMenu && !paused && !watching && !carShow && !photo && ((!autodrive && !looked) || std::getenv("ES_CARD"))) {
+      const float since = game.raceClock() - home;
+      const auto& all = game.field().racers();
+      const bool allHome = std::all_of(all.begin(), all.end(), [](const Racer& r) { return r.finishTime >= 0.f || r.retired; });
+      if (since > (allHome ? 3.f : 8.f)) { cardShown = true; paused = true; pauseSettings = false; touch.letGo(); showCard(); }
+    }
+
     if (photo) {
       // held: round the car and up (arrows, the left stick), where it looks (WASD, the right stick), nearer and farther (R F, the triggers), the lens (Q E, the shoulders)
       const bool* ks = SDL_GetKeyboardState(nullptr);
@@ -2609,7 +2737,7 @@ int main(int argc, char** argv) {
       display.photo(set, stop, photoBlur == 0 ? "Still" : photoBlur == 1 ? "Turning" : photoBlur == 2 ? "Alongside" : "Frozen", gTouch ? "One finger: round the car. Two: nearer, and where to look" : "Drag or arrows: round the car   right drag or WASD: where to look   wheel or R F: nearer   Q E: lens   Z: focus   X: blur   Enter: take   Esc: back",
                     photoSaidFor > 0.f ? photoSaid.c_str() : "");
     }
-    else if (paused) display.pauseMenu(pauseRows(), pauseRow);
+    else if (paused) { if (raceCard) display.pauseMenu(pauseRows(), pauseRow, cardTitle, cardLines); else display.pauseMenu(pauseRows(), pauseRow); }
     else if (watching && heldChoices) {
       const bool race = game.playing();
       const float at = race ? game.watched() : game.replaying()->time(), all = race ? game.tape()->seconds : game.replaying()->duration();

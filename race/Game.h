@@ -77,7 +77,7 @@ class Game {
   // a race (Field.h): n computer cars of the same kind at a level, the player
   // at the back of the grid, `laps` laps from a standing start
   // level kFieldLevels and up: drivers of every level (n is then theirs), by MixedGrid
-  void startRace(int n, int level, int laps, uint32_t seed, int playerPaint);
+  void startRace(int n, int level, int laps, uint32_t seed, int playerPaint, int place = -1);  // place: on the grid, 0 is pole; -1 the back
   // a handicap race (Field::setupHandicap): mixed cars, each released by the
   // difference in its reference race time; the player is held until theirs
   void startHandicap(const std::vector<Entrant>& others, const Entrant& player, int level, int laps, uint32_t seed,
@@ -100,6 +100,8 @@ class Game {
   float playerFinish() const { return playerFinish_; }
   int place() const { return field_.place(playerProg_); }
   // a car a lap ahead is close behind: a marshal would wave a blue flag
+  // a yellow flag: how far on a car stands (-1: none). Not off the line, where all do
+  float yellowFlag() const { return racing() && !field_.timed() && playerFinish_ < 0.f && raceClock_ > 12.f ? field_.stoppedAhead(playerProg_, 250.f) : -1.f; }
   bool blueFlag() const { return racing() && playerFinish_ < 0.f && field_.lapping(playerProg_, 60.f); }
   const DriftScore& drift() const { return drift_; }  // (counted in the drift setup: car().spec().drift)
   const DriftZones* zones() const { return zones_.get(); }  // the drifter's line; none on a stage or a speedway, or in another setup

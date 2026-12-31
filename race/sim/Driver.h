@@ -57,6 +57,9 @@ struct DriverSkill {
   // at the keyboard must, instead of exact analogue inputs (but it may choose
   // anew every step, far faster than fingers: not a measure of a person's lap)
   bool keys = false;
+  // the share of braking points they miss, with nobody near: HEART (Williams 1986), an industrial method for human error, has 0.0004 for a
+  // practised task by the well trained, up to eleven times that where time is short (Driver::missedPoint). For racing itself no figures were found
+  float slips = 0.f;
   float reaction = 0.25f;    // s from an unexpected knock to doing anything about it
   float tapping = 1.f;       // on the keys: 0 holds the nearest level .. 1 taps between levels as needed
   uint32_t seed = 1;
@@ -97,6 +100,7 @@ class Driver {
   // how the race stands: their place among n cars, and the share of the distance they have done. Whoever is not
   // leading takes more risk as the end nears, the more the further back (the owner, 2026-12-23)
   void setStanding(int place, int n, float share);
+  int slipped() const { return slipped_; }  // braking points missed so far
   bool reacting() const { return frozen_ > 0.f; }  // knocked, and not yet doing anything about it
   float urgency() const { return urgency_; }  // 0 .. 1
   struct Move { float offset = 0, gapT = 0.5f, wait = 0, room = 1.f; bool closeUp = false; };
@@ -118,6 +122,11 @@ class Driver {
   bool jumps_ = false;  // the car is built to land (RaceCarSpec::stopSpeed)
   float ownGrip_ = 1;   // what of the tyres' nominal friction this car can use (ownGrip)
   float loadLoss_ = 0;  // the share of grip a tyre loses for each static load added
+  float late_ = 0.f;            // still to go of a braking point missed (s)
+  bool toBrake_ = false;       // on the way to one
+  int slipped_ = 0;
+  uint32_t points_ = 0;
+  void missedPoint(float s, float v, float profile);
   float errI_ = 0;             // the line error, integrated (m·s)
   float hands_ = 0.f;           // the steering they hold, as it was last asked for
   float brakeEase_ = 1.f;      // eased while a wheel locks

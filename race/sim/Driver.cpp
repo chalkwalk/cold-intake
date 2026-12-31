@@ -224,6 +224,27 @@ RaceInput Driver::drive(const RaceCar& car, float dt) {
   return held_ = decide(car, dt);
 }
 
+// at each place to brake for a bend: now and then, and more often with somebody on their tail, they are late on the brake. What
+// comes of it is the car's and the road's
+void Driver::missedPoint(float s, float v, float profile) {
+  if (skill_.slips <= 0.f) return;
+  if (v < profile - 3.f) { toBrake_ = true; return; }
+  if (!toBrake_ || v < profile - 0.5f || v < 15.f) return;
+  if (targetSpeed(s + 2.5f * v) > 0.85f * v && targetSpeed(s + 1.5f * v) > 0.85f * v) return;
+  toBrake_ = false;
+  float pressed = 0.f;  // 1 with a car beside them .. 0 with none within a second
+  for (const SeenCar& c : seen_)
+    if (c.ds < 3.f && !c.lapping) pressed = std::max(pressed, std::clamp(1.f + (c.ds + 4.f) / std::max(v, 1.f), 0.f, 1.f));
+  uint32_t x = skill_.seed * 2246822519u + ++points_ * 3266489917u;
+  const auto draw = [&]() { x ^= x >> 15; x *= 2654435761u; x ^= x >> 13; return float(x & 0xffffff) / float(0x1000000); };
+  draw();
+  // (four tenths of what a shortage of time can do at its worst; late by 0.8 to 1.4 s: priors. They arrive 2 to 5 m/s
+  // too fast and run up to 2 m wide, which leaves the inside open; the grip they keep in hand gets most of the time back)
+  if (draw() >= skill_.slips * (1.f + 10.f * 0.4f * pressed)) return;
+  late_ = 0.8f + 0.6f * draw();
+  ++slipped_;
+}
+
 RaceInput Driver::decide(const RaceCar& car, float dt) {
   RaceInput in;
   // damage that costs grip (a wing lost, a corner bent): they feel it and
@@ -471,6 +492,8 @@ RaceInput Driver::decide(const RaceCar& car, float dt) {
 
   // speed: the profile a little ahead (the time the pedals take), less in traffic
   float vt = wv * std::min(targetSpeed(q.s + 0.25f * v), targetSpeed(q.s + 2.f));
+  missedPoint(q.s, v, vt);
+  if (late_ > 0.f) { late_ -= dt; vt = std::max(vt, v); }  // (not for a car ahead: that they see)
   // behind another car the front has less downforce to turn with: they feel it go light and corner slower for it,
   // as well as they know the air
   if (car.frontAir() < 0.99f && muLift_ > 0.f) {

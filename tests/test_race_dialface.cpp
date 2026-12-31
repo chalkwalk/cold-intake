@@ -99,3 +99,27 @@ TEST_CASE("the_wheels_screen_keeps_what_it_shows_on_it_and_apart") {
   CHECK(reds(15000.f) == 0);
   CHECK(reds(19000.f) > 0);
 }
+
+TEST_CASE("the_electric_cars_screen_shows_the_whole_circuit_and_the_car_on_its_line") {
+  std::vector<V3> places;
+  for (int i = 0; i < 80; ++i) places.push_back({300.f + 200.f * std::cos(0.0785398f * float(i)), 900.f * std::sin(0.0785398f * float(i)), 5.f});
+  std::vector<float> v;
+  const CircuitMap m = circuitMap(places, true, v);
+  CHECK(m.turned);  // (longer north to south than the screen is high)
+  REQUIRE(v.size() % 36 == 0);
+  for (size_t i = 72; i < v.size(); i += 12) {  // (after the glass)
+    CHECK(std::fabs(v[i + 1] - 0.075f) < 0.100f);
+    CHECK(std::fabs(v[i + 2] - 0.965f) < 0.052f);
+  }
+  for (const V3& p : places) {
+    const V3 at = m.on(p);
+    float near = 1e9f;
+    for (size_t i = 72; i < v.size(); i += 12) near = std::fmin(near, std::hypot(v[i + 1] - at.y, v[i + 2] - at.z));
+    CHECK(near < 0.003f);
+  }
+  for (float charge : {0.f, 0.1f, 0.87f, 1.f}) {
+    std::vector<float> b;
+    batteryFace(charge, b);
+    for (size_t i = 0; i < b.size(); i += 12) { CHECK(std::fabs(b[i + 1] + 0.120f) < 0.065f); CHECK(std::fabs(b[i + 2] - 0.965f) < 0.046f); }
+  }
+}
