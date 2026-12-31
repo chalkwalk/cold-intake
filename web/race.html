@@ -40,10 +40,68 @@
   const msg = document.getElementById('msg'), what = document.getElementById('what'), done = document.getElementById('done');
   const opts = new URLSearchParams(location.search), fps = document.getElementById('fps');
   const why = document.getElementById('why'), said = [];
-  let failed = false;
+  let failed = false, lost = false;
   const checking = opts.has('autostart') || [...opts.keys()].some(k => k.startsWith('ES_'));  // (settings in the address)
   fps.hidden = !checking && !opts.has('fps');
-  const fail = t => { failed = true; msg.style.display = ''; msg.className = ''; what.textContent = t; why.textContent = said.slice(-6).join('\n'); };
+  const fail = t => {
+    if (lost) return;  // (what follows from that is not worth saying)
+    failed = true; msg.style.display = ''; msg.className = ''; what.textContent = t; why.textContent = said.slice(-6).join('\n');
+  };
+  // A download that breaks off, or stands still, is asked for again, and goes on from where it was (what had come is passed over: some hosts
+  // squeeze files on the way, so a part of one cannot be asked for). Everything here is fetched with this, the compiler's own loader included,
+  // which had only told the console when the game's data was lost: the page said Loading for ever
+  const steady = (() => {
+    const plain = self.fetch.bind(self), kStill = 20000, kWaits = [1, 2, 4, 8, 15];  // ms without a byte; s before each new try (priors)
+    const inTime = (p, stop) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => { stop.abort(); no(new Error('nothing came')); }, kStill); })]).finally(() => clearTimeout(t)); };
+    const streamed = new Set();
+    return async (url, how) => {
+      let tries = 0;
+      const again = async e => {
+        console.log('lost ' + url + ': ' + e);
+        if (tries >= kWaits.length) {
+          if (!Module.at) { said.length = 0; fail('The connection was lost. Click to try again.'); lost = true; msg.className = 'ready'; msg.addEventListener('pointerup', () => location.reload()); }
+          throw e;
+        }
+        if (!Module.at && !failed && !Module.calledRun) what.textContent = 'The connection was lost. Trying again';
+        await new Promise(r => { setTimeout(r, 1000 * kWaits[tries++]); addEventListener('online', r, { once: true }); });
+      };
+      const ask = async () => {
+        for (;;) {
+          const stop = new AbortController();
+          try {
+            const r = await inTime(plain(url, { ...how, signal: stop.signal }), stop);
+            if (r.status >= 500 || r.status === 429) throw new Error(r.status);
+            return [r, stop];
+          } catch (e) { await again(e); }
+        }
+      };
+      let [r, stop] = await ask();
+      if (!r.ok || !r.body) return r;
+      if (/\.wasm$/.test(url) && !streamed.has(url)) {  // (as it is, so that the browser may keep it compiled; lost, the loader asks for it once more)
+        streamed.add(url);
+        const seen = r.clone().body.getReader();
+        (async () => { while (!(await inTime(seen.read(), stop)).done); })().catch(() => {});
+        return r;
+      }
+      let from = r.body.getReader(), given = 0, skip = 0;
+      return new Response(new ReadableStream({
+        async pull(to) {
+          for (;;) {
+            let got;
+            try { got = await inTime(from.read(), stop); }
+            catch (e) { await again(e); [r, stop] = await ask(); from = r.body.getReader(); skip = given; continue; }
+            if (got.done) return to.close();
+            let bytes = got.value;
+            if (skip) { const n = Math.min(skip, bytes.length); skip -= n; bytes = bytes.subarray(n); if (!bytes.length) continue; }
+            given += bytes.length;
+            return to.enqueue(bytes);
+          }
+        },
+        cancel() { stop.abort(); },
+      }), { status: r.status, headers: r.headers });
+    };
+  })();
+  self.fetch = steady;
   addEventListener('error', e => { if (e.message) { said.push(e.message); if (!Module.at) fail('It could not start.'); } });
   addEventListener('unhandledrejection', e => { said.push(String(e.reason)); if (!Module.at) fail('It could not start.'); });
   // a telephone or a tablet: touch controls; a telephone also lighter pictures and the lightest quality to begin with
@@ -259,9 +317,13 @@
 <template id="game">{{{ SCRIPT }}}</template>
 <script>
   if (!self.reloading) {
-    const s = document.createElement('script');
-    s.src = document.getElementById('game').content.querySelector('script').getAttribute('src');
-    document.body.append(s);
+    // (asked for by hand first: a script that does not come cannot be asked for again by itself)
+    const src = document.getElementById('game').content.querySelector('script').getAttribute('src');
+    fetch(src).then(r => r.arrayBuffer()).then(() => {
+      const s = document.createElement('script');
+      s.src = src;
+      document.body.append(s);
+    }).catch(() => {});
   }
 </script>
 </body>

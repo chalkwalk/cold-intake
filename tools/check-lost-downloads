@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""check-lost-downloads: the browser build (tools/build-wasm) where downloads are lost, in headless Chrome without the GPU, all at once (1 to 2 min):
+cut: every file breaks off half way the first time it is asked for; still: the game's data and one picture stop half way and stay so; down: the
+data never comes, so the page must say so, and a click must start again. The first two must get as far as the first frame."""
+import asyncio, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+import websockets
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build-wasm-" + os.environ.get("USER", "user"), "race")
+
+
+def serve(kind):
+    asked, state = {}, {"down": kind == "down"}
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def __init__(self, *a):
+            super().__init__(*a, directory=ROOT)
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            file = self.translate_path(path)
+            if not os.path.isfile(file):
+                return self.send_error(404)
+            n = asked[path] = asked.get(path, 0) + 1
+            data = open(file, "rb").read()
+            part = len(data)
+            wait = 0
+            if kind == "cut" and n == 1 and path != "/index.html":
+                part //= 2
+            if kind == "still" and n == 1 and (path.endswith("index.data") or path.endswith("asphalt.jpg") or path.endswith(".wasm")):
+                part, wait = part // 2, 60
+            if state["down"] and path.endswith("index.data"):
+                part = 0
+            self.send_response(200)
+            self.send_header("Content-Type", self.guess_type(file))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+            self.end_headers()
+            try:
+                self.wfile.write(data[:part])
+                self.wfile.flush()
+                time.sleep(wait)
+            except OSError:
+                pass
+            if part < len(data):
+                self.close_connection = True
+
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    s.daemon_threads = True
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s.server_address[1], asked, state
+
+
+async def look(kind):
+    port, asked, state = serve(kind)
+    prof = tempfile.mkdtemp()
+    chrome = subprocess.Popen(["google-chrome", "--headless=new", "--no-first-run", "--user-data-dir=" + prof, "--remote-debugging-port=0", "--window-size=320,180",
+                               "--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio", "--password-store=basic", "about:blank"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    seen = []
+    try:
+        for _ in range(100):
+            try:
+                dbg = open(prof + "/DevToolsActivePort").read().split()[0]
+                page = [t for t in json.load(urllib.request.urlopen("http://127.0.0.1:%s/json" % dbg)) if t["type"] == "page"][0]
+                break
+            except Exception:
+                await asyncio.sleep(0.2)
+        async with websockets.connect(page["webSocketDebuggerUrl"], max_size=None) as ws:
+            n = 0
+
+            async def call(method, **params):
+                nonlocal n
+                n += 1
+                await ws.send(json.dumps({"id": n, "method": method, "params": params}))
+                while True:
+                    m = json.loads(await ws.recv())
+                    if m.get("id") == n:
+                        return m.get("result", {})
+
+            async def value(js):
+                return (await call("Runtime.evaluate", expression=js)).get("result", {}).get("value")
+
+            await call("Page.navigate", url="http://localhost:%d/index.html?ES_QUALITY=0&ES_PHONE=1&phone=1" % port)
+            began, clicked = time.time(), False
+            while time.time() - began < 170:
+                await asyncio.sleep(0.25)
+                text = await value("self.Module && Module.at ? 'FIRST FRAME' : document.getElementById('what')?.textContent")
+                if text and (not seen or seen[-1] != text):
+                    seen.append(text)
+                if text == "FIRST FRAME":
+                    break
+                if text and "Click to try again" in text and not clicked:
+                    clicked, state["down"] = True, False
+                    for k in ("mousePressed", "mouseReleased"):
+                        await call("Input.dispatchMouseEvent", type=k, x=160, y=90, button="left", clickCount=1)
+        lost = any("Trying again" in t for t in seen)
+        good = seen[-1:] == ["FIRST FRAME"] and (kind != "down" or clicked) and (kind == "cut" or lost)
+        short = [t for t in seen if not t.startswith("Loading ")]
+        print("%-5s %s in %.0f s: %s" % (kind, "ok" if good else "FAILED", time.time() - began, " > ".join(short)), "| asked twice or more:", sum(v > 1 for v in asked.values()), "of", len(asked))
+        return good
+    finally:
+        chrome.terminate()
+        chrome.wait()
+        shutil.rmtree(prof, ignore_errors=True)
+
+
+async def main():
+    return all(await asyncio.gather(*(look(k) for k in (sys.argv[1:] or ["cut", "still", "down"]))))
+
+
+sys.exit(0 if asyncio.run(main()) else 1)

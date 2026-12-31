@@ -2,6 +2,11 @@
 
 Done roadmap items and what they found, newest first.
 
+## Lost downloads in the browser (2026-12-30)
+
+- A download that broke off left the page at "Loading" for ever: the compiler's loader tells only the console. Everything is now fetched by `steady` in `web/race.html`: broken off, or 20 s without a byte, a file is asked for again (after 1, 2, 4, 8 and 15 s)
+  and goes on from where it was; then the page says the connection was lost, and a click starts over. `tools/check-lost-downloads` (after `tools/build-wasm`; under 2 minutes, no GPU) breaks every file once, stalls some, and withholds the data.
+
 ## A race watched again (2026-12-30)
 
 - **The whole race** (`race/RaceTape.h`, `Game::play`, `watch`, `follow`; the owner's yes): from the pause menu, by the trackside cameras or from behind any car, with photos, four times as fast while Space is held.
