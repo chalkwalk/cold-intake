@@ -28,9 +28,9 @@ Open work only. Done work: `docs/COMPLETED.md`. The sound's: `libs/enginesound/R
 Replays, times to beat and help for beginners: done the same day. Then: controls, hear the engine, photo mode.
 
 Asked for by the owner:
-- [ ] **Controls (G15).** One layer of actions (throttle, steer, clutch, gear ...) that any device can be bound to, with a page to bind them, dead zones and curves; pictures of the device in use in the hints. Then, on it:
+- [ ] **Controls (G15).** Keys and a gamepad's buttons and axes can be set (2026-12-30, `race/sim/Bindings.h`), with a dead zone and a softer middle for its stick. Left: pictures of the device in use in the hints (they name its buttons), a mouse's buttons, and, on the same layer:
     - [ ] Mouse steering is in (2026-12-28); how far the hand moves for full lock and how soft it is about the middle (`MouseSteer.h`) are priors: the owner to drive with it.
-    - [ ] Gamepad: the basics are in (sticks, triggers, gears, camera). Left: everything else on it, rumble from the tyres, kerbs and ABS, and somebody to try it (no hardware here).
+    - [ ] Gamepad: anything can be put on it, checked with a pretend one only (`#b0=1` in `ES_PRESS`). Left: rumble from the tyres, kerbs and ABS, and somebody to try it (no hardware here).
     - [ ] Steering wheel and pedals: as SDL joysticks, with force feedback from the front tyres' own aligning torque. No hardware here: needs a tester. In a browser: axes only, no force.
     - [ ] Clutch: a key opens it (2026-12-28; the gearbox still works its own besides). Left: a pedal's axis, an H-pattern gate, stalling, a missed gear, bump starts; "automatic clutch" stays the default.
 

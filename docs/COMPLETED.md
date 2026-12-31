@@ -2,6 +2,14 @@
 
 Done roadmap items and what they found, newest first.
 
+## Keys and buttons to choose (2026-12-30)
+
+- `race/sim/Bindings.h`: 29 actions, two keys and two of a gamepad's each; the keys by their place (scancodes), named as printed on the keyboard they have. The fine keys have a set of their own. One input does one thing: given to another, it leaves what had it, and the page says so. Escape, and a gamepad's Start, always pause.
+- The page: M in the menu, or Keys under Settings. Only what differs from the start is kept, in `keys.txt`. The line of keys at the bottom, and "Enter: start again", are made from what is set, and name the gamepad's buttons when that was used last.
+- A stick now starts from nothing at the edge of its dead zone (8 % of its way, 0 to 40), where it had jumped to 8 %; it can be softer about the middle. A gamepad unplugged pauses the game; before, it was never noticed.
+- W and S were by place and A and Z by letter, so on a French keyboard one key was throttle and gear down at once; all are by place now.
+- Checked with SDL's virtual gamepad (`ES_PRESS="1:#b0=1 2:#a5=1 3:#off"`), not with a real one.
+
 ## A challenge that is the same for everybody (2026-12-30)
 
 - `race/sim/Challenge.h`: a place, a car in its setup, an hour and the weather. Today's comes from the player's own date by arithmetic written out there (no library's random numbers, which differ from system to system), so no server: each of the

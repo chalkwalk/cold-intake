@@ -7,6 +7,7 @@
 #include "sim/MenuWalk.h"
 #include "sim/Touch.h"
 #include "es/Synth.h"
+#include <array>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,9 @@ struct MenuChoice { std::string key, name, value; bool fixed = false; };  // fix
 struct MenuTap { TouchRect at; std::string key; int step = 1; int page = -1, row = -1, car = -1; };
 struct MenuGroup { std::string title; std::vector<MenuChoice> rows; };
 
+// what one thing is done with: two keys, two of a gamepad's; or, in their place, a value. fixed: the keys cannot be set
+struct BindRow { std::string name; std::array<std::string, 4> of; std::string value; bool fixed = false; };
+
 class Hud {
  public:
   void menu(const std::string& heading, const std::vector<MenuCar>&, int sel, const std::vector<MenuGroup>&, const MenuWalk&, const std::string& note);
@@ -44,6 +48,8 @@ class Hud {
   // over the stopped game: what to do next, one above the other, for keys and fingers alike
   // the menu's third button (Challenge.h): what it is called, and what it is; before menu() or touchMenu()
   void offer(const std::string& name, const std::string& what) { offer_ = name; offered_ = what; }
+  void bindings(const char* title, const std::vector<BindRow>&, int row, int col, bool asked, const std::string& said, const std::string& how);  // the keys and buttons, to set
+  void setRestart(const std::string& name) { restart_ = name; }  // the key that starts again, for what tells them to
   void pauseMenu(const std::vector<MenuChoice>&, int sel);
   // photo mode: what the camera is set to, the keys, two buttons ("take", "back"), and what became of the last picture
   void photo(const char* set, const char* stop, const char* blur, const char* keys, const char* said);
@@ -77,7 +83,7 @@ class Hud {
   void map(const Game&);
   void thumbs(const Game&);
   const Touch* touch_ = nullptr;
-  std::string offer_, offered_;
+  std::string offer_, offered_, restart_ = "Enter";
   std::vector<MenuTap> taps_;
   float k_ = 0.f;       // the picture's size against 1600 x 900
   float made_ = 0.f;    // the pixel scale the fonts were made at

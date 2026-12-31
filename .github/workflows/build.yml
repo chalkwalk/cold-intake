@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           build/libs/vehicle/vehicle_tests
-          for t in track tyre_heat gears ground touch laptimer replay motor quick_play challenge banking car; do build/tests/es_tests -sf="*test_race_$t*,*test_$t*" -m; done
+          for t in track tyre_heat gears ground touch laptimer replay motor quick_play challenge bindings banking car; do build/tests/es_tests -sf="*test_race_$t*,*test_$t*" -m; done
       - run: cmake --install build --prefix cold-intake
       - uses: actions/upload-artifact@v4
         with:

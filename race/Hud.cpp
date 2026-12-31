@@ -465,7 +465,7 @@ void Hud::notices(const Game& g) {
   float y = (g.lap().stage() && g.timing() ? 236.f : 140.f) * k + underTimer();  // (clear of the pace notes)
   auto board = [&](const std::string& s, ImU32 col, const std::string& extra, ImU32 ecol, const char* note) {
     std::string told = note ? note : "";
-    if (const size_t p = told.find("Enter"); touch_ && p != std::string::npos) { told.replace(p, 5, "START"); note = told.c_str(); }
+    if (const size_t p = told.find("Enter"); p != std::string::npos) { told.replace(p, 5, touch_ ? "START" : restart_); note = told.c_str(); }
     const float gap = extra.empty() ? 0.f : 14.f * k;
     const float w = textWidth(mid_, 24.f * k, s.c_str()) + gap + textWidth(mid_, 24.f * k, extra.c_str());
     const float half = 0.5f * std::max(w, note ? textWidth(small_, 13.f * k, note) : 0.f) + 18.f * k, h = (note ? 58.f : 38.f) * k;
@@ -919,6 +919,62 @@ void Hud::watch(const char* what, float black, const std::vector<std::pair<const
   text(mid_, 17.f * u, {edge, edge + 12.f * u}, kInk, what, 0.f, true);
 }
 
+void Hud::bindings(const char* title, const std::vector<BindRow>& rows, int row, int col, bool asked, const std::string& said, const std::string& how) {
+  const float k = k_, W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, x = 24.f * k, w = std::min(880.f * k, W - 2.f * x), rh = 27.f * k;
+  taps_.clear();
+  text(big_, 34.f * k, {x, 36.f * k}, kInk, title, 0.f, true);
+  const float named = 0.27f * w, cw = (w - named) / 4.f;
+  float y = 64.f * k;
+  dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(0.94f));
+  for (const auto& [i, what] : {std::pair{0, "KEY"}, std::pair{1, "OR"}, std::pair{2, "GAMEPAD"}, std::pair{3, "OR"}})
+    text(small_, 12.f * k, {x + named + (float(i) + 0.5f) * cw, y + 0.5f * rh}, kDim, what, 0.5f);
+  y += rh;
+  // as many as there is room for, the one marked among them
+  const float foot = 92.f * k;
+  const int shown = std::clamp(int((H - foot - y) / rh), 1, int(rows.size())), first = std::clamp(row - shown / 2, 0, int(rows.size()) - shown);
+  for (int i = first; i < first + shown; ++i, y += rh) {
+    const BindRow& r = rows[size_t(i)];
+    const bool on = i == row;
+    const float mid = y + 0.5f * (rh - 2.f * k);
+    dl()->AddRectFilled({x, y}, {x + w, y + rh - 2.f * k}, plate(on ? 0.94f : 0.86f));
+    text(small_, 14.f * k, {x + 14.f * k, mid}, on ? kAmber : kDim, r.name.c_str());
+    if (!r.value.empty()) {
+      text(small_, 14.f * k, {x + named + 16.f * k, mid}, kInk, r.value.c_str());
+      if (on && i + 1 < int(rows.size())) for (float d : {-1.f, 1.f}) { const float cx = d < 0.f ? x + named : x + w - 16.f * k; dl()->AddTriangleFilled({cx + 6.f * k * d, mid}, {cx - 4.f * k * d, mid - 6.f * k}, {cx - 4.f * k * d, mid + 6.f * k}, kAmber); }
+      MenuTap t;
+      t.key = "bind"; t.row = i; t.at = {x, y, x + w, y + rh};
+      taps_.push_back(t);
+      continue;
+    }
+    for (int c = 0; c < 4; ++c) {
+      const float cx = x + named + float(c) * cw;
+      const bool here = on && c == col, fixed = r.fixed && c < 2;
+      dl()->AddRectFilled({cx + 3.f * k, y + 2.f * k}, {cx + cw - 3.f * k, y + rh - 4.f * k}, here ? (asked ? kAmber : IM_COL32(92, 74, 40, 255)) : IM_COL32(60, 64, 70, r.of[size_t(c)].empty() || fixed ? 70 : 200), 4.f * k);
+      dl()->PushClipRect({cx + 4.f * k, y}, {cx + cw - 4.f * k, y + rh}, true);
+      text(small_, 13.f * k, {cx + 0.5f * cw, mid}, here && asked ? IM_COL32(20, 20, 22, 255) : fixed ? kFixed : kInk, here && asked ? (c < 2 ? "press a key" : "press or push") : r.of[size_t(c)].c_str(), 0.5f);
+      dl()->PopClipRect();
+      MenuTap t;
+      t.key = "bind"; t.row = i; t.step = c; t.at = {cx, y, cx + cw, y + rh};
+      taps_.push_back(t);
+    }
+  }
+  if (shown < int(rows.size())) {  // how far down the list this is
+    const float top = 64.f * k + rh, tall = float(shown) * rh, share = float(shown) / float(rows.size());
+    dl()->AddRectFilled({x + w + 5.f * k, top}, {x + w + 9.f * k, top + tall}, plate(0.6f), 2.f * k);
+    dl()->AddRectFilled({x + w + 5.f * k, top + tall * float(first) / float(rows.size())}, {x + w + 9.f * k, top + tall * (float(first) / float(rows.size()) + share)}, kAmber, 2.f * k);
+  }
+  // and what to do here
+  const float by = H - 22.f * k - 36.f * k, bw = 110.f * k;
+  dl()->AddRectFilled({x, by}, {x + bw, by + 36.f * k}, plate(0.9f), 4.f * k);
+  text(big_, 18.f * k, {x + 0.5f * bw, by + 18.f * k}, kInk, "BACK", 0.5f);
+  MenuTap back;
+  back.key = "back"; back.at = {x, by, x + bw, by + 36.f * k};
+  taps_.push_back(back);
+  const std::string& line = !said.empty() ? said : how;
+  dl()->AddRectFilled({x + bw + 10.f * k, by + 5.f * k}, {x + bw + 30.f * k + textWidth(small_, 14.f * k, line.c_str()), by + 31.f * k}, plate(0.78f), 4.f * k);
+  text(small_, 14.f * k, {x + bw + 20.f * k, by + 18.f * k}, said.empty() ? kInk : kAmber, line.c_str());
+}
+
 void Hud::pauseMenu(const std::vector<MenuChoice>& rows, int sel) {
   const float W = ImGui::GetIO().DisplaySize.x, H = ImGui::GetIO().DisplaySize.y, u = std::clamp(std::min(W, H * 1.6f) / 1440.f, 0.6f, 2.f) * 1.1f;
   taps_.clear();
@@ -1113,7 +1169,7 @@ void Hud::draw(const Game& g, const es::Meters& m) {
   timer(g);
   order(g);
   std::string hurt = damageText(g.car());
-  if (const size_t p = hurt.find("Enter"); touch_ && p != std::string::npos) hurt.replace(p, 5, "START");
+  if (const size_t p = hurt.find("Enter"); p != std::string::npos) hurt.replace(p, 5, touch_ ? "START" : restart_);
   if (!hurt.empty()) {
     const float sev = g.car().damage().severity(), x = 24.f * k_, y = left_, size = 14.f * k_, wrap = 250.f * k_;
     const ImVec2 box = small_->CalcTextSizeA(size, 1e9f, wrap, hurt.c_str());

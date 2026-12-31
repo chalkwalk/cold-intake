@@ -21,6 +21,7 @@
 #include "sim/EngineFacts.h"
 #include "sim/MouseSteer.h"
 #include "sim/PhotoCamera.h"
+#include "sim/Bindings.h"
 #include "sim/Challenge.h"
 #include "sim/QuickPlay.h"
 #include "sim/Textures.h"
@@ -113,6 +114,45 @@ bool gTouch = false;  // driven with the thumbs (Touch.h)
 int gLine = 0, gSteerHelp = 0, gAutoGears = 0;  // help (Guide.h): the line on the road, a hand on the steering; with keys or a gamepad, gears that change by themselves
 int gGears = 0;       // with them: 0 the gears change by themselves, 1 the player's
 FineKeyState gFineSeen;
+Bindings gBind;         // which key or button does what (the menu's page of them)
+bool gPadSeen = false;  // the gamepad was used last, not the keys: what is said of them is of it
+SDL_Gamepad* gPad = nullptr;
+Bindings::Set keySet() { return finePedals() ? Bindings::Fine : Bindings::Plain; }
+static_assert(key::of('A') == int(SDL_SCANCODE_A) && key::of('0') == int(SDL_SCANCODE_0) && key::of('1') == int(SDL_SCANCODE_1) && key::Enter == int(SDL_SCANCODE_RETURN) && key::Tab == int(SDL_SCANCODE_TAB) &&
+              key::Slash == int(SDL_SCANCODE_SLASH) && key::F1 == int(SDL_SCANCODE_F1) && key::Up == int(SDL_SCANCODE_UP) && key::LShift == int(SDL_SCANCODE_LSHIFT) && key::kMost == int(SDL_SCANCODE_COUNT));
+static_assert(pad::Start == int(SDL_GAMEPAD_BUTTON_START) && pad::Right == int(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) && pad::kButtons == int(SDL_GAMEPAD_BUTTON_COUNT) && pad::RightTrigger == pad::axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, true));
+// what is printed on a key here, on the keyboard they have
+std::string keyName(int code) {
+  if (code == Bindings::kNone) return {};
+  if (code == key::Enter) return "Enter";
+  const std::string s = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(code), SDL_KMOD_NONE, false));
+  return !s.empty() ? s : SDL_GetScancodeName(SDL_Scancode(code));
+}
+std::string padName(int code) {
+  if (code == Bindings::kNone) return {};
+  static const char* const axes[] = {"L stick left", "L stick right", "L stick up", "L stick down", "R stick left", "R stick right", "R stick up", "R stick down", "", "L trigger", "", "R trigger"};
+  if (pad::isAxis(code)) return axes[code - pad::kAxis];
+  switch (gPad ? SDL_GetGamepadButtonLabel(gPad, SDL_GamepadButton(code)) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A: return "A"; case SDL_GAMEPAD_BUTTON_LABEL_B: return "B"; case SDL_GAMEPAD_BUTTON_LABEL_X: return "X"; case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "Cross"; case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "Circle"; case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "Square"; case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
+    default: break;
+  }
+  static const char* const names[] = {"Bottom button", "Right button", "Left button", "Top button", "Back", "Guide", "Start", "L stick in", "R stick in", "L shoulder", "R shoulder", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+  return code < int(std::size(names)) ? names[code] : "Button " + std::to_string(code + 1);
+}
+// the first of what is set for this, on what was used last; nothing if nothing is
+std::string inputName(Action a) {
+  const auto of = gBind.of(keySet(), a);
+  if (gPadSeen) return padName(of[2] != Bindings::kNone ? of[2] : of[3]);
+  return keyName(of[0] != Bindings::kNone ? of[0] : of[1]);
+}
+// how far one of the gamepad's is pressed or pushed, 0..1
+float padPull(SDL_Gamepad* p, int code) {
+  if (!p || code == Bindings::kNone) return 0.f;
+  if (!pad::isAxis(code)) return SDL_GetGamepadButton(p, SDL_GamepadButton(code)) ? 1.f : 0.f;
+  const float v = SDL_GetGamepadAxis(p, SDL_GamepadAxis((code - pad::kAxis) / 2)) / 32767.f;
+  return std::clamp((code - pad::kAxis) % 2 ? v : -v, 0.f, 1.f);
+}
 
 // the figures behind the HUD (F1): temperatures, pressures, sector times
 void details(const Game& g, const es::Meters& m, const Hud& h) {
@@ -154,13 +194,13 @@ void details(const Game& g, const es::Meters& m, const Hud& h) {
   if (car.electric())
     ImGui::Text("battery %.0f%%  %.0f C   motors %.0f C   %+.0f kW", 100.f * car.battery().soc(), car.battery().tempC(), car.driveUnits().tempC(), car.battery().powerW() / 1000.f);
   if (m.state.turboRpm > 0.f) ImGui::Text("boost %+.2f bar", m.state.boostPa / 1e5f);
-  ImGui::Text("traction control %s%s (%s)", g.traction() ? "on" : "off", car.tractionCutting() ? ", cutting" : "", finePedals() ? "U" : "T");
+  ImGui::Text("traction control %s%s (%s)", g.traction() ? "on" : "off", car.tractionCutting() ? ", cutting" : "", inputName(Action::Traction).c_str());
   if (car.spec().esc)
-    ImGui::Text("stability control %s%s (Y)   %s", g.stability() ? "on" : "off", car.stabilityActive() ? ", acting" : "", car.spec().absFitted ? "ABS on" : "no ABS");
+    ImGui::Text("stability control %s%s (%s)   %s", g.stability() ? "on" : "off", car.stabilityActive() ? ", acting" : "", inputName(Action::Stability).c_str(), car.spec().absFitted ? "ABS on" : "no ABS");
   else
     ImGui::Text("no stability control fitted   %s", car.spec().absFitted ? "ABS on" : "no ABS");
-  if (car.spec().lowRange > 0.f) ImGui::Text("low range %s (V, at a walk)", car.lowRange() ? "in" : "out");
-  if (car.spec().diffLockable) ImGui::Text("diff lock %s (L)", g.diffLock() ? "on" : "off");
+  if (car.spec().lowRange > 0.f) ImGui::Text("low range %s (%s, at a walk)", car.lowRange() ? "in" : "out", inputName(Action::LowRange).c_str());
+  if (car.spec().diffLockable) ImGui::Text("diff lock %s (%s)", g.diffLock() ? "on" : "off", inputName(Action::DiffLock).c_str());
   if (g.snowing() > 0.f) ImGui::Text("snowing: seen for about %.0f m", snowSight(g.snowing()));
   if (g.weather() != 0 && !g.cold()) {
     // the water under the tyres: the road's texture holds ~0.8 mm before a film stands on it
@@ -212,6 +252,38 @@ void details(const Game& g, const es::Meters& m, const Hud& h) {
   ImGui::PopFont();
 }
 
+// what drives what, in a line: of the gamepad when that was last used, else of the keys
+std::string keysText(const Game& g) {
+  std::string s;
+  const auto add = [&](const std::string& with, const char* what) { if (!with.empty()) s += (s.empty() ? "" : "   ") + with + " " + what; };
+  const auto two = [](Action a, Action b) { const std::string x = inputName(a), y = inputName(b); return x.empty() || y.empty() ? x + y : x + "/" + y; };
+  using A = Action;
+  if (gPadSeen) {
+    const std::string l = inputName(A::SteerLeft), r = inputName(A::SteerRight);
+    if (l.find(" stick left") == 1 && r == l.substr(0, 1) + " stick right") add(l.substr(0, 7), "steer"); else add(two(A::SteerLeft, A::SteerRight), "steer");
+    add(inputName(A::Throttle), "throttle"); add(inputName(A::Brake), "brake"); }
+  else if (gControls == 1) s = "QWER throttle   ASDF brake   M , . / steer   (two keys: between)";
+  else if (gControls == 3) s = "mouse steers   QWER throttle   ASDF brake   (two keys: between)   left / right button, wheel gear   middle button handbrake";
+  else if (gControls == 2) { s = "mouse steers   left button throttle   right button brake   wheel gear   middle button handbrake"; add(two(A::Throttle, A::Brake), "pedals too"); }
+  else { add(two(A::SteerLeft, A::SteerRight), "steer"); add(inputName(A::Throttle), "throttle"); add(inputName(A::Brake), "brake"); }
+  add(inputName(A::Handbrake), "handbrake"); add(inputName(A::Clutch), "clutch"); add(two(A::GearUp, A::GearDown), "gear (below N: reverse)");
+  add(inputName(A::Traction), "traction"); add(inputName(A::Stability), "stability"); add(inputName(A::Camera), "view"); add(inputName(A::LookBack), "look back");
+  add(inputName(A::Lamps), "dip lamps");
+  if (g.challenge().empty()) { add(inputName(A::Hour), "hour"); add(inputName(A::Weather), "weather"); add(inputName(A::Oil), "oil"); }
+  add(inputName(A::Livery), "livery"); add(inputName(A::Blur), "blur"); add(inputName(A::Reset), "reset"); add(inputName(A::Restart), "start");
+  add(inputName(A::Mixer), "mixer"); add(inputName(A::Photo), "photo"); add(inputName(A::Details), "details"); add(gPadSeen ? "Start" : "Esc", "menu");
+  if (g.car().spec().lowRange > 0.f) {
+    s += "\n";
+    std::string road;
+    std::swap(s, road);
+    add(inputName(A::LowRange), "low range (at a walk)"); add(inputName(A::DiffLock), "locks");
+    if (g.car().spec().winchN > 0.f) add(inputName(A::Winch), "winch");
+    add(two(A::AirLess, A::AirMore), "tyres down / up (standing)");
+    s = road + s;
+  }
+  return s;
+}
+
 // the keys, along the bottom, at `shown` of full strength; the fine scheme's as the keyboard reports them
 void keysLine(const Game& g, const Hud& h, float shown) {
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, shown);
@@ -220,9 +292,10 @@ void keysLine(const Game& g, const Hud& h, float shown) {
   ImGui::SetNextWindowPos({12, io.DisplaySize.y - 12}, 0, {0, 1});
   ImGui::SetNextWindowBgAlpha(0.45f);
   ImGui::Begin("##keys", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-  if (gControls == 3) ImGui::TextUnformatted("mouse steers   throttle QWER   brake ASDF   (two keys: between)   left / right button, wheel or T/G gear   middle button or space handbrake   left Shift clutch   U traction   Y stability   C view   Tab look back   F3 photo");
-  if (finePedals()) {
-    if (gControls == 1) ImGui::TextUnformatted("throttle QWER  brake ASDF  steer M,./  (two keys: between)  T/G gear  Space handbrake  left Shift clutch  U traction  Y stability  C view  Tab look back  J dip lamps  H/K/O time, weather, oil  N livery  X blur  Bksp reset  Enter start  F2 mixer   F3 photo  F1 details  Esc");
+  ImGui::PushTextWrapPos(io.DisplaySize.x - 24.f);
+  ImGui::TextUnformatted(keysText(g).c_str());
+  ImGui::PopTextWrapPos();
+  if (finePedals() && !gPadSeen) {
     // the keys the keyboard reports held, and where the pedals and wheel are
     const char* names[3][4] = {{"Q", "W", "E", "R"}, {"A", "S", "D", "F"}, {"M", ",", ".", "/"}};
     const bool* held[3] = {gFineSeen.throttle, gFineSeen.brake, gFineSeen.steer};
@@ -239,12 +312,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
       ImGui::ProgressBar(v, ImVec2(160.f * h.scale(), 0), r == 0 ? "throttle" : r == 1 ? "brake" : "steering");
     }
     ImGui::End();
-  } else if (gControls == 2) {
-    ImGui::TextUnformatted("mouse steers   left button throttle   right button brake   wheel gear   middle button or space handbrake   left Shift clutch   (keys too: up/down or W/S, A/Z)   T traction   Y stability   C view   B or Tab look back   R reset   Enter start   F1 details   Esc menu");
-  } else {
-    ImGui::Text("arrows drive (W/S also throttle/brake)   space handbrake   left Shift clutch   A/Z gear (below N: reverse)   T traction   Y stability   C view   B or Tab look back   J dip headlamps%s   N livery   X blur   R reset   Enter start   M mixer   F photo   F1 details   Esc menu", g.challenge().empty() ? "   H time of day   K weather   O oil" : "");
   }
-  if (g.car().spec().lowRange > 0.f) ImGui::TextUnformatted(g.car().spec().winchN > 0.f ? "V low range (at a walk)   L locks   I winch   1 / 2 tyres down / up (standing)" : "V low range (at a walk)   L locks   1 / 2 tyres down / up (standing)");
   ImGui::End();
   ImGui::PopFont();
   ImGui::PopStyleVar();
@@ -253,6 +321,7 @@ void keysLine(const Game& g, const Hud& h, float shown) {
 // everything over the picture while driving; `since`: seconds since they left the menu
 void hud(Hud& h, const Game& g, const es::Meters& m, bool showMixer, bool showDetails, float since, AudioShared& audio, bool audioOk) {
   h.setWheel(mouseSteers() && !gTouch, gMouse.at());
+  h.setRestart(inputName(Action::Restart));
   h.draw(g, m);
   if (showDetails) details(g, m, h);
   const float shown = showDetails ? 1.f : std::clamp((kKeysFor - since) / 1.5f, 0.f, 1.f);
@@ -717,7 +786,7 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
   else if (gRace == kTrafficRace) { std::snprintf(b, sizeof b, "%d laps, seven others, reversed grid", raceLaps(gRace)); race = b; drivers = "Two of each and one pro: novices first, you last"; }
   else { std::snprintf(b, sizeof b, gRace == 3 ? "%d laps, handicap, %d other cars" : "%d laps, %d others", raceLaps(gRace), kFieldSizes[gRace]); race = b; }
   if (gRace == 3 && gRefsPending > 0) { std::snprintf(b, sizeof b, "Timing reference laps: %d to go", gRefsPending); note = b; }
-  return {
+  std::vector<MenuGroup> all{
       {"TRACK", {{"Tab", "Circuit", Track::layoutName(track)}, {"H", "Time", fmtHour(hour)}, {"K", "Weather", upper(weatherName(weather, Track::layoutCover(track) == Cover::Snow))}, {"O", "Surface", upper(oilName(oil))}}},
       {"CAR", {{"Car", "Car", cars[size_t(sel)].title}, {"Paint", "Paint", upper(paints()[size_t(paint)].name)}, {"N", "Livery", livery}, {"B", "Number", std::to_string(gNumber)},
                {"A", "Adverts", gAdverts == 0 ? "A few" : gAdverts == 1 ? "Some" : "Covered in them"},
@@ -727,10 +796,13 @@ std::vector<MenuGroup> menuGroups(const std::vector<CarEntry>& cars, int sel, in
                 {"G", "Line", gLine ? "On the road: green go, amber lift, red brake" : "None"}, {"T", "Steering", gSteerHelp ? "Helped along the road" : "Yours alone"},
                 {"J", "Gears", (gTouch ? gGears == 0 : gAutoGears == 1) ? "Change by themselves" : "Yours to change"}}},
       {"SETTINGS", {{"L", "Controls", gControls == 1 ? "Fine keys: QWER, ASDF, M , . /" : gControls == 2 ? "Mouse: buttons go and stop, wheel for gears" : gControls == 3 ? "Mouse, pedals on QWER and ASDF" : "Arrows (W / S too)"},
+                    {"M", "Keys", gBind == Bindings() ? "As they came: choose your own" : "Your own"},
                     {"V", "Graphics", upper(qualities()[size_t(gQuality)].name)}, {"X", "Motion blur", gBlur ? "On" : "Off"},
                     {"E", "Head", gHead == 0 ? "Natural: sways, looks into turns, dazed by a crash (from the seat)" : gHead == 1 ? "Gentle: half as much" : "Still"},
                     {"C", "Co-driver", gVoice == 1 ? "Shown only" : "Reads the stage out"},
                     {"S", "Left alone", gAlone == 0 ? "Shows a race, with its sound" : gAlone == 1 ? "Shows a race in silence" : "Stays at the menu"}}}};
+  if (gTouch) { auto& rows = all.back().rows; rows.erase(rows.begin() + 1); }  // (thumbs have no keys)
+  return all;
 }
 
 void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<MenuGroup>& groups, const MenuWalk& walk, std::string note, bool audioOk) {
@@ -806,6 +878,15 @@ int main(int argc, char** argv) {
     }
   }
   const std::string recordsDir = recordsDirectory();
+  const std::string keysFile = recordsDir.empty() ? std::string() : recordsDir + "/keys.txt";
+  if (std::ifstream f(keysFile); f) gBind.load(f);
+  // the page where keys and buttons are set
+  constexpr int kSetRows = kActions + 3;  // (and the stick's dead zone, its middle, and all as it came)
+  bool setting = false, asked = false;    // it is open; the next key or button is the one
+  int setRow = 0, setCol = 0;
+  std::string setSaid;
+  std::array<bool, 2 * pad::kAxes> axisHeld{};  // pushed since before it was asked for: not an answer
+  std::array<bool, kActions> axisWas{};
   Choices choices = recordsDir.empty() ? Choices{} : loadChoices(recordsDir);
   std::optional<Challenge> challenge;  // being driven (what it settles stands in `choices`, the player's own in ownChoices)
   std::optional<Challenge> sent;       // a friend's, that the game was opened with
@@ -1201,6 +1282,7 @@ int main(int argc, char** argv) {
     gDamage = choices.damage; gLevel = choices.level; gGears = choices.gears; gLine = choices.line; gSteerHelp = choices.steerHelp; gAutoGears = choices.autoGears; gControls = choices.controls; gQuality = choices.quality; gAlone = choices.alone;
   };
   auto change = [&](const std::string& key, int d) {
+    if (key == "M") { setting = !gTouch; asked = false; setSaid.clear(); return; }
     auto step = [&](int& v, int n) { v = (v + d + n) % n; };
     auto press = [&](int& bar10) { bar10 = std::clamp(bar10 + d, -kPressSteps, kPressSteps); };
     if (key == "Car") { selectCar((sel + d + int(cars.size())) % int(cars.size())); return; }
@@ -1693,12 +1775,136 @@ int main(int argc, char** argv) {
       const std::string what = nextPress.substr(colon + 1);
       SDL_Event e{};
       if (what[0] == '~') { e.type = SDL_EVENT_MOUSE_MOTION; e.motion.xrel = float(std::atof(what.c_str() + 1)); }  // (~120: the mouse moved so far to the right)
+      else if (what[0] == '#') {  // (#b0=1, #a0=-0.8: a gamepad there isn't: its button, or how far its axis is pushed; the first such plugs it in)
+        static SDL_Joystick* made = nullptr;
+        if (!made) {
+          SDL_VirtualJoystickDesc d;
+          SDL_INIT_INTERFACE(&d);
+          d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT; d.name = "Pretend gamepad";
+          made = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&d));
+          for (int i : {int(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), int(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)}) SDL_SetJoystickVirtualAxis(made, i, -32768);  // (at rest)
+        }
+        int i = 0;
+        float v = 0.f;
+        if (std::sscanf(what.c_str(), "#b%d=%f", &i, &v) == 2) SDL_SetJoystickVirtualButton(made, i, v > 0.5f);
+        else if (std::sscanf(what.c_str(), "#a%d=%f", &i, &v) == 2) SDL_SetJoystickVirtualAxis(made, i, Sint16(32767.f * v));
+        else if (what == "#off") { SDL_JoystickID id = SDL_GetJoystickID(made); SDL_CloseJoystick(made); SDL_DetachVirtualJoystick(id); }
+      }
       else if (what[0] == '@') { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; std::sscanf(what.c_str(), "@%f,%f", &e.button.x, &e.button.y); }
-      else { e.type = SDL_EVENT_KEY_DOWN; e.key.key = SDL_GetKeyFromName(what.c_str()); }
-      SDL_PushEvent(&e);
+      else { e.type = SDL_EVENT_KEY_DOWN; e.key.key = SDL_GetKeyFromName(what.c_str()); e.key.scancode = SDL_GetScancodeFromKey(e.key.key, nullptr); }
+      if (e.type) SDL_PushEvent(&e);
       nextPress.clear();
     }
     if (pauseNow) { pauseNow = false; pause(true); }
+    // what is pressed, not held, while driving. back: with Shift, the other way round what goes round
+    const auto act = [&](Action a, bool back) {
+      Game& game = *gamePtr;
+      const auto shift = [&](int way) { if (way > 0) game.shiftUp(); else game.shiftDown(); if (gAutoGears) game.holdGear(4.f); };  // (chosen by hand: kept for 4 s)
+      switch (a) {
+        case Action::GearUp: shift(1); break;
+        case Action::GearDown: shift(-1); break;
+        case Action::Camera: nextView(); break;
+        case Action::Reset: game.resetToTrack(); break;
+        case Action::Restart: game.standingStart(uint32_t(SDL_GetTicksNS() >> 10)); break;
+        case Action::Pause: pause(true); break;
+        case Action::Photo: photograph(true); break;
+        case Action::Lamps: dipped = !dipped; break;
+        case Action::Traction: game.toggleTraction(); break;
+        case Action::Stability: game.toggleStability(); break;
+        case Action::DiffLock: game.toggleDiffLock(); break;
+        case Action::LowRange: game.toggleLowRange(); break;
+        case Action::Winch: game.winch(); break;
+        case Action::AirLess: game.addAir(-1); break;
+        case Action::AirMore: game.addAir(1); break;
+        case Action::Hour: if (!challenge) { choices.hour = nextHour(choices.hour, back ? -1 : 1); keep(); } break;  // (a challenge's are the same for everybody)
+        case Action::Weather: if (!challenge) { choices.weather = (choices.weather + (back ? 3 : 1)) % 4; keep(); } break;
+        case Action::Oil: if (!challenge) { choices.oil = (choices.oil + (back ? 3 : 1)) % 4; keep(); } break;
+        case Action::Livery:  // on or off, as seen from here (the menu has the whole choice)
+          gLivery = choices.livery = gLivery == 3 ? 2 : gLivery == 1 || (gLivery == 0 && game.competing()) || (gLivery == 4 && game.racing()) ? 3 : game.competing() ? 0 : 1;
+          keep();
+          break;
+        case Action::Blur: switchBlur(); break;
+        case Action::Details: showDetails = !showDetails; break;
+        case Action::Mixer: showMixer = !showMixer; break;
+        case Action::Throttle: case Action::Brake: case Action::SteerLeft: case Action::SteerRight: case Action::Handbrake: case Action::Clutch: case Action::LookBack: case Action::Count: break;
+      }
+    };
+    // the page of keys and buttons
+    const auto keepKeys = [&]() { if (!keysFile.empty()) { std::ofstream f(keysFile); gBind.save(f); } };
+    const auto ask = [&]() {
+      setSaid.clear();
+      if (setRow == kSetRows - 1) { gBind.reset(); keepKeys(); setSaid = "Every key and button is as it came"; return; }
+      if (setRow >= kActions) return;
+      if (!Bindings::settable(keySet(), Action(setRow), setCol)) { setSaid = "With the fine keys these stay where they are: four strengths each. The arrows' keys can be set (Controls, in Settings)"; return; }
+      if (setCol >= 2 && !pad) { setSaid = "No gamepad is connected"; return; }
+      asked = true;
+      for (int i = 0; i < 2 * pad::kAxes; ++i) axisHeld[size_t(i)] = padPull(pad, pad::kAxis + i) > 0.3f;
+    };
+    const auto answer = [&](int code) {
+      const auto name = [&](int c) { return setCol >= 2 ? padName(c) : keyName(c); };
+      asked = false;
+      if (!Bindings::allowed(keySet(), setCol, code)) { setSaid = name(code) + " is taken: it does one thing always"; return; }
+      const Action had = gBind.set(keySet(), Action(setRow), setCol, code);
+      setSaid = std::string(kActionNames[size_t(setRow)].name) + ": " + name(code);
+      if (had != Action::Count) {
+        const auto left = gBind.of(keySet(), had);
+        const bool none = left[setCol >= 2 ? 2 : 0] == Bindings::kNone && left[setCol >= 2 ? 3 : 1] == Bindings::kNone;
+        setSaid += std::string(".  It was for: ") + kActionNames[size_t(had)].name + (none ? (setCol >= 2 ? ", which has no button now" : ", which has no key now") : "");
+      }
+      keepKeys();
+    };
+    const auto empty = [&]() {
+      if (setRow < kActions && Bindings::settable(keySet(), Action(setRow), setCol)) { gBind.set(keySet(), Action(setRow), setCol, Bindings::kNone); setSaid.clear(); keepKeys(); }
+    };
+    const auto across = [&](int d) {
+      if (setRow == kActions) gBind.dead = std::clamp(std::round(100.f * gBind.dead + float(d)) / 100.f, 0.f, 0.4f);
+      else if (setRow == kActions + 1) gBind.soft = std::clamp(std::round(100.f * gBind.soft + 15.f * float(d)) / 100.f, 0.f, 0.9f);
+      else { setCol = (setCol + d + Bindings::kSlots) % Bindings::kSlots; return; }
+      keepKeys();
+    };
+    const auto setKeys = [&](const SDL_Event& e) {
+      if (asked) {
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) { if (e.key.key == SDLK_ESCAPE) asked = false; else if (setCol < 2) answer(int(e.key.scancode)); }
+        else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) { if (setCol >= 2) answer(int(e.gbutton.button)); else if (e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) asked = false; }
+        else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) asked = false;
+        return;
+      }
+      if (e.type == SDL_EVENT_KEY_DOWN) switch (e.key.key) {
+        case SDLK_UP: setRow = (setRow + kSetRows - 1) % kSetRows; break;
+        case SDLK_DOWN: setRow = (setRow + 1) % kSetRows; break;
+        case SDLK_PAGEUP: setRow = std::max(setRow - 10, 0); break;
+        case SDLK_PAGEDOWN: setRow = std::min(setRow + 10, kSetRows - 1); break;
+        case SDLK_LEFT: across(-1); break;
+        case SDLK_RIGHT: across(1); break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: if (!e.key.repeat) ask(); break;
+        case SDLK_DELETE: case SDLK_BACKSPACE: empty(); break;
+        case SDLK_ESCAPE: if (!e.key.repeat) setting = false; break;
+        default: break;
+      }
+      if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) switch (e.gbutton.button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: setRow = (setRow + kSetRows - 1) % kSetRows; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: setRow = (setRow + 1) % kSetRows; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: across(-1); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: across(1); break;
+        case SDL_GAMEPAD_BUTTON_SOUTH: ask(); break;
+        case SDL_GAMEPAD_BUTTON_WEST: empty(); break;
+        case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_START: setting = false; break;
+        default: break;
+      }
+      if (e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.y != 0.f) setRow = std::clamp(setRow + (e.wheel.y > 0.f ? -1 : 1), 0, kSetRows - 1);
+      const bool click = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+      if (click || e.type == SDL_EVENT_MOUSE_MOTION)
+        if (const MenuTap* t = click ? display.tapped(e.button.x, e.button.y) : display.tapped(e.motion.x, e.motion.y)) {
+          if (t->key == "back") { if (click) setting = false; }
+          else {
+            setRow = t->row;
+            if (setRow < kActions) setCol = t->step;
+            if (click && (setRow == kActions || setRow == kActions + 1)) across(e.button.button == SDL_BUTTON_RIGHT ? -1 : 1);
+            else if (click && e.button.button == SDL_BUTTON_RIGHT) empty();
+            else if (click) ask();
+          }
+        }
+    };
     while (SDL_PollEvent(&ev)) {
       ImGui_ImplSDL3_ProcessEvent(&ev);
       Game& game = *gamePtr;
@@ -1749,7 +1955,17 @@ int main(int argc, char** argv) {
         } else if (what == "back") endReplay();
         if (!what.empty() || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_MOTION) continue;
       } else if (watching && !photo && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || ev.type == SDL_EVENT_WINDOW_FOCUS_LOST)) { soon(endShow); continue; }
-      if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = SDL_OpenGamepad(ev.gdevice.which);
+      if (ev.type == SDL_EVENT_GAMEPAD_ADDED && !pad) pad = gPad = SDL_OpenGamepad(ev.gdevice.which);
+      if (ev.type == SDL_EVENT_GAMEPAD_REMOVED && pad && ev.gdevice.which == SDL_GetGamepadID(pad)) {  // (unplugged, or its battery: stopped until they have it again)
+        SDL_CloseGamepad(pad);
+        pad = gPad = nullptr;
+        if (gPadSeen && !inMenu && !paused && !watching) pause(true);
+        gPadSeen = false;
+        int n = 0;
+        if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) { if (n > 0) pad = gPad = SDL_OpenGamepad(ids[0]); SDL_free(ids); }
+      }
+      if (ev.type == SDL_EVENT_KEY_DOWN) gPadSeen = false;
+      if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) gPadSeen = true;
       const bool finger = ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION || ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED;
       if (finger && SDL_GetTouchDeviceType(ev.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT) {
         gTouch = true;
@@ -1787,6 +2003,7 @@ int main(int argc, char** argv) {
         continue;
       }
       if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) touch.letGo();
+      if (inMenu && setting) { setKeys(ev); continue; }
       if (inMenu) {
         const auto rows = rowsNow();
         auto here = [&]() { std::string note; return groupsNow(note)[size_t(walk.page())].rows[size_t(walk.row())].key; };  // (not on the names)
@@ -1915,65 +2132,33 @@ int main(int argc, char** argv) {
       }
       if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST && !shot && !vidPath && !hired && !autodrive && !carShow && fpsFor <= 0.0) { pause(true); continue; }
       if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
-        switch (ev.key.key) {
-          case SDLK_ESCAPE: case SDLK_P: pause(true); break;
-          case SDLK_A: case SDLK_E: if (!finePedals()) shift(1); break;
-          case SDLK_Z: case SDLK_Q: if (!finePedals()) shift(-1); break;
-          case SDLK_BACKSPACE: if (finePedals()) game.resetToTrack(); break;
-          case SDLK_F1: showDetails = !showDetails; break;
-          case SDLK_F2: if (finePedals()) showMixer = !showMixer; break;
-          case SDLK_C: nextView(); break;
-          case SDLK_F: if (!finePedals()) photograph(true); break;
-          case SDLK_F3: photograph(true); break;  // (whatever the controls: F is a brake with the fine keys)
-          case SDLK_O:
-            if (challenge) break;  // (the same for everybody)
-            choices.oil = (choices.oil + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
-            keep();
-            break;
-          case SDLK_K:
-            if (challenge) break;  // (the same for everybody)
-            choices.weather = (choices.weather + ((ev.key.mod & SDL_KMOD_SHIFT) ? 3 : 1)) % 4;
-            keep();
-            break;
-          case SDLK_H:
-            if (challenge) break;  // (the same for everybody)
-            choices.hour = nextHour(choices.hour, (ev.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
-            keep();
-            break;
-          case SDLK_R: if (!finePedals()) game.resetToTrack(); break;
-          case SDLK_G: if (finePedals()) { shift(-1); break; } [[fallthrough]];  // (fine keys: beside the brake's)
-          case SDLK_RETURN: game.standingStart(uint32_t(SDL_GetTicksNS() >> 10)); break;
-          case SDLK_M: if (!finePedals()) showMixer = !showMixer; break;
-          case SDLK_T: if (finePedals()) { shift(1); break; } [[fallthrough]];  // (beside the throttle's)
-          case SDLK_U: game.toggleTraction(); break;
-          case SDLK_Y: game.toggleStability(); break;
-          case SDLK_J: dipped = !dipped; break;
-          case SDLK_L: game.toggleDiffLock(); break;
-          case SDLK_V: game.toggleLowRange(); break;
-          case SDLK_I: if (!ev.key.repeat) game.winch(); break;
-          case SDLK_1: game.addAir(-1); break;
-          case SDLK_2: game.addAir(1); break;
-          case SDLK_X: switchBlur(); break;
-          case SDLK_N:  // liveries on or off, as seen from here (the menu has the whole choice)
-            gLivery = choices.livery = gLivery == 3 ? 2 : gLivery == 1 || (gLivery == 0 && game.competing()) || (gLivery == 4 && game.racing()) ? 3 : game.competing() ? 0 : 1;
-            keep();
-            break;
-          default: break;
+        if (ev.key.key == SDLK_ESCAPE) pause(true);
+        else for (int a = 0; a < kActions; ++a) {
+          const auto of = gBind.of(keySet(), Action(a));
+          if (int(ev.key.scancode) == of[0] || int(ev.key.scancode) == of[1]) act(Action(a), (ev.key.mod & SDL_KMOD_SHIFT) != 0);
         }
       }
       if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-        switch (ev.gbutton.button) {
-          case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: shift(1); break;
-          case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: shift(-1); break;
-          case SDL_GAMEPAD_BUTTON_NORTH: nextView(); break;
-          case SDL_GAMEPAD_BUTTON_DPAD_LEFT: game.toggleLowRange(); break;
-          case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: game.toggleDiffLock(); break;
-          case SDL_GAMEPAD_BUTTON_BACK: game.resetToTrack(); break;
-          case SDL_GAMEPAD_BUTTON_WEST: game.standingStart(uint32_t(SDL_GetTicksNS() >> 10)); break;
-          case SDL_GAMEPAD_BUTTON_START: pause(true); break;
-          default: break;
+        if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) pause(true);
+        else for (int a = 0; a < kActions; ++a) {
+          const auto of = gBind.of(keySet(), Action(a));
+          if (int(ev.gbutton.button) == of[2] || int(ev.gbutton.button) == of[3]) act(Action(a), false);
         }
       }
+    }
+    if (inMenu && setting && asked && setCol >= 2)
+      for (int i = 0; i < 2 * pad::kAxes && asked; ++i) {
+        const float v = padPull(pad, pad::kAxis + i);
+        if (v < 0.3f) axisHeld[size_t(i)] = false;
+        else if (v > 0.6f && !axisHeld[size_t(i)]) answer(pad::kAxis + i);
+      }
+    if (setting) alone = 0.f;
+    // (an axis set to something that is pressed: pressed half way)
+    for (int a = 0; a < kActions; ++a) {
+      const auto of = gBind.of(keySet(), Action(a));
+      const bool on = std::max(pad::isAxis(of[2]) ? padPull(pad, of[2]) : 0.f, pad::isAxis(of[3]) ? padPull(pad, of[3]) : 0.f) > 0.5f;
+      if (on && !axisWas[size_t(a)] && !inMenu && !paused && !watching && !photo && !later) act(Action(a), false);
+      axisWas[size_t(a)] = on;
     }
     // (only in a window somebody could be looking at)
     if (later) {}
@@ -2037,6 +2222,12 @@ int main(int argc, char** argv) {
 
     // input
     DriverKeys k;
+    const auto keyDown = [&](Action a) {
+      const auto of = gBind.of(keySet(), a);
+      const bool* ks = SDL_GetKeyboardState(nullptr);
+      return (of[0] != Bindings::kNone && ks[of[0]]) || (of[1] != Bindings::kNone && ks[of[1]]);
+    };
+    const auto padOf = [&](Action a) { const auto of = gBind.of(keySet(), a); return std::max(padPull(pad, of[2]), padPull(pad, of[3])); };
     if (!inMenu) revFinger = -1;
     if (carShow) { k.padActive = true; k.padBrake = 1.f; k.handbrake = true; }
     else if (inMenu) {  // the car idles in the showroom, and revs while R or a gamepad's trigger is held
@@ -2061,14 +2252,14 @@ int main(int argc, char** argv) {
         k.fineKeys.steer[i] = ks[st[i]];
       }
       gFineSeen = k.fineKeys;
-      k.handbrake = ks[SDL_SCANCODE_B] || ks[SDL_SCANCODE_SPACE] || mouseHand;
+      k.handbrake = mouseHand;
       if (gControls == 3) { k.mouse = true; k.mouseSteer = -gMouse.steer(); }
     } else {
-      k.up = ks[SDL_SCANCODE_UP] || ks[SDL_SCANCODE_W];
-      k.down = ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S];
-      k.left = ks[SDL_SCANCODE_LEFT] && gControls != 2;  // (the mouse alone steers: two hands on one wheel pull against each other)
-      k.right = ks[SDL_SCANCODE_RIGHT] && gControls != 2;
-      k.handbrake = ks[SDL_SCANCODE_SPACE] || mouseHand;
+      k.up = keyDown(Action::Throttle);
+      k.down = keyDown(Action::Brake);
+      k.left = keyDown(Action::SteerLeft) && gControls != 2;  // (the mouse alone steers: two hands on one wheel pull against each other)
+      k.right = keyDown(Action::SteerRight) && gControls != 2;
+      k.handbrake = mouseHand;
       if (gControls == 2) {
         k.mouse = true;
         k.mouseSteer = -gMouse.steer();
@@ -2076,24 +2267,21 @@ int main(int argc, char** argv) {
         k.down = k.down || mouseStop;
       }
     }
-    k.clutch = ks[SDL_SCANCODE_LSHIFT] || (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    k.handbrake = k.handbrake || keyDown(Action::Handbrake) || padOf(Action::Handbrake) > 0.5f;
+    k.clutch = keyDown(Action::Clutch) || padOf(Action::Clutch) > 0.5f;
     if (pad) {
-      const float sx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.f;
-      const float rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.f;
-      const float lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / 32767.f;
-      if (std::fabs(sx) > 0.08f || rt > 0.02f || lt > 0.02f) {
-        k.padActive = true;
-        k.padSteer = -(std::fabs(sx) > 0.08f ? sx : 0.f);
-        k.padThrottle = rt;
-        k.padBrake = lt;
+      const float right = gBind.shaped(padOf(Action::SteerRight)) - gBind.shaped(padOf(Action::SteerLeft)), go = padOf(Action::Throttle), stop = padOf(Action::Brake);
+      if (right != 0.f || go > 0.02f || stop > 0.02f) {
+        k.padActive = gPadSeen = true;
+        k.padSteer = -right;
+        k.padThrottle = go;
+        k.padBrake = stop;
       }
-      k.handbrake = k.handbrake || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH);
     }
     }
     {
       // held: a look behind (Tab; B too, where it is not the handbrake; a gamepad's right stick pressed, or its pad's down)
-      const bool* ks = SDL_GetKeyboardState(nullptr);
-      const bool behind = ks[SDL_SCANCODE_TAB] || (gTouch && touch.lookBack()) || (!finePedals() && ks[SDL_SCANCODE_B]) || (pad && (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN)));
+      const bool behind = keyDown(Action::LookBack) || padOf(Action::LookBack) > 0.5f || (gTouch && touch.lookBack());
       game.lookBack(!inMenu && !paused && (behind || SDL_getenv("ES_LOOK_BACK")));
     }
     if (gTouch && !inMenu && !paused && !watching && !carShow) {
@@ -2288,7 +2476,24 @@ int main(int argc, char** argv) {
       const auto car = std::find_if(cars.begin(), cars.end(), [&](const CarEntry& e) { return e.stem == c.car; });
       display.offer(c.today ? "TODAY'S CHALLENGE" : "A FRIEND'S CHALLENGE", std::string(Track::layoutName(c.track)) + (car == cars.end() ? "" : ", " + car->title) + (c.beat > 0.f ? ", " + fmtTime(c.beat) : c.weather == 0 ? "" : std::string(", ") + weatherName(c.weather, Track::layoutCover(c.track) == Cover::Snow)));
     }
-    if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); if (wanted >= 0 && !later) display.coming(Track::layoutName(wanted)); } else if (photo) {
+    if (inMenu && setting) {
+      std::vector<BindRow> rows;
+      for (int a = 0; a < kActions; ++a) {
+        BindRow r{kActionNames[size_t(a)].name, {}, ""};
+        const auto of = gBind.of(keySet(), Action(a));
+        for (int i = 0; i < 4; ++i) r.of[size_t(i)] = i < 2 ? keyName(of[size_t(i)]) : padName(of[size_t(i)]);
+        if (keySet() == Bindings::Fine && a < 4) { r.fixed = true; r.of[0] = a == 0 ? "Q W E R" : a == 1 ? "A S D F" : a == 2 ? "M ," : ". /"; r.of[1].clear(); if (gControls == 3 && a >= 2) r.of[0] = "the mouse"; }
+        rows.push_back(r);
+      }
+      char b[80];
+      std::snprintf(b, sizeof b, gBind.dead > 0.f ? "The first %d%% of its way does nothing" : "None", int(std::lround(100.f * gBind.dead)));
+      rows.push_back({"Stick's dead zone", {}, b});
+      std::snprintf(b, sizeof b, gBind.soft > 0.f ? "%d%% softer about the middle" : "Straight", int(std::lround(100.f * gBind.soft)));
+      rows.push_back({"Stick's middle", {}, b});
+      rows.push_back({"All as it came", {}, "Enter: puts every key and button back"});
+      display.bindings(finePedals() ? "Keys and buttons: the fine keys" : "Keys and buttons", rows, setRow, setCol, asked, setSaid,
+                       asked ? "Esc: leave it as it was" : gPadSeen ? padName(pad::South) + ": set it    " + padName(pad::West) + ": empty it    D-pad: choose    " + padName(pad::East) + ": back" : "Enter: set it    Delete: empty it    arrows: choose    Esc: back");
+    } else if (inMenu) { std::string note; const auto groups = groupsNow(note); if (revved > 0.f) note = engineFacts(game.config()); menu(display, cars, sel, groups, walk, note, audioOk); if (wanted >= 0 && !later) display.coming(Track::layoutName(wanted)); } else if (photo) {
       char set[120], stop[16] = "All sharp";
       if (photoCam.stop() > 0.f) std::snprintf(stop, sizeof stop, "f/%.2g", photoCam.stop());
       std::snprintf(set, sizeof set, "%.0f mm lens, %.1f m away, %s%s", photoCam.lens(), photoCam.distance(), photoCam.stop() > 0.f ? stop : "all of it sharp", photoBlur == 0 ? ", camera held still" : photoBlur == 1 ? ", camera turned after the car" : photoBlur == 2 ? ", camera carried beside the car" : ", movement frozen");

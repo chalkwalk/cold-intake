@@ -21,6 +21,10 @@ title: Driving
 | Dip the headlamps | J | |
 | Traction control, stability control | T, Y | |
 
+These are the keys as they come. **To choose your own**, press **M** in the menu, or open Settings and choose **Keys**. Mark a place in the table, press Enter, then the key, or the gamepad's button, stick or trigger. A key does one thing:
+given to something else, it leaves what had it. Delete empties a place, and the last row puts everything back. The two rows before it are for a gamepad's stick: how much of its way does nothing, and how soft it is about the middle. Escape, and a gamepad's
+Start, always pause.
+
 ## Views
 
 **C** goes round four: behind the car; nearer behind it, looking into the bend as a driver does; the driver's seat; over the bonnet.
@@ -41,7 +45,7 @@ The first time you play, the line and the gears are on. The menu says which of t
 
 **A mouse** can steer (in the menu, under Settings, Controls): left button to go, right to stop, the scroll wheel for gears, the middle button for the handbrake. The steering stays where you put it; the small wheel under the lap timer shows where that is. Up and Down, or W and S, work the pedals too. Escape gives the pointer back.
 
-**Fine keys** (in the menu, under Controls) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight. **Mouse, pedals on QWER and ASDF** is both: the mouse steers, the left hand has the four strengths of throttle and brake, and the mouse buttons change gear (left up, right down; the wheel, T and G too).
+**Fine keys** (in the menu, under Controls; they have a table of their own keys, but the twelve strengths stay where they are) give four strengths of throttle, brake and steering, for a keyboard without a pedal in sight. **Mouse, pedals on QWER and ASDF** is both: the mouse steers, the left hand has the four strengths of throttle and brake, and the mouse buttons change gear (left up, right down; the wheel, T and G too).
 
 ## Off the road
 
