@@ -19,7 +19,8 @@ struct Face {
   float facing;
 
   Face(const std::map<std::string, CarPart>& parts, float f) : at(size_t(kW * kH), -1), depth(size_t(kW * kH), -1e9f), facing(f) {
-    for (const auto& [name, p] : parts)
+    for (const auto& [name, p] : parts) {
+      if (name == "number_board") continue;  // (only there in race paint)
       for (size_t i = 0; i + 36 <= p.verts.size(); i += 36) {
         const float* v = &p.verts[i];
         const V3 a{v[0], v[1], v[2]}, b{v[12], v[13], v[14]}, c{v[24], v[25], v[26]};
@@ -41,6 +42,7 @@ struct Face {
             if (d > depth[s]) { depth[s] = d; at[s] = id; }
           }
       }
+    }
   }
   const Tri* hit(float y, float z) const {
     const int k = int((y - kY) / kCell), j = int((z - kZ) / kCell);
@@ -50,16 +52,26 @@ struct Face {
   }
   float x(const Tri& t, float y, float z) const { return t.a.x - (t.n.y * (y - t.a.y) + t.n.z * (z - t.a.z)) / t.n.x; }
   // one painted panel, without a step or a sharp bend, all over a place this wide and high?
-  bool clear(float y, float z, float wide, float high) const {
+  bool clear(float y, float z, float wide, float high, float least) const {
     const Tri* mid = hit(y, z);
-    if (!mid || !mid->paint || mid->n.x * facing < (facing > 0.f ? 0.30f : 0.70f)) return false;  // (a bonnet's edge will do; a tail's is read from behind)
+    const float bend = least < 0.2f ? 0.75f : 0.93f;  // (a single-seater's nose is narrow and round)
+    if (!mid || !mid->paint || mid->n.x * facing < least) return false;
     for (float b = -0.5f * high; b <= 0.5f * high + 1e-4f; b += kCell)
       for (float a = -0.5f * wide; a <= 0.5f * wide + 1e-4f; a += kCell) {
         const Tri* t = hit(y + a, z + b);
-        if (!t || !t->paint || t->part != mid->part || dot(t->n, mid->n) < 0.93f) return false;
+        if (!t || !t->paint || t->part != mid->part || dot(t->n, mid->n) < bend) return false;
         const Tri* next = hit(y + a + kCell, z + b);
-        if (next && std::fabs(x(*next, y + a, z + b) - x(*t, y + a, z + b)) > 0.003f) return false;
+        if (next && std::fabs(x(*next, y + a, z + b) - x(*t, y + a, z + b)) * std::fabs(t->n.x) > 0.003f) return false;
       }
+    if (facing > 0.f) return true;
+    // nor, at the tail, anything beside it that stands so far out (a spare wheel) that it hides it from 30 degrees to the side
+    const float here = x(*mid, y, z) * facing;
+    for (float b = -0.5f * high; b <= 0.5f * high + 1e-4f; b += 2.f * kCell)
+      for (float a = 0.5f * wide; a < 0.5f * wide + 0.25f; a += 2.f * kCell)
+        for (float side : {-1.f, 1.f}) {
+          const Tri* t = hit(y + side * a, z + b);
+          if (t && x(*t, y + side * a, z + b) * facing - here > 0.02f + (a - 0.5f * wide) * 1.7f) return false;
+        }
     return true;
   }
 };
@@ -96,7 +108,7 @@ Shapes letterShapes(const std::string& text, float high) {
 }
 
 // where such a badge can stand, nearest to (y, z); false: nowhere within reach
-bool place(const Face& f, const Shapes& s, float reachY, float reachZ, float& y, float& z, float& flat, float& wide, float& high) {
+bool place(const Face& f, const Shapes& s, float reachY, float reachZ, float least, float& y, float& z, float& flat, float& wide, float& high) {
   wide = high = 0.f;
   for (const auto& p : s) for (const Flat& q : p) { wide = std::max(wide, 2.f * std::fabs(q.x)); high = std::max(high, 2.f * std::fabs(q.y)); }
   const float y0 = y, z0 = z;
@@ -108,14 +120,27 @@ bool place(const Face& f, const Shapes& s, float reachY, float reachZ, float& y,
       const float cost = std::fabs(dy) + std::fabs(dz) + (f.facing < 0.f && t->part->rfind("bumper", 0) == 0 ? 0.25f : 0.f);  // (sooner on a boot)
       if (cost >= best) continue;
       const float lean = std::sqrt(std::max(1.f - t->n.z * t->n.z, 0.01f));  // (on a leaning panel its height covers less from here)
-      if (!f.clear(y0 + dy, z0 + dz, wide + 0.02f, high * lean + 0.015f)) continue;
+      if (!f.clear(y0 + dy, z0 + dz, wide + 0.02f, high * lean + 0.015f, least)) continue;
       best = cost; y = y0 + dy; z = z0 + dz; flat = lean;
     }
   return best < 1e8f;
 }
 
-void lay(std::map<std::string, CarPart>& parts, const Face& f, const Shapes& s, float y, float z, float lean) {
-  constexpr float kOff = 0.0025f;  // (as thick as such badges are; less flickers at a distance)
+// a border this wide round each shape: a strip along every edge
+Shapes border(const Shapes& s, float e) {
+  Shapes out;
+  for (const auto& p : s)
+    for (size_t i = 0; i < p.size(); ++i) {
+      const Flat a = p[i], b = p[(i + 1) % p.size()];
+      const float l = std::max(std::hypot(b.x - a.x, b.y - a.y), 1e-6f), ux = (b.x - a.x) / l * e, uy = (b.y - a.y) / l * e;
+      out.push_back({{a.x - ux + uy, a.y - uy - ux}, {b.x + ux + uy, b.y + uy - ux}, {b.x + ux, b.y + uy}, {a.x - ux, a.y - uy}});
+    }
+  return out;
+}
+
+struct Finish { float off, colour, metallic, rough; };  // (off: how far it stands out, m)
+
+void lay(std::map<std::string, CarPart>& parts, const Face& f, const Shapes& s, float y, float z, float lean, const Finish& finish) {
   std::vector<float>& out = parts[*f.hit(y, z)->part].verts;
   std::vector<float> flat;
   for (const auto& p : s)
@@ -126,9 +151,8 @@ void lay(std::map<std::string, CarPart>& parts, const Face& f, const Shapes& s, 
     // (read from ahead of the car, its left, +y, is on the right)
     const float py = y + f.facing * flat[i], pz = z + lean * flat[i + 1];
     const Face::Tri& t = *f.hit(py, pz);
-    const V3 at = V3{f.x(t, py, pz), py, pz} + t.n * kOff;
-    // (chrome: its reflectance a little under polished chromium's 0.55 to 0.7, weathered; a prior)
-    out.insert(out.end(), {at.x, at.y, at.z, t.n.x, t.n.y, t.n.z, 0.60f, 0.61f, 0.62f, 1.f, 0.16f, float(kMatPlain)});
+    const V3 at = V3{f.x(t, py, pz), py, pz} + t.n * finish.off;
+    out.insert(out.end(), {at.x, at.y, at.z, t.n.x, t.n.y, t.n.z, finish.colour, finish.colour, finish.colour, finish.metallic, finish.rough, float(kMatPlain)});
   }
 }
 
@@ -143,33 +167,43 @@ std::vector<Badge> addBadges(std::map<std::string, CarPart>& parts, const std::s
     const auto p = parts.find(name);
     return p == parts.end() ? otherwise : p->second.maxZ;
   };
-  const auto want = [&](const Face& f, Shapes s, float y, float z, float ry, float rz, bool letters) {
+  const auto want = [&](const Face& f, Shapes s, float y, float z, float ry, float rz, bool letters, float least) {
     float lean = 1.f, wide = 0.f, high = 0.f;
-    if (s.empty() || !place(f, s, ry, rz, y, z, lean, wide, high)) return false;
+    if (s.empty() || !place(f, s, ry, rz, least, y, z, lean, wide, high)) return false;
     puts.push_back({&f, std::move(s), y, z, lean, wide, high, letters});
     return true;
   };
   // the mark in the middle, over the number plate (sizes and places: priors, by the usual ones)
   // (stripes or a grille there, or no room over the plate: to one side)
-  const auto mark = [&](const Face& f, float level) {
-    for (float size : {0.085f, 0.065f, 0.05f}) if (want(f, markShapes(make, size), 0.f, level, 0.f, 0.36f, false)) {
+  const auto mark = [&](const Face& f, float level, float least) {
+    for (float size : {0.085f, 0.065f, 0.05f}) if (want(f, markShapes(make, size), 0.f, level, 0.f, 0.46f, false, least)) {
       if (f.facing > 0.f || puts.back().z > level - 0.12f) return true;
       puts.pop_back();  // (below the plate, among the exhausts)
       break;
     }
-    for (float size : {0.085f, 0.065f, 0.05f}) if (want(f, markShapes(make, size), 0.42f, level, 0.26f, 0.36f, false)) return true;
+    for (float size : {0.085f, 0.065f, 0.05f}) if (want(f, markShapes(make, size), 0.42f, level, 0.26f, 0.36f, false, least)) return true;
     return false;
   };
-  mark(ahead, plateTop("plate_front", 0.60f) + 0.10f);
+  // (a bonnet's edge will do, or the top of a single-seater's nose; a tail's is read from behind)
+  const float nose = plateTop("plate_front", 0.45f) + 0.10f;
+  if (!mark(ahead, nose, 0.30f)) mark(ahead, nose, 0.15f);
   float level = plateTop("plate_rear", 0.65f) + 0.10f;
-  if (mark(behind, level)) level = puts.back().z;
+  if (mark(behind, level, 0.70f)) level = puts.back().z;
   // and the model's name to its right, read from behind
-  for (float high : {0.042f, 0.034f, 0.026f}) if (want(behind, letterShapes(model, high), -0.42f, level, 0.24f, 0.22f, true)) break;
+  for (float high : {0.042f, 0.034f, 0.026f}) if (want(behind, letterShapes(model, high), -0.42f, level, 0.24f, 0.22f, true, 0.70f)) break;
   for (const Put& p : puts) {
     const Face::Tri& t = *p.f->hit(p.y, p.z);
     done.push_back({*t.part, p.f->x(t, p.y, p.z), p.y, p.z, p.wide, p.high, p.letters});
   }
-  for (const Put& p : puts) lay(parts, *p.f, p.s, p.y, p.z, p.lean);
+  // satin silver, with a black edge: bare chrome was as dark as the road it mirrored, and was lost on dark paint (the figures: priors)
+  for (const Put& p : puts) {
+    const Finish silver{0.f, 0.78f, 0.25f, 0.38f}, black{0.f, 0.015f, 0.f, 0.5f};
+    const bool pale = p.f->hit(p.y, p.z)->part->rfind("livery_white", 0) == 0;  // (silver is lost on white: the other way round)
+    Finish under = pale ? silver : black, over = pale ? black : silver;
+    under.off = 0.0022f; over.off = 0.0042f;
+    lay(parts, *p.f, border(p.s, p.letters ? 0.0022f : 0.0028f), p.y, p.z, p.lean, under);
+    lay(parts, *p.f, p.s, p.y, p.z, p.lean, over);
+  }
   return done;
 }
 
