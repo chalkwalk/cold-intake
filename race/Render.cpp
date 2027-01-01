@@ -7799,6 +7799,8 @@ Renderer::ModelSet Renderer::buildModel(const CarStyle& style) {
           occ[i] = queryAo({v[i * 12], v[i * 12 + 1], v[i * 12 + 2]},
                            {v[i * 12 + 3], v[i * 12 + 4], v[i * 12 + 5]});
           if (cabin.count(name)) occ[i] = 1.0f + 0.5f * occ[i];
+          // (the paint round a badge's foot: its normal is as long as its share of the sky. Badges.cpp)
+          else if (const float l = len({v[i * 12 + 3], v[i * 12 + 4], v[i * 12 + 5]}); l > 0.2f && l < 0.97f && int(std::lround(-2.f - v[i * 12 + 11])) == int(kMatPaint)) occ[i] *= l;
         }
       }
       if (cabin.count(name)) {

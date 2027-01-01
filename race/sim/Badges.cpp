@@ -2,6 +2,7 @@
 #include "BrandMark.h"
 #include "DialFace.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -12,7 +13,7 @@ namespace {
 struct Face {
   static constexpr float kCell = 0.005f, kY = -1.1f, kZ = 0.2f;
   static constexpr int kW = 440, kH = 260;
-  struct Tri { V3 a, n; const std::string* part; bool paint; };
+  struct Tri { V3 a, n; const std::string* part; bool paint; std::array<float, 5> look; };  // (look: colour, metalness, roughness)
   std::vector<Tri> tris;
   std::vector<int> at;
   std::vector<float> depth;
@@ -29,7 +30,7 @@ struct Face {
         const float area = n.x;  // (twice the triangle's, seen from here)
         if (std::fabs(area) < 1e-10f) continue;
         const int id = int(tris.size());
-        tris.push_back({a, norm(n) * (area * f > 0.f ? 1.f : -1.f), &name, int(v[11] + 0.5f) == kMatPaint});
+        tris.push_back({a, norm(n) * (area * f > 0.f ? 1.f : -1.f), &name, int(v[11] + 0.5f) == kMatPaint, {v[6], v[7], v[8], v[9], v[10]}});
         const int y0 = std::max(int((std::min({a.y, b.y, c.y}) - kY) / kCell), 0), y1 = std::min(int((std::max({a.y, b.y, c.y}) - kY) / kCell), kW - 1);
         const int z0 = std::max(int((std::min({a.z, b.z, c.z}) - kZ) / kCell), 0), z1 = std::min(int((std::max({a.z, b.z, c.z}) - kZ) / kCell), kH - 1);
         for (int j = z0; j <= z1; ++j)
@@ -126,33 +127,118 @@ bool place(const Face& f, const Shapes& s, float reachY, float reachZ, float lea
   return best < 1e8f;
 }
 
-// a border this wide round each shape: a strip along every edge
-Shapes border(const Shapes& s, float e) {
-  Shapes out;
-  for (const auto& p : s)
-    for (size_t i = 0; i < p.size(); ++i) {
-      const Flat a = p[i], b = p[(i + 1) % p.size()];
-      const float l = std::max(std::hypot(b.x - a.x, b.y - a.y), 1e-6f), ux = (b.x - a.x) / l * e, uy = (b.y - a.y) / l * e;
-      out.push_back({{a.x - ux + uy, a.y - uy - ux}, {b.x + ux + uy, b.y + uy - ux}, {b.x + ux, b.y + uy}, {a.x - ux, a.y - uy}});
+// how deep inside the shapes' outline a place is (m; outside: below 0), the lines where two of them meet left out
+class Depth {
+ public:
+  explicit Depth(const Shapes& s) : shapes(s) {
+    constexpr float kStep = 0.001f;
+    for (size_t k = 0; k < s.size(); ++k)
+      for (size_t i = 0; i < s[k].size(); ++i) {
+        const Flat a = s[k][i], b = s[k][(i + 1) % s[k].size()];
+        const float l = std::hypot(b.x - a.x, b.y - a.y);
+        if (l < 1e-6f) continue;
+        const int n = std::max(int(std::ceil(l / kStep)), 1);
+        for (int q = 0; q < n; ++q) {
+          const float u = float(q) / float(n), w = float(q + 1) / float(n), m = 0.5f * (u + w);
+          // (just outside this edge, is it in another shape?)
+          const Flat out{a.x + m * (b.x - a.x) + 0.0001f * (b.y - a.y) / l, a.y + m * (b.y - a.y) - 0.0001f * (b.x - a.x) / l};
+          if (!inside(out, k)) edge.push_back({{a.x + u * (b.x - a.x), a.y + u * (b.y - a.y)}, {a.x + w * (b.x - a.x), a.y + w * (b.y - a.y)}});
+        }
+      }
+  }
+  float operator()(Flat p) const {
+    float best = 1e9f;
+    for (const auto& [a, b] : edge) {
+      const float dx = b.x - a.x, dy = b.y - a.y, t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy), 0.f, 1.f);
+      const float ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y;
+      best = std::min(best, ex * ex + ey * ey);
     }
-  return out;
-}
+    return inside(p, shapes.size()) ? std::sqrt(best) : -std::sqrt(best);
+  }
 
-struct Finish { float off, colour, metallic, rough; };  // (off: how far it stands out, m)
+ private:
+  bool inside(Flat p, size_t but) const {
+    for (size_t k = 0; k < shapes.size(); ++k) {
+      if (k == but) continue;
+      bool in = true;
+      for (size_t i = 0; i < shapes[k].size() && in; ++i) {
+        const Flat a = shapes[k][i], b = shapes[k][(i + 1) % shapes[k].size()];
+        in = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0.f;
+      }
+      if (in) return true;
+    }
+    return false;
+  }
+  const Shapes& shapes;
+  std::vector<std::pair<Flat, Flat>> edge;
+};
 
-void lay(std::map<std::string, CarPart>& parts, const Face& f, const Shapes& s, float y, float z, float lean, const Finish& finish) {
-  std::vector<float>& out = parts[*f.hit(y, z)->part].verts;
-  std::vector<float> flat;
-  for (const auto& p : s)
-    for (size_t i = 1; i + 1 < p.size(); ++i)
-      for (size_t k : {size_t(0), i, i + 1}) flat.insert(flat.end(), {p[k].x, p[k].y, 0.f});
-  splitLongEdges(flat, 0.012f, 3);  // (a long flat piece would dip under a rounded panel)
-  for (size_t i = 0; i + 3 <= flat.size(); i += 3) {
+// A badge in relief: metal that swells from its outline to `tall` within `round` of it, and round its foot the paint again, darkened where the
+// badge hides the sky from it. Solid, as such badges are, and not a picture on the panel: it has an outline, a shadow and the sky in its edges.
+void lay(std::map<std::string, CarPart>& parts, const Face& f, const Shapes& s, float y, float z, float lean, float wide, float high, float round, float tall) {
+  constexpr float kCell = 0.0022f, kFoot = 0.005f;
+  const Face::Tri& mid = *f.hit(y, z);
+  std::vector<float>& out = parts[*mid.part].verts;
+  const Depth depth(s);
+  const int nx = int((wide + 2.f * kFoot) / kCell) + 4, ny = int((high + 2.f * kFoot) / kCell) + 4;
+  const float x0 = -0.5f * float(nx - 1) * kCell, y0 = -0.5f * float(ny - 1) * kCell;
+  struct Point { float x, y, d, gx, gy; };
+  std::vector<Point> grid(size_t(nx * ny));
+  const auto at = [&](int i, int j) -> Point& { return grid[size_t(std::clamp(j, 0, ny - 1) * nx + std::clamp(i, 0, nx - 1))]; };
+  for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+    const Flat p{x0 + float(i) * kCell, y0 + float(j) * kCell};
+    at(i, j) = {p.x, p.y, depth(p), 0.f, 0.f};
+  }
+  for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+    at(i, j).gx = (at(i + 1, j).d - at(i - 1, j).d) / (2.f * kCell);
+    at(i, j).gy = (at(i, j + 1).d - at(i, j - 1).d) / (2.f * kCell);
+  }
+  const auto put = [&](const Point& p, bool metal) {
     // (read from ahead of the car, its left, +y, is on the right)
-    const float py = y + f.facing * flat[i], pz = z + lean * flat[i + 1];
-    const Face::Tri& t = *f.hit(py, pz);
-    const V3 at = V3{f.x(t, py, pz), py, pz} + t.n * finish.off;
-    out.insert(out.end(), {at.x, at.y, at.z, t.n.x, t.n.y, t.n.z, finish.colour, finish.colour, finish.colour, finish.metallic, finish.rough, float(kMatPlain)});
+    const float py = y + f.facing * p.x, pz = z + lean * p.y;
+    const Face::Tri* t = f.hit(py, pz);
+    if (!t) t = &mid;
+    // the panel's own facets would show in the metal: their mean round here
+    V3 n = t->n;
+    for (const auto& [a, b] : {std::pair{-0.01f, 0.f}, {0.01f, 0.f}, {0.f, -0.01f}, {0.f, 0.01f}})
+      if (const Face::Tri* o = f.hit(py + a, pz + b); o && o->part == t->part && dot(o->n, t->n) > 0.7f) n = n + o->n;
+    n = norm(n);
+    const V3 foot{f.x(*t, py, pz), py, pz};
+    if (!metal) {
+      // (how much of the sky it has left is the length of its normal: Render's buildModel)
+      const float open = 0.30f + 0.70f * std::clamp(-p.d / kFoot, 0.f, 1.f);
+      const V3 q = foot + t->n * 0.0004f, m = t->n * (open > 0.96f ? 1.f : open);
+      out.insert(out.end(), {q.x, q.y, q.z, m.x, m.y, m.z, t->look[0], t->look[1], t->look[2], t->look[3], t->look[4], float(kMatPaint)});
+      return;
+    }
+    const float in = 1.f - std::clamp(p.d / round, 0.f, 1.f), up = tall * std::sqrt(std::max(1.f - in * in, 0.f));
+    const float steep = std::min(tall / round * in / std::sqrt(std::max(1.f - in * in, 0.01f)), 6.f);
+    const V3 u = norm(V3{0.f, f.facing, 0.f} - n * (n.y * f.facing)), v = cross(n, u);
+    const V3 m = norm(n - u * (steep * p.gx) - v * (steep * p.gy)), q = foot + n * (up + 0.0002f);
+    // (chromium: its reflectance 0.55 to 0.56 over the visible; the roughness a prior)
+    out.insert(out.end(), {q.x, q.y, q.z, m.x, m.y, m.z, 0.55f, 0.556f, 0.554f, 1.f, 0.10f, float(kMatPlain)});
+  };
+  // what of a triangle lies where the depth is over `least`
+  const auto cut = [](const std::vector<Point>& p, float least, float sign) {
+    std::vector<Point> o;
+    for (size_t i = 0; i < p.size(); ++i) {
+      const Point &a = p[i], &b = p[(i + 1) % p.size()];
+      const float da = sign * (a.d - least), db = sign * (b.d - least);
+      if (da >= 0.f) o.push_back(a);
+      if ((da >= 0.f) != (db >= 0.f)) {
+        const float t = da / (da - db);
+        o.push_back({a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), least, a.gx + t * (b.gx - a.gx), a.gy + t * (b.gy - a.gy)});
+      }
+    }
+    return o;
+  };
+  for (int j = 0; j + 1 < ny; ++j) for (int i = 0; i + 1 < nx; ++i) {
+    const Point a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+    for (const auto& tri : {std::vector<Point>{a, b, c}, std::vector<Point>{a, c, d}})
+      for (bool metal : {true, false}) {
+        const auto p = metal ? cut(tri, 0.f, 1.f) : cut(cut(tri, 0.f, -1.f), -kFoot, 1.f);
+        for (size_t k = 1; k + 1 < p.size(); ++k) for (size_t q : {size_t(0), k, k + 1}) put(p[q], metal);
+      }
   }
 }
 
@@ -195,15 +281,8 @@ std::vector<Badge> addBadges(std::map<std::string, CarPart>& parts, const std::s
     const Face::Tri& t = *p.f->hit(p.y, p.z);
     done.push_back({*t.part, p.f->x(t, p.y, p.z), p.y, p.z, p.wide, p.high, p.letters});
   }
-  // satin silver, with a black edge: bare chrome was as dark as the road it mirrored, and was lost on dark paint (the figures: priors)
-  for (const Put& p : puts) {
-    const Finish silver{0.f, 0.78f, 0.25f, 0.38f}, black{0.f, 0.015f, 0.f, 0.5f};
-    const bool pale = p.f->hit(p.y, p.z)->part->rfind("livery_white", 0) == 0;  // (silver is lost on white: the other way round)
-    Finish under = pale ? silver : black, over = pale ? black : silver;
-    under.off = 0.0022f; over.off = 0.0042f;
-    lay(parts, *p.f, border(p.s, p.letters ? 0.0022f : 0.0028f), p.y, p.z, p.lean, under);
-    lay(parts, *p.f, p.s, p.y, p.z, p.lean, over);
-  }
+  // (letters are round all over; a mark's wider limbs nearly. As tall as such badges stand, 3 to 4 mm: priors)
+  for (const Put& p : puts) lay(parts, *p.f, p.s, p.y, p.z, p.lean, p.wide, p.high, p.letters ? 0.085f * p.high : 0.07f * p.wide, p.letters ? 0.003f : 0.004f);
   return done;
 }
 
