@@ -8,7 +8,7 @@ the turbo make the sound, and the car's physics drives them.
 - **Thirteen cars**, from a hot hatch to a V10 single-seater, an electric fastback and a short 4x4, each with its own engine, gearbox and physics.
 - **Eleven places to drive**: four circuits and a speedway, three rally stages with a co-driver, three 4x4 courses.
 - **Races** against drivers who have the same car and the same physics as you, and see only what you could.
-- **Any hour, any weather**: rain that dries off in a line, fog, snow, headlamps, floodlights.
+- **Any hour, any weather**: rain that dries off in a line, snow, headlamps, floodlights.
 - **Damage**, tyre wear and heat, mud, sparks, and wipers that need using.
 - No career, no upgrades, no accounts, no real makers' names.
 

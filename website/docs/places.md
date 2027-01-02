@@ -19,4 +19,4 @@ title: The places
 | ![Ridge 4x4 course](/img/places/ridge.jpg) | **Ridge 4x4 course**<br />On a hillside: steeper climbs, bigger rocks<br />2.2 km |
 | ![Moor 4x4 course](/img/places/moor.jpg) | **Moor 4x4 course**<br />The longest: hills, bogs and deep fords<br />3.4 km |
 
-Any of them at any hour, in the dry, in rain, or in fog. On the winter stage it snows.
+Any of them at any hour, in the dry or in rain, and on a road that dries after it. On the winter stage it snows.

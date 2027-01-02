@@ -5,12 +5,12 @@ title: The cars
 
 # The cars
 
-None of them is a real make: Tavori, Halden, Merrow, Brannock, Veltari and Fennick are ours. A figure is the size of the engine: a 20 has two litres, the roadsters say theirs in cc. Each is a kind of car, and its engine sounds as it does because of how it is built.
+None of them is a real make: Tavori, Halden, Merrow, Brannock, Veltari and Fennick are ours. A figure is the size of the engine: a 20 has two litres, the roadsters say theirs in cc. Look for the maker's mark on the nose and the model on the tail. Each is a kind of car, and its engine sounds as it does because of how it is built.
 
 | In its element | |
 |---|---|
 | ![Hot hatch, four in line, on the Club circuit](/img/cars/hatch.jpg) | **Tavori 20**, hot hatch<br />Four in line<br />Drives its front wheels<br />1,180 kg, 122 hp<br />Light, simple and forgiving: the front wheels do it all, so slow in and patient out. A good one to begin with<br />*Club circuit* |
-| ![Coupé, V6, on the Pass stage](/img/cars/coupe.jpg) | **Merrow 35S**, coupé<br />V6<br />Drives its rear wheels<br />1,350 kg, 248 hp<br />Pulls from anywhere: feed the power in, or its rear wheels let go<br />*Pass stage* |
+| ![Coupé, V6, supercharged, on the Pass stage](/img/cars/coupe.jpg) | **Merrow 35S**, coupé<br />V6, supercharged<br />Drives its rear wheels<br />1,350 kg, 248 hp<br />Pulls from anywhere: feed the power in, or its rear wheels let go<br />*Pass stage* |
 | ![Sports saloon, six in line, on the Harbour streets](/img/cars/saloon.jpg) | **Halden 30**, sports saloon<br />Six in line<br />Drives its rear wheels<br />1,600 kg, 181 hp<br />Smooth, even and easy to read: it leans, and tells you before it slides<br />*Harbour streets* |
 | ![Rally saloon, flat four, turbo, unequal pipes, on the Winter stage](/img/cars/rally.jpg) | **Tavori 25T**, rally saloon<br />Flat four, turbo, unequal pipes<br />Drives all four<br />1,350 kg, 290 hp<br />Grips on anything, noses wide on tarmac: brake early, then wait for the turbo and let all four pull<br />*Winter stage* |
 | ![Muscle coupé, cross-plane V8, on the Lakeshore speedway](/img/cars/muscle.jpg) | **Brannock 60S**, muscle coupé<br />Cross-plane V8<br />Drives its rear wheels<br />1,650 kg, 366 hp<br />Heavy, with more pull than its rear tyres can use: brake straight, squeeze the throttle<br />*Lakeshore speedway* |

@@ -1,0 +1,23 @@
+#!/bin/bash
+# site-cars OUTDIR [NAME ...]: the manual's picture of each car (website/static/img/cars), on the move where it is at home, near enough to show its badge.
+# Look at them, then copy them over. NAME CAR TRACK METRES_ROUND SECONDS ES_SHOT (degrees round the car, metres off, metres up, lens) and settings.
+cd "$(dirname "$0")/.."; out=$(realpath -m "$1"); shift; mkdir -p "$out"; want=" $* "
+while read -r name car track from secs shot more; do
+  [[ "$want" == "  " || "$want" == *" $name "* ]] || continue
+  env ES_AUTODRIVE=lap ES_NO_HUD=1 ES_HOUR=${ES_HOUR:-15} ES_SIZE=1600x900 ES_START_S=$from ES_SCREENSHOT_AFTER=$secs ES_SHOT=$shot $more tools/race-shot $car chase "$out/$name.png" $track < /dev/null &&
+    python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').resize((800, 450), Image.LANCZOS).save(sys.argv[2], quality=85)" "$out/$name.png" "$out/$name.jpg" && rm "$out/$name.png"
+done <<'E'
+hatch i4_na 2 300 5 32,6.5,1.1,40
+coupe v6_60 6 600 5 -32,6.5,1.1,40
+saloon i6 3 300 5 32,6.5,1.1,40
+rally flat4_turbo_unequal 7 300 5 -32,7,1.1,40 ES_SETUP=2
+muscle v8_crossplane 5 0 16 32,7.5,1.3,40 ES_RACE=7
+pickup v8_crossplane_tube_headers 8 200 8 32,8,1.5,40 ES_SETUP=2
+supercar v8_flatplane 3 900 5 -32,6.5,1.0,40
+tourer v12 1 600 5 32,6.5,1.1,40
+single-seater formula_v10 0 0 15 -32,8,1.2,40 ES_RACE=7
+electric ev_dual_motor 4 400 5 32,7,1.1,40 ES_SETUP=2
+roadster-single single 6 1500 7 32,5.5,1.0,40 ES_PAINT=2
+roadster-vtwin vtwin 6 1500 5 -32,5.5,1.0,40
+short-4x4 i6_pushrod 9 300 6 32,6.5,1.1,40 ES_SETUP=2
+E
