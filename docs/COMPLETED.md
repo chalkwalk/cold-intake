@@ -2,6 +2,10 @@
 
 Done roadmap items and what they found, newest first.
 
+## The data folder has the game's name (2027-01-01)
+
+- Laps and choices are kept in `cold-intake`, no longer `es-race` (`DataFolder.h`). The first start moves the old folder, in the browser's storage too. With laps in both, the new folder's stand and the old one is left alone; an old one that can't be moved is used where it is.
+
 ## Names for the cars, and engines on the front page (2026-12-31)
 
 - **Each car has a make and a model** (`sim/CarName.h`), the model by its engine's size: six invented makes, looked for on 2026-12-31 and none found among car makers. Its engine is beside it, and in the menu its weight, the model's own peak power and a line on how it drives.

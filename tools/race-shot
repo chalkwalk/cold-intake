@@ -15,8 +15,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${ES_BIN:-$root/build-$USER/race/cold-intake}  # (ES_BIN: another build, to compare)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/es-race"
-printf "track %s\ncar %s\nsetup %s\n" "$track" "$car" "${ES_SETUP:-0}" > "$tmp/es-race/choices.txt"
+mkdir -p "$tmp/cold-intake"
+printf "track %s\ncar %s\nsetup %s\n" "$track" "$car" "${ES_SETUP:-0}" > "$tmp/cold-intake/choices.txt"
 [ "$cam" = chase ] && cam=
 drv=offscreen; [ -n "$ES_WINDOW" ] && drv=
 (cd "$root" && SDL_VIDEO_DRIVER=$drv XDG_DATA_HOME=$tmp SDL_AUDIO_DRIVER=dummy ES_CAMERA=$cam \

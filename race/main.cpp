@@ -7,9 +7,10 @@
 // ES_START_S=metres starts that far round the lap; ES_OFF_ROAD=degrees,m/s leaves the road there; ES_LAMPS=brake,reverse
 // lights them; ES_GHOST_DEMO=1 draws a ghost beside the car; ES_MENU=1 shows the
 // car menu. With no preset given it starts at the menu. Best laps are kept in
-// $XDG_DATA_HOME/es-race (or ~/.local/share/es-race), one file per car.
+// $XDG_DATA_HOME/cold-intake (or ~/.local/share/cold-intake), one file per car.
 #define GL_GLEXT_PROTOTYPES 1
 #include "Where.h"
+#include "DataFolder.h"
 #include "LoadTimes.h"
 #include "Audio.h"
 #include "AudioShared.h"
@@ -586,7 +587,7 @@ void saveChoices(const std::string& dir, const Choices& c) {
   if (f) fs::rename(dir + "/choices.tmp", dir + "/choices.txt", ec);
 }
 
-// where best laps are kept: $XDG_DATA_HOME/es-race, else ~/.local/share/es-race
+// where best laps are kept: $XDG_DATA_HOME/cold-intake, else ~/.local/share/cold-intake
 std::string recordsDirectory() {
   std::string base;
   if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) base = x;
@@ -595,9 +596,7 @@ std::string recordsDirectory() {
 #endif
   else if (const char* h = std::getenv("HOME"); h && *h) base = std::string(h) + "/.local/share";
   else return {};
-  std::error_code ec;
-  fs::create_directories(base + "/es-race", ec);
-  return ec ? std::string() : base + "/es-race";
+  return dataFolder(base);
 }
 
 std::shared_ptr<es::CarConfig> loadPreset(const std::string& path) {
