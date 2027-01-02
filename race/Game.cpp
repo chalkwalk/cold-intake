@@ -11,7 +11,7 @@
 namespace race {
 namespace {
 constexpr float kDt = 1e-3f;
-constexpr int kMaxSubsteps = 50;
+constexpr float kLongFrame = 0.05f;  // s: the longest one update steps through; catchUp divides what is longer
 float clampf(float x, float a, float b) { return std::min(std::max(x, a), b); }
 float approach(float x, float target, float step) { return x + clampf(target - x, -step, step); }
 }  // namespace
@@ -450,7 +450,25 @@ void Game::follow(int racer) {
   if (cam_ == CameraMode::Trackside) { tv_.reset(); tv_.step(trackIndex_, followed().pos(), followed().vel(), 0.f); }
 }
 
+float Game::catchUp(const DriverKeys& k, float dt, float aheadPa, bool shifts, float most) {
+  const auto began = std::chrono::steady_clock::now();
+  const float due = std::min(dt, kMakeUp);
+  const int frames = due > kLongFrame ? int(std::ceil(due * 60.f)) : 1;
+  if (most < 0.f) most = 0.5f * dt;
+  int done = 0;
+  while (done < frames) {
+    if (shifts) shiftItself(due / float(frames));
+    update(k, due / float(frames), aheadPa);
+    ++done;
+    if (std::chrono::duration<float>(std::chrono::steady_clock::now() - began).count() > most) break;
+  }
+  const float held = dt - due * float(done) / float(frames);
+  if (held > 0.f) lap_.hold(held);
+  return std::max(held, 0.f);
+}
+
 void Game::update(const DriverKeys& k, float dt, float aheadPa) {
+  dt = std::min(dt, kLongFrame);  // (the clocks go by what the cars are stepped by)
   if (taping()) {
     tape_->moments.push_back({k, dt, aheadPa, airAndRoad_, int8_t(gearWanted_), int8_t(regen_), int8_t(weather_), int8_t(oilMode_),
                               tc_, esc_, diffLock_, low_, showLine_, steerHelp_, damageOn_});
@@ -510,7 +528,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   clutchPedal_ = approach(clutchPedal_, k.clutch ? 1.f : 0.f, 10.f * dt);
   in_.clutch = 1.f - clutchPedal_;
 
-  accum_ += std::min(dt, 0.25f);
+  accum_ += dt;
   int n = 0;
   // the water on the road: each tyre's share, then the weather's change
   roadUnder(*car_, dt);
@@ -549,7 +567,7 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   }
   const V3 eye = seat();
   const HeadRoom room = headRoom(style_.eye, style_.steeringWheel, car_->spec().openWheels);
-  while (accum_ >= kDt && n < kMaxSubsteps) {
+  while (accum_ >= kDt) {
     if (!oil_.empty()) roadUnder(*car_, 0.f);  // (a patch is crossed in a few steps)
     if (field_.active()) field_.step(kDt, start_.holding(), *car_, aheadPa);
     else { car_->setSlipstream(1.f, 1.f); car_->setSideAir(0.f); }
@@ -632,7 +650,6 @@ void Game::update(const DriverKeys& k, float dt, float aheadPa) {
   seen_.push_back(seenFrom(*car_));
   for (const Racer& r : field_.racers()) seen_.push_back(seenFrom(*r.car));
   people_.step(track_, seen_, dt);
-  if (n == kMaxSubsteps) accum_ = 0;  // a long hitch: drop the backlog
   if (gearWanted_ < 0 && car_->gear() >= 0 && n > 0) noReverse_ = 2.f;
   gearWanted_ = car_->gear();  // a refused downshift snaps back to the gear held
 

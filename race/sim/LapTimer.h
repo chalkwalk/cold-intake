@@ -27,7 +27,7 @@ struct LapDay {
   int setup = -1, weather = 0;
   float hour = 13.f;
   int help = 0;  // kLine and the rest, added up: what the driver had help from
-  static constexpr int kLine = 1, kSteering = 2, kGears = 4;
+  static constexpr int kLine = 1, kSteering = 2, kGears = 4, kHeld = 8;  // (kHeld: the computer fell so far behind that time was held, LapTimer::hold)
 };
 
 // a share f of the way from a to b
@@ -79,6 +79,11 @@ class LapTimer {
   // the last lap to reach the finish missed one (it did not count)
   bool lastLapVoid() const { return lastVoid_; }
 
+  // the car and the clock stood still for so long, because the computer could not keep up: time to think that a lap should not have had.
+  // Past kHeldLong in one lap it is kept with it (LapDay::kHeld)
+  void hold(float seconds) { if (timing_) heldFor_ += seconds; }
+  static constexpr float kHeldLong = 0.1f;  // s (a prior)
+
   bool timing() const { return timing_; }
   float lapTime() const { return lapTime_; }
   float lastLap() const { return lastLap_; }
@@ -126,13 +131,13 @@ class LapTimer {
   float length_, finish_ = 0.f;
   bool finished_ = false;
   // a lap whose finish was missed, kept while it can still be made good
-  struct Held { bool on = false, standing = false; float time = 0; std::vector<float> splits, recordingS; GhostLap recording; } held_;
+  struct Held { bool on = false, standing = false; float time = 0, heldFor = 0; std::vector<float> splits, recordingS; GhostLap recording; } held_;
   bool lateFinish_ = false;  // a stage's finish missed
   void begin(bool timing);
   void finish(const CarPose& pose, bool counts);
   bool void_ = false, lastVoid_ = false, standing_ = false, lastStanding_ = false;
   int sectors_;
-  float lastS_ = -1, lapTime_ = 0, lastLap_ = 0, bestLap_ = 0, lastDelta_ = 0, splitAge_ = 1e9f, sampleT_ = 0;
+  float lastS_ = -1, lapTime_ = 0, lastLap_ = 0, bestLap_ = 0, lastDelta_ = 0, splitAge_ = 1e9f, sampleT_ = 0, heldFor_ = 0;
   bool timing_ = false;
   int laps_ = 0, lastSplit_ = -1, bestVersion_ = 0;
   std::vector<float> splits_, bestSplits_, bestSectors_;

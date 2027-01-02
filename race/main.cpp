@@ -886,7 +886,7 @@ void menu(Hud& h, const std::vector<CarEntry>& cars, int sel, const std::vector<
     note = "To beat here in this car: bronze " + fmtTime(t.of(Medal::Bronze)) + ", silver " + fmtTime(t.of(Medal::Silver)) + ", gold " + fmtTime(t.gold);
   if (const CarEntry& c = cars[size_t(sel)]; c.help && c.best > 0.f && gRace == 0) {
     std::string with;
-    for (const auto& [bit, what] : {std::pair{LapDay::kLine, "the line"}, std::pair{LapDay::kSteering, "steering help"}, std::pair{LapDay::kGears, "automatic gears"}})
+    for (const auto& [bit, what] : {std::pair{LapDay::kLine, "the line"}, std::pair{LapDay::kSteering, "steering help"}, std::pair{LapDay::kGears, "automatic gears"}, std::pair{LapDay::kHeld, "the clock held while the computer lagged"}})
       if (c.help & bit) with += (with.empty() ? "" : ", ") + std::string(what);
     note += (note.empty() ? "" : ".   ") + ("Your best was with " + with);
   }
@@ -1579,6 +1579,7 @@ int main(int argc, char** argv) {
   bool mouseGo = false, mouseStop = false, mouseHand = false, mouseHeld = false, pauseNow = false;  // the buttons down; the pointer given up to the steering
   es::Meters meters;
   uint64_t last = SDL_GetTicksNS();
+  int fresh = 3;  // pictures since something was loaded, counted down
   const uint64_t start = last;
   if (autodrive) gamePtr->shiftUp();
   if (autodrive && std::string(SDL_getenv("ES_AUTODRIVE")) == "drift") gamePtr->shiftUp();
@@ -2388,7 +2389,9 @@ int main(int argc, char** argv) {
     static uint64_t frameNo = 0;
     const uint64_t stepNs = vidPath ? uint64_t(1000000000.0 / double(vidFps)) : 16666667ull;
     const uint64_t now = (shot || vidPath) ? start + frameNo++ * stepNs : SDL_GetTicksNS();
-    const float dt = float(now - last) * 1e-9f;
+    // (the first pictures of a place take long, its shaders and textures on their way to the graphics: none of that is driven)
+    const float dt = std::min(float(now - last) * 1e-9f, fresh > 0 ? 0.05f : 1e9f);
+    fresh = std::max(fresh - 1, 0);
     last = now;
 #if ES_WEB
     const bool covered = EM_ASM_INT({ return Module.waiting || !Module.at ? 1 : 0; });  // (the page still covers the game, until a click)
@@ -2447,6 +2450,7 @@ int main(int argc, char** argv) {
 
     // input
     DriverKeys k;
+    bool shifts = false;  // the gearbox changes by itself
     const auto keyDown = [&](Action a) {
       const auto of = gBind.of(keySet(), a);
       const bool* ks = SDL_GetKeyboardState(nullptr);
@@ -2552,7 +2556,7 @@ int main(int argc, char** argv) {
           }
           case TouchButton::Handbrake: case TouchButton::LookBack: break;
         }
-      if (gGears == 0) game.shiftItself(dt);
+      if (gGears == 0) shifts = true;
     }
     display.setTouch(gTouch && !inMenu && !paused && !watching ? &touch : nullptr);
     // the picture is as large as the graphics keep up with (ES_FIT=1: in a check too, ES_FIT=0: never)
@@ -2614,7 +2618,7 @@ int main(int argc, char** argv) {
       game.setHelp(gLine == 1 && !inMenu && !watching, gSteerHelp == 1 && !inMenu && !watching);
     }
     const bool gearsByThemselves = gTouch ? gGears == 0 : gAutoGears == 1;
-    if (!gTouch && gearsByThemselves && !inMenu && !paused && !watching && !carShow && !hired && !autodrive) game.shiftItself(dt);
+    if (!gTouch && gearsByThemselves && !inMenu && !paused && !watching && !carShow && !hired && !autodrive) shifts = true;
     game.setDay({choices.setup, choices.weather, choices.hour, (gLine ? LapDay::kLine : 0) + (gSteerHelp ? LapDay::kSteering : 0) + (gearsByThemselves ? LapDay::kGears : 0)});
     game.setHeadMotion(kHeadScale[gHead]);
     renderer.setKmh(gKmh);
@@ -2624,7 +2628,7 @@ int main(int argc, char** argv) {
       constexpr float kFaster = 4.f, kMost = 0.05f;  // (and no more than so many seconds' work a picture: a slow machine goes as fast as it can)
       const bool held = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE] || (pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH));
       game.watch(std::min(dt, 0.1f) * (faster || held ? kFaster : 1.f), kMost);
-    } else game.update(k, dt, ahead);
+    } else game.catchUp(k, dt, ahead, shifts);
     if (!watching && game.regen() != choices.regen) { choices.regen = game.regen(); keep(); }
     if (const LapTimer& lt = game.lap(); !watching && lt.sittingBest() > 0.f && lt.stage() == (game.track().finish() > 0.f))
       if (auto& kept = sitting[here()]; kept.first <= 0.f || lt.sittingBest() < kept.first) kept = {lt.sittingBest(), lt.sittingLap()};
@@ -3090,6 +3094,8 @@ int main(int argc, char** argv) {
         SDL_PumpEvents();
         for (const Uint32 e : {SDL_EVENT_KEY_DOWN, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_WHEEL, SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_FINGER_DOWN}) SDL_FlushEvent(e);
         loading = false;
+        last = SDL_GetTicksNS();  // (loading is no time driven)
+        fresh = 3;
 #if ES_WEB
         EM_ASM({ if (Module.busy) Module.busy(0); });
 #endif

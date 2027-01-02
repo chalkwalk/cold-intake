@@ -51,7 +51,7 @@ void LapTimer::startStanding() {
   standing_ = !stage();  // (a stage's records are from a standing start)
   finished_ = false;
   void_ = false;
-  lapTime_ = 0;
+  lapTime_ = heldFor_ = 0;
   sampleT_ = 0;
   splits_.clear();
   recording_.clear();
@@ -63,7 +63,7 @@ void LapTimer::abandon() {
   standing_ = false;
   timing_ = false;
   finished_ = false;
-  lapTime_ = 0;
+  lapTime_ = heldFor_ = 0;
   lastS_ = -1;
   splits_.clear();
   recording_.clear();
@@ -120,7 +120,7 @@ void LapTimer::update(float s, float dt, const CarPose& pose, bool onTrack) {
     held_.recordingS.resize(held_.recording.poses().size(), run());
     if (onTrack) {
       const Held h = std::exchange(held_, {});
-      lapTime_ = h.time; splits_ = h.splits; recording_ = h.recording; recordingS_ = h.recordingS; standing_ = h.standing;
+      lapTime_ = h.time; heldFor_ += h.heldFor; splits_ = h.splits; recording_ = h.recording; recordingS_ = h.recordingS; standing_ = h.standing;
       finish(pose, true);
     }
     begin(!onTrack || over > 0);  // (back over it: the next lap begins once the car has turned round)
@@ -131,7 +131,7 @@ void LapTimer::update(float s, float dt, const CarPose& pose, bool onTrack) {
   if (timing_ && standing_ && splits_.empty()) return done();
   if (timing_) {
     const bool whole = !void_ && int(splits_.size()) == sectors_ - 1;
-    if (whole && !onTrack) held_ = {true, standing_, lapTime_, splits_, recordingS_, recording_};
+    if (whole && !onTrack) held_ = {true, standing_, lapTime_, heldFor_, splits_, recordingS_, recording_};
     finish(pose, whole && onTrack);
   }
   begin(true);
@@ -142,7 +142,7 @@ void LapTimer::update(float s, float dt, const CarPose& pose, bool onTrack) {
 void LapTimer::begin(bool timing) {
   timing_ = timing;
   finished_ = standing_ = void_ = lateFinish_ = false;
-  lapTime_ = 0;
+  lapTime_ = heldFor_ = 0;
   sampleT_ = 0;
   splits_.clear();
   recording_.clear();
@@ -170,6 +170,7 @@ void LapTimer::finish(const CarPose& pose, bool counts) {
   recording_.add(pose);
   recordingS_.push_back(run());  // on the line: the whole lap
   recording_.day = day_;
+  if (heldFor_ > kHeldLong) recording_.day.help |= LapDay::kHeld;
   if (sittingBest_ <= 0.f || lastLap_ < sittingBest_) {
     sittingBest_ = lastLap_;
     sitting_ = recording_;

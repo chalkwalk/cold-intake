@@ -165,6 +165,12 @@ class Game {
   void lookBack(bool held) { lookBack_ = held; }  // while a key is held, at once, in any of the three
   // advance by a frame of dt seconds (fixed 1 kHz substeps inside)
   void update(const DriverKeys&, float dt, float aheadPa);
+  // the same for a picture that may have taken long: the time since the last one is driven in frames of the usual length, with the controls as they
+  // are, so that the car goes where it would have gone. What is not made up is held: the car and every clock stand still for it (and the lap is told).
+  // That is anything past kMakeUp, and the rest once the work has taken `most` seconds (below 0: half the time there was to make up, so that
+  // catching up never falls further behind). `shifts`: the gearbox changes by itself. Returns the seconds held.
+  float catchUp(const DriverKeys&, float dt, float aheadPa, bool shifts, float most = -1.f);
+  static constexpr float kMakeUp = 2.f;  // s (a prior)
   // checks and videos: a computer driver (Driver.h) at the wheel instead of the keys. From `wreckAt` metres into the lap after the first
   // (below 0: never) they lose it: a turn of `turn` radians off the way they were going (+ left), and `tug` seconds later the handbrake (below 0: never), until they hit something
   void chauffeur(float wreckAt = -1.f, float turn = 0.f, float tug = -1.f, float late = 0.f, const DriverSkill& = {});

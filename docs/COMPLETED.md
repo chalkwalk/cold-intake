@@ -2,6 +2,13 @@
 
 Done roadmap items and what they found, newest first.
 
+## A computer that falls behind (2027-01-01)
+
+- **The fault:** in a picture that took longer than 50 ms the cars were stepped through 50 ms and the rest was dropped, but the lap's clock and its recording were given all of it. In the owner's lap of that day pictures took up to 1.2 s on a straight: 4.8 s were added to it, and played back the car all but stops.
+- **Now the time is made up** (`Game::catchUp`): a long picture is driven as the frames of 1/60 s it should have been, with the controls as they are, so that the car, the gearbox, the others, the clocks and the recording go on as they would have. On a straight that costs nothing; in a bend it may be the wall. Up to 2 s a picture (a prior).
+- **What is not made up is held:** car and clocks stand still together, past those 2 s, and once the work has taken half the time there was to make up. Held for more than 0.1 s, a best lap says so in the menu. Loading, and the first three pictures after it, are never made up.
+- A second of a race of eight is worked out in 0.06 s here. The whole game, stopped three times for 1.2 s while pulling away, went 104 m from the first stop to the third, and 46 m before this.
+
 ## The data folder has the game's name (2027-01-01)
 
 - Laps and choices are kept in `cold-intake`, no longer `es-race` (`DataFolder.h`). The first start moves the old folder, in the browser's storage too. With laps in both, the new folder's stand and the old one is left alone; an old one that can't be moved is used where it is.
